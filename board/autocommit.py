@@ -10,8 +10,8 @@ import collect as collecte  # noqa: E402
 
 RACINE = collecte.RACINE
 BRANCHE = "main"
-AUTEUR = (config.get("BOARD_COMMIT_AUTHOR", "Content board readings"), "readings@content-board.invalid")
-AUTEUR_TABLEAU = ("Content board", "board@content-board.invalid")   # commits of scripts edited from the page are pushed like the others
+AUTEUR = (config.get("BOARD_COMMIT_AUTHOR", "Content board readings"), config.get("BOARD_COMMIT_EMAIL", "readings@content-board.invalid"))
+AUTEUR_TABLEAU = ("Content board", config.get("BOARD_PAGE_COMMIT_EMAIL", "board@content-board.invalid"))   # commits of scripts edited from the page are pushed like the others
 FIXES = ["comptes/releves.tsv", "comptes/comptes.tsv", "comptes/alertes-ignorees.tsv", "comptes/projets-masques.tsv", "comptes/projets-commentaires.tsv"]
 PAR_PROJET = ["publications.tsv", "contenus.tsv", "importes.tsv", "essais-da.tsv", "projet.json"]
 ETATS_EN_COURS = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"]

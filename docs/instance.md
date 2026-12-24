@@ -12,6 +12,7 @@ Code stays in the clone; everything of yours stays in your own folders. Settings
 | `BOARD_ALLOWED_HOSTS` | | extra `host:port` names the page may write from (a reverse proxy) |
 | `BOARD_AUTOCOMMIT` | off | commit and push the registries of the content repository (`ledger.py commit`, script edits) |
 | `BOARD_COMMIT_AUTHOR` | `Content board readings` | author name of those commits |
+| `BOARD_COMMIT_EMAIL`, `BOARD_PAGE_COMMIT_EMAIL` | `…@content-board.invalid` | author address of the automatic commits and of the page's script saves |
 | `BOARD_TICKETS` | off | publishing closes matching follow-up issues with `gh`; a down Instagram account opens one in `BOARD_GH_REPO` |
 | `BOARD_GH_REPO` | | repository for the auto-commit failure issues |
 | `BOARD_LOGIN_DOMAIN` | | expected domain of login addresses; others are flagged |

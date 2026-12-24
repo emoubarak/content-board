@@ -40,7 +40,7 @@ const nomDe = (type, v) => { try { return new Intl.DisplayNames(["en"], {type}).
 const nomLangue = v => /^[a-z]{2}$/i.test(v) ? nomDe("language", v.toLowerCase()) : v, nomPays = v => /^[a-z]{2}$/i.test(v) ? nomDe("region", v.toUpperCase()) : v;
 const formatLab = v => FORMAT_LAB[v] || v;
 // where a row of numbers comes from : generated phrases are translated, anything he typed stays as written
-const SRC_LAB = [[/relevé auto/g, "auto check"], [/relevé(?![\wé])/g, "check"], [/tableau de bord/g, "content board"], ...(BOARD.sourceLabels || [])];
+const SRC_LAB = [...(BOARD.sourceLabels || []), [/relevé auto/g, "auto check"], [/relevé(?![\wé])/g, "check"], [/tableau de bord/g, "content board"]];   // yours first: they are the more specific
 const srcLab = s => SRC_LAB.reduce((t, [re, to]) => t.replace(re, to), String(s ?? ""));
 // result of TikTok Studio's account check, as stored ; the usual wordings are shown in English, anything else as written
 const santeLab = v => /^\s*aucun problème\s*$/i.test(v || "") ? "No issues" : /^\s*ok\s*$/i.test(v || "") ? "OK" : (v || "");
