@@ -16,7 +16,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config  # noqa: E402
 
 SECRETS = os.path.join(config.get("BOARD_SECRETS", os.path.join(config.ROOT, "contenu-secrets")), "youtube")
-SCOPES = ["https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/youtube.force-ssl"]
+SCOPES = ["https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/youtube.force-ssl",
+          *config.names("BOARD_YOUTUBE_EXTRA_SCOPES")]   # e.g. a scope your own reader needs
 AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"
 DATA = "https://www.googleapis.com/youtube/v3"
@@ -135,6 +136,10 @@ def main():
     import accounts, collect  # noqa: E401
     registry = accounts.Registre(collect.RACINE, collect.nombre)
     args = sys.argv[1:]
+    args = [{"autoriser": "authorize", "etat": "status"}.get(args[0], args[0]), *args[1:]] if args else args
+    if args[:1] in (["-h"], ["--help"]):
+        print(__doc__)
+        return
     channels = [c for c in registry.comptes if c.get("plateforme") == "youtube"]
     if args[:1] == ["status"]:
         for c in channels:

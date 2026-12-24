@@ -287,6 +287,7 @@ def publish(a, queue=True):
             rows.append({"compte": account["id"], "projet": a.projet, "contenu": a.contenu, "fichier": video,
                          "legende": a.legende, "titre": a.titre, "quand": a.quand, "synthetic": a.synthetic})
             ecrire_file(rows)
+        a.limited = True
         return f"{account['id']}: YouTube limit reached{', queued' if queue and a.quand else ''}: {e}"
     except (youtube_api.ApiUnavailable, RuntimeError) as e:
         return f"{account['id']}: FAILED: {e}"
@@ -305,7 +306,8 @@ def publish(a, queue=True):
 
 
 def retry_queue():
-    """Send the queue again; a time that passed moves day by day. True if nothing failed."""
+    """Send the queue again; a time that passed moves day by day. An entry stays only for a YouTube limit: any other
+    failure drops it (the video may exist already, sending it again could post it twice). True if nothing failed."""
     left, ok, stopped = [], True, stopped_accounts()
     for x in lire_file():
         if x["compte"] in stopped:
@@ -321,8 +323,10 @@ def retry_queue():
         if result is True:
             continue
         print(result)
-        left.append(dict(x, quand=a.quand))
-        ok = ok and "limit" in result
+        if getattr(a, "limited", False):
+            left.append(dict(x, quand=a.quand))
+        else:
+            ok = False
     ecrire_file(left)
     return ok
 

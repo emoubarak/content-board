@@ -68,7 +68,35 @@ class Graph(unittest.TestCase):
             return Reply({"status_code": "FINISHED"})
         if path == "media":
             return Reply({"permalink": "https://www.instagram.com/reel/XyZ/"})
+        if path == "PAGE/photos":
+            return Reply({"id": "ph%d" % (1 + sum(s[2] == path for s in self.sent[:-1]))})
+        if path.startswith("ph"):
+            return Reply({"images": [{"width": 1080, "source": "https://cdn.invalid/" + path}]})
+        if path == "PAGE/feed":
+            return Reply({"id": "1_2"})
+        if path == "1_2":
+            return Reply({"is_published": True, "message": "Two slides.", "attachments": {"data": [{"subattachments": {"data": [{}, {}]}}]}})
         raise AssertionError("unexpected request " + req.full_url)
+
+    def test_carousel_requests(self):
+        from PIL import Image
+        images = []
+        for i in (1, 2):
+            images.append(os.path.join(test_board.TMP, f"slide-{i}.jpg"))
+            Image.new("RGB", (1080, 1350)).save(images[-1])
+        self.assertIsNone(P.refus_images(images))
+        with mock.patch.object(P.time, "sleep"):
+            state, link, difference = P.envoyer_carrousel({"id": "fb-lantern"}, images, "Two slides.")
+            self.assertEqual((state, link, difference), ("publiée", "https://www.facebook.com/1/posts/2", None))
+            self.assertEqual([s[2] for s in self.sent], ["PAGE/photos", "PAGE/photos", "PAGE/feed", "1_2"])
+            self.sent.clear()
+            self.fail = None
+            state, container, _ = P.envoyer_carrousel({"id": "ig-lantern"}, images, "Two slides.", publier=False)
+        self.assertEqual((state, container), ("ready", "container"))
+        self.assertEqual([s[2] for s in self.sent],
+                         ["PAGE/photos", "PAGE/photos", "ph1", "ph2", "IG/media", "IG/media", "IG/media", "container"])
+        self.assertEqual(self.sent[-2][3], {"media_type": "CAROUSEL", "children": "container,container",
+                                            "caption": "Two slides.", "is_ai_generated": "true"})
 
     def run_cli(self, *argv):
         out = io.StringIO()

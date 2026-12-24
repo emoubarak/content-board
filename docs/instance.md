@@ -25,6 +25,7 @@ Code stays in the clone; everything of yours stays in your own folders. Settings
 | `BOARD_UI_SCRIPT` | | a JavaScript file of yours, loaded before the page |
 | `BOARD_SECRETS` | `$BOARD_ROOT/contenu-secrets` | YouTube tokens (`youtube/<account>.json`); keep out of git |
 | `BOARD_GOOGLE_CLIENT_ID`, `BOARD_GOOGLE_CLIENT_SECRET` | | OAuth client, only to authorize a channel |
+| `BOARD_YOUTUBE_EXTRA_SCOPES` | | more OAuth scopes asked when a channel is authorized, comma separated |
 | `BOARD_YOUTUBE_STATE` | `$BOARD_STATE/youtube` | upload queue (`file.jsonl`) and pending releases (`sorties.jsonl`) |
 | `BOARD_TIMEZONE` | `UTC` | time zone of `--when`; set it before using a publisher |
 | `BOARD_DEFAULT_LANGUAGE` | `en` | video language when the account has none |

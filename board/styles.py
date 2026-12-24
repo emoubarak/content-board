@@ -1,6 +1,5 @@
 """Styles page: art directions (what you see), video formats (editing and script) and their combinations to try.
 Each project lists them in da.tsv and formats.tsv; planned tries are lines of essais-da.tsv."""
-import config
 import argparse
 import csv
 import json
@@ -11,6 +10,7 @@ from datetime import date
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 import collect as collecte  # noqa: E402
+import config  # noqa: E402
 import formats as formats_mod  # noqa: E402
 import cli  # noqa: E402
 

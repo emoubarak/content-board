@@ -81,6 +81,14 @@ class Publisher(unittest.TestCase):
         self.assertEqual(P.lire_file()[0]["compte"], "yt-orbit")
         P.ecrire_file([])
 
+    def test_retry_drops_what_is_not_a_limit(self):
+        entry = {"compte": "yt-orbit", "projet": "orbit-facts", "contenu": "ep01-why-the-moon-drifts-away",
+                 "fichier": self.video, "legende": self.caption, "titre": None, "quand": "2035-01-01 10:00"}
+        P.ecrire_file([entry])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(P.retry_queue())     # already posted: never kept for another try
+        self.assertEqual(P.lire_file(), [])
+
     def test_schedule_then_release(self):
         self.assertIs(self.run_publish("--quand", "2035-01-01 10:00"), True)
         self.assertEqual(P.lire_file(P.SORTIES)[0]["id"], "abcdefghijk")

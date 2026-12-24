@@ -34,7 +34,8 @@ python3 board/publish_meta.py --queue-due     # from a timer: publishes the Inst
 
 ## Run the demo
 
-Python 3.11 or later, standard library only, on Linux or macOS. `ffmpeg` is used for thumbnails when present.
+Python 3.11 or later on Linux or macOS. The page and the YouTube publisher use the standard library only; photo
+carousels need Pillow. `ffmpeg` is used for thumbnails when present.
 
 ```sh
 python3 demo/make_demo.py /tmp/board-demo
