@@ -16,6 +16,7 @@ Code stays in the clone; everything of yours stays in your own folders. Settings
 | `BOARD_GH_REPO` | | repository for the auto-commit failure issues |
 | `BOARD_LOGIN_DOMAIN` | | expected domain of login addresses; others are flagged |
 | `BOARD_LOGIN_DOMAINS_BY_PROJECT` | | `project:domain,...` also accepted |
+| `BOARD_LOGIN_PLATFORMS` | `tiktok` | platforms whose login address is checked |
 | `BOARD_SHORT_PATTERN` | | regex on script paths that are short videos (length limit applies) |
 | `BOARD_SHORT_WPM`, `BOARD_SHORT_MAX_S` | `200`, `75` | speaking rate and limit of shorts |
 | `BOARD_VOICE_COST_PROJECT` | | project whose `depenses.jsonl` give the voice cost |

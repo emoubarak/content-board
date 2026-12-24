@@ -16,6 +16,10 @@ class Reply(io.BytesIO):
 
 class Publisher(unittest.TestCase):
     def setUp(self):
+        registry = os.path.join(collect.RACINE, "orbit-facts", "publications.tsv")
+        with open(registry) as f:
+            before = f.read()
+        self.addCleanup(lambda: open(registry, "w").write(before))
         os.makedirs(youtube_api.SECRETS, exist_ok=True)
         with open(youtube_api.token_path("yt-orbit"), "w") as f:
             json.dump({"client_id": "i", "client_secret": "s", "refresh_token": "r"}, f)
@@ -52,6 +56,19 @@ class Publisher(unittest.TestCase):
 
     def test_already_posted_is_refused(self):
         self.assertIn("already posted", self.run_publish("--essai", content="ep01-why-the-moon-drifts-away"))
+
+    def test_unrecordable_upload_is_refused_before_sending(self):
+        path = os.path.join(collect.RACINE, "orbit-facts", "publications.tsv")
+        with open(path) as f:
+            before = f.read()
+        with open(path, "w") as f:
+            f.write(before.replace("\tnote\n", "\n", 1))
+        try:
+            self.assertIn("lacks the columns", self.run_publish())
+            self.assertEqual(self.sent, [])
+        finally:
+            with open(path, "w") as f:
+                f.write(before)
 
     def test_own_check_can_refuse(self):
         with mock.patch.dict(os.environ, {"BOARD_PUBLISH_CHECK": "false"}):

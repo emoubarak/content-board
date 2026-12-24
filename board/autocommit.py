@@ -190,6 +190,8 @@ def auto(argv, essai=False):
 
 def commit(argv=None, a_blanc=False, pousse=True):
     """Commit then push. Never raises; True if all is pushed."""
+    if not a_blanc and not config.flag("BOARD_AUTOCOMMIT"):
+        return True
     if os.environ.get("CONTENU_SANS_COMMIT_AUTO") == "1":
         return True
     try:
@@ -364,13 +366,13 @@ def suivre(problemes, evalue_push=True):
                 "repo": "committing is BLOCKED"}.get(cle, f"{cle} is NOT committed")
         print(f"ALERT (auto-commit): {quoi}, since {e['depuis']} (pass {e['passages']}"
               + (f", ticket #{e['ticket']}" if e.get("ticket") else f", a ticket opens at pass {PASSAGES_AVANT_TICKET}") + f"): {e['raison'][:160]}")
-        if e["passages"] >= PASSAGES_AVANT_TICKET:
+        if config.flag("BOARD_TICKETS") and e["passages"] >= PASSAGES_AVANT_TICKET:
             try:
                 ouvrir_ou_commenter(cle, e, e["passages"])
             except Exception as err:   # gh missing or failing: retried next pass
                 print(f"ALERT (auto-commit): ticket step failed for {cle} ({type(err).__name__}: {str(err)[:150]}).")
     for cle, e in resolus:
-        if e.get("ticket") and e.get("passages", 0) >= PASSAGES_AVANT_TICKET:
+        if config.flag("BOARD_TICKETS") and e.get("ticket") and e.get("passages", 0) >= PASSAGES_AVANT_TICKET:
             try:
                 r = gh("issue", "close", str(e["ticket"]), "--repo", DEPOT_GH, "--comment",
                        f"Solved: the pass of {time.strftime('%d/%m/%Y %H:%M')} committed/pushed again `{cle}`.")

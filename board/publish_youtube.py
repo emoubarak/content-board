@@ -175,6 +175,28 @@ def record(project, content, account, state, url, when, note):
         print(f"  ! not recorded: {r.stderr.strip()[:200]}")
 
 
+def duration_s(path):
+    try:
+        return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                                    capture_output=True, text=True, timeout=60).stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 0.0
+
+
+def check_registry(project):
+    """Refuse before uploading when the upload could not be recorded: a rerun would then upload it twice."""
+    path = os.path.join(collect.RACINE, project, "publications.tsv")
+    if not os.path.exists(path):
+        raise Refused(f"no registry file: {path}")
+    if not os.access(path, os.W_OK):
+        raise Refused(f"registry not writable: {path}")
+    with open(path, encoding="utf-8-sig") as f:
+        header = f.readline().rstrip("\r\n").split("\t")
+    missing = [c for c in ("contenu", "plateforme", "compte", "url", "date_pub", "etat", "source", "note") if c not in header]
+    if missing:
+        raise Refused(f"{path} lacks the columns: {', '.join(missing)}")
+
+
 def check_hook(account_id, project, content, caption):
     command = config.get("BOARD_PUBLISH_CHECK")
     if not command:
@@ -213,6 +235,7 @@ def prepare(a):
         raise Refused(f"{a.contenu} is already posted on {account['id']}: nothing sent")
     if a.quand and instant(a.quand).timestamp() < time.time() + LEAD_S:
         raise Refused(f"--quand {a.quand} is less than 15 minutes away")
+    check_registry(a.projet)
     check_hook(account["id"], a.projet, a.contenu, caption)
     status = {"privacyStatus": "private" if a.quand else "public", "selfDeclaredMadeForKids": False,
               "containsSyntheticMedia": a.synthetic}
@@ -220,7 +243,7 @@ def prepare(a):
         status["publishAt"] = instant(a.quand).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     language = (account.get("langue") or "en")[:2]
     meta = {"snippet": {"title": title_of(caption, a.titre), "description": description_of(caption, account.get("lien_bio")),
-                        "tags": [h.lstrip("#") for h in re.findall(r"#[\w\-]+", caption)][:15], "categoryId": "22",
+                        "tags": [h.lstrip("#") for h in re.findall(r"#[\w\-]+", caption)][:15], "categoryId": getattr(a, "category", None) or ("27" if duration_s(video) > 180 else "22"),
                         "defaultLanguage": language, "defaultAudioLanguage": language}, "status": status}
     return account, video, caption, meta
 
@@ -246,7 +269,8 @@ def publish(a, queue=True):
         return f"{account['id']}: YouTube limit reached{', queued' if queue and a.quand else ''}: {e}"
     except (youtube_api.ApiUnavailable, RuntimeError) as e:
         return f"{account['id']}: FAILED: {e}"
-    url = f"https://www.youtube.com/watch?v={video_id}"
+    short = 0 < duration_s(video) <= 180
+    url = f"https://www.youtube.com/shorts/{video_id}" if short else f"https://www.youtube.com/watch?v={video_id}"
     if a.miniature:
         print(f"{account['id']}: thumbnail {set_thumbnail(account['id'], video_id, a.miniature)}")
     state = "programmée" if a.quand else "publiée"
@@ -256,7 +280,7 @@ def publish(a, queue=True):
         ecrire_file(sorted(rows, key=lambda x: x["quand"]), SORTIES)
     record(a.projet, a.contenu, account, state, url, a.quand or datetime.now(ZONE).strftime("%Y-%m-%d %H:%M"),
            f"YouTube Data API, {os.path.basename(video)}")
-    print(f"{account['id']}: {state} {url}")
+    print(f"{account['id']}: {'scheduled' if a.quand else 'published'} {url}")
     return True
 
 
@@ -290,6 +314,7 @@ def parser():
     for name in ("--compte", "--quand", "--legende", "--fichier", "--titre", "--miniature"):
         ap.add_argument(name)
     ap.add_argument("--synthetic", action="store_true", help="declare realistic altered or synthetic content to YouTube")
+    ap.add_argument("--category", help="YouTube category id (default: 27 above 3 minutes, else 22)")
     for name in ("--natif", "--essai", "--file", "--file-reessai", "--sorties", "--sorties-echues"):
         ap.add_argument(name, action="store_true")
     return ap

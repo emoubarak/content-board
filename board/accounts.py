@@ -85,6 +85,8 @@ def lire_mails(racine):
 
 def mail_a_changer(plateforme, mail, projet=""):
     """The known login address is on neither the expected domain nor the project's own one."""
+    if plateforme not in (config.names("BOARD_LOGIN_PLATFORMS") or ["tiktok"]):
+        return False
     domaines = {d for d in (DOMAINE_MAIL, DOMAINES_MAIL_PROJET.get(projet)) if d}
     return bool(domaines) and bool(mail) and mail.lower().rsplit("@", 1)[-1] not in domaines
 

@@ -836,7 +836,7 @@ async function vueProjet(r) {
   }
   if (o === "rattrapage" && aSec("rattrapage")) {
     page(`<div id="rattrapage"><div class="card squelette" style="height:320px"></div></div>`);
-    return api("rattrapage").then(m => { const el = $("#rattrapage"); if (!el) return; const dessiner = caches => { el.innerHTML = matriceRattrapage(m, caches); el.querySelectorAll("[data-mx]").forEach(b => b.onclick = () => ouvrir(b.dataset.mx)); const b = el.querySelector("#mx-caches"); if (b) b.onclick = () => { dessiner(!caches); el.querySelector("#mx-caches").focus() } }; dessiner(false) }).catch(e => { const el = $("#rattrapage"); if (el) el.innerHTML = err("Catch-up table", e) });
+    return api("rattrapage", {projet: p.id}).then(m => { const el = $("#rattrapage"); if (!el) return; const dessiner = caches => { el.innerHTML = matriceRattrapage(m, caches); el.querySelectorAll("[data-mx]").forEach(b => b.onclick = () => ouvrir(b.dataset.mx)); const b = el.querySelector("#mx-caches"); if (b) b.onclick = () => { dessiner(!caches); el.querySelector("#mx-caches").focus() } }; dessiner(false) }).catch(e => { const el = $("#rattrapage"); if (el) el.innerHTML = err("Catch-up table", e) });
   }
   const [cs, pubs, cps, cal] = await Promise.all([api("contenus", {projet: p.id, limit: 6}), api("publications", {projet: p.id, tri: "vues", limit: 6}), api("comptes", {projet: p.id, tri: "abonnes", limit: 12}), api("prochains", {projet: p.id})]);
   const noms = {...pubs.noms_comptes, ...cs.noms_comptes};
