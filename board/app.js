@@ -1446,8 +1446,8 @@ const texteTitre = h => { const c = h.cloneNode(true); c.querySelectorAll(".vo, 
 
  const FORMAT_SCR = {revue: "Review text", json: "Production JSON", texte: "Plain text"};
 const LANG_SCR = {fr: "French", en: "English"};
-const FLAG_SCR = {avis: ["Notes for the assistant", "run"], tiret: ["Em dash", "warn"], long: ["Too long for a short", "bad"], replique: ["Line or sentence too long", "warn"], gratuit: ["“Free” near Audible", "bad"]};
-const FLAG_AIDE = {avis: "Notes you left for the assistant in this text", tiret: "An em dash (—) is not allowed in texts that others read", long: "Longer than the short-video limit once spoken", replique: "Shorts: a line of more than 60 words. Long videos: a sentence of more than 35 words (Antidote's narration averages 9 to 11 words and almost never goes past 35). Hard to follow by ear", gratuit: "Audible's offer is never called free"};
+const FLAG_SCR = {avis: ["Notes for the assistant", "run"], tiret: ["Em dash", "warn"], long: ["Too long for a short", "bad"], replique: ["Line or sentence too long", "warn"]};
+const FLAG_AIDE = {avis: "Notes you left for the assistant in this text", tiret: "An em dash (—) is not allowed in texts that others read", long: "Longer than the short-video limit once spoken", replique: "Shorts: a line of more than 60 words. Long videos: a sentence of more than 35 words. Hard to follow by ear"};
 const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const quandScr = t => { const s = Math.max(0, Date.now() / 1e3 - t); return s < 90 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : s < 172800 ? "yesterday" : s < 30 * 864e2 ? `${Math.round(s / 864e2)} days ago` : dateFr(jourLocal(t * 1e3)) };
  const pillDrapeau = (r, k) => { const t = k === "replique" ? aideDures(r) : FLAG_AIDE[k]; return `<span class="pill ${FLAG_SCR[k][1]}" title="${esc(t)}">${k === "replique" ? libDures(r) : FLAG_SCR[k][0]}${k === "avis" ? ` (${r.avis})` : ""}</span>` };

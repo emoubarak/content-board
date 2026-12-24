@@ -172,7 +172,6 @@ def analyser(chemin):
          "mots": len(corps.split()), "car": len(corps), "tirets": corps.count("—"),
          "avis": sum(b["t"] == "avis" for b in blocs), "repliques": sum(b["t"] == "rep" for b in blocs),
          "dures": durs, "longues": len(durs),
-         "audible_gratuit": bool(re.search(r"(?i)audible.*(gratuit|free)|(gratuit|free).*audible", corps)),
          "utf8": utf8, "voix": corps, "langue": langue_de(chemin, corps), "maj": st.st_mtime, "json": data}
     _memo[chemin] = (cle, r)
     return r
@@ -263,7 +262,7 @@ def resume(e, d, tous=None):
     c = contenu_de(e, d)
     return {"id": e["id"], "titre": titre_de(e, a, d), "projet": e["projet"], "episode": e["episode"], "chemin": e["chemin"], "nom": e["nom"],
             "format": a["format"], "langue": a["langue"], "mots": a["mots"], "car": a["car"], "secondes": s, "max_s": mx, "mots_par_min": wpm,
-            "tirets": a["tirets"], "avis": a["avis"], "longues": a["longues"], "dures": a["dures"], "audible_gratuit": a["audible_gratuit"],
+            "tirets": a["tirets"], "avis": a["avis"], "longues": a["longues"], "dures": a["dures"],
             "maj": a["maj"], "contenu": c,
             "trop_long": bool(mx and s > mx and not (c and c.get("statut") == "publiée"))}  # an already published episode is not flagged as too long
 
@@ -278,8 +277,6 @@ def signalements(r):
         s.append("long")
     if r["longues"]:
         s.append("replique")
-    if r["audible_gratuit"]:
-        s.append("gratuit")
     return s
 
 
