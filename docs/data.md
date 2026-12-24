@@ -14,6 +14,13 @@
 
 `python3 demo/make_demo.py <folder>` writes a small example of each main file.
 
+## Key names
+
+Column headers and `projet.json` keys are read in French or in English. A file keeps the language it is written in;
+files the tool creates are English (`BOARD_STORAGE_KEYS=french` for the old names). `content-board migrate` lists what
+would change, `--apply` rewrites header lines and keys only and keeps the originals in `.content-board-backup/`.
+Stored values and file names stay as they are.
+
 ## Glossary of stored names
 
 | French | English |

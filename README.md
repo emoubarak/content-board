@@ -66,6 +66,19 @@ Links checked 2026-12-24.
 - TikTok post preparation: browser. The official [Content Posting API](https://developers.tiktok.com/doc/content-posting-api-get-started) keeps posts private until the app passes an audit.
 - TikTok risk: its [terms](https://www.tiktok.com/legal/page/row/terms-of-service/en) forbid scraping with automated tools and allow suspending or terminating the account.
 
+## Install
+
+```sh
+git clone https://github.com/emoubarak/content-board
+ln -s "$PWD/content-board/content-board" ~/.local/bin/content-board
+content-board install            # config if absent, systemd user unit, not enabled
+content-board doctor
+```
+
+## Use
+
+`content-board --help` lists the verbs and modules; `content-board serve` runs the page.
+
 ## Run the demo
 
 Python 3.11 or later on Linux or macOS. The page and the YouTube publisher use the standard library only; photo
@@ -76,7 +89,7 @@ python3 demo/make_demo.py /tmp/board-demo
 BOARD_ROOT=/tmp/board-demo python3 board/server.py     # http://127.0.0.1:8430
 ```
 
-## Use it on your content
+## Configuration
 
 Point `BOARD_ROOT` at your content folder. Settings are in [docs/instance.md](docs/instance.md), file formats in
 [docs/data.md](docs/data.md).
@@ -93,6 +106,12 @@ python3 -m unittest discover -s tests
 
 They run offline on generated content. The carousel checks need Pillow.
 
+## Works with
+
+- Works with [browser-agents](https://github.com/emoubarak/browser-agents) if present: TikTok Studio, comments, messages and post preparation. Without it those modules are off.
+- Works with `gh` if `BOARD_TICKETS` is on; without it no issue is touched.
+- Works with an Android phone over `adb` for the Instagram phone module; without it that module is off.
+
 ## Design
 
 - Plain TSV and JSON files are the database; readings are appended, never edited.
@@ -102,10 +121,11 @@ They run offline on generated content. The carousel checks need Pillow.
 
 ## Known limits
 
-- File names, stored values, API fields and code identifiers are in French (the tool was first written for French
-  use). The page and the command line are in English. See the glossary in [docs/data.md](docs/data.md).
+- File names, stored values, API fields, `ledger.py` command names in French and code identifiers remain French in
+  places (the tool was first written for French use). Stored key names are read in both languages.
 - No scheduler is included: run the collection commands from cron or systemd timers.
-- The TikTok modules match a French-language TikTok; some of their messages are in French.
+- The TikTok readers accept a French or English interface; the English wording has not been checked on a live page,
+  and on an English page a post's visibility is not updated. `tiktok-prepare` needs a French TikTok Studio.
 - The publishers are tested against a fake HTTP layer; this version has not posted to a real account.
 - The Instagram queue only advances while something runs `--queue-due`.
 - The front end is one large JavaScript file.

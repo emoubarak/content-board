@@ -865,7 +865,7 @@ def preparer(a):
            + (" et l'étiquette IA" if ia else "") + f" ; le clic final « {final} » reste à vous (tiktok_prepare.py)")
     num = admin("task", "add", compte["profil_agents"], but, "--sites", "tiktok.com", "--egress", "home",
                 *(["--quiet"] if a.essai or os.environ.get("PUBLIER_SANS_NOTIF")
-                  or os.environ.get("CLAUDE_CODE_SESSION_ATTENDED") == "1" else [])).stdout.strip().splitlines()[-1].strip()
+                  or "1" in (os.environ.get("BOARD_ATTENDED"), os.environ.get("CLAUDE_CODE_SESSION_ATTENDED")) else [])).stdout.strip().splitlines()[-1].strip()
     print(f"  tâche browser-agents #{num}" + (" (essai, sans notification)" if a.essai else ""))
     if a.essai:
         brut = tempfile.mkdtemp(prefix=f"publier-{compte['id']}-t{num}-")

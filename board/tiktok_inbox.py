@@ -23,12 +23,19 @@ import storage  # noqa: E402
 RACINE = collecte.RACINE
 MESSAGES = os.path.join(RACINE, "comptes", "messages")
 CHAMPS_M = ["conversation", "apercu", "heure", "vu_le", "statut", "change_le", "reponse", "handle", "demande", "dernier"]
-ENTETE_STUDIO = ("Tous les commentaires", "Publiés par tout le monde", "Nombre de followers", "Date du commentaire")
-AGE = re.compile(r"^il y a (\d+) ?(min|h|j|sem\.?|mois|an|ans)$")
-REPONSES = re.compile(r"^Afficher (\d+) réponses?$")
+# French wording first; the English one was written without a live English page to check it against
+ENTETE_STUDIO = ("Tous les commentaires", "Publiés par tout le monde", "Nombre de followers", "Date du commentaire",
+                 "All comments", "Posted by everyone", "Follower count", "Comment date")
+DATE_COLUMN = ("Date du commentaire", "Comment date")
+REPLY, DELETE = ("Répondre", "Reply"), ("Supprimer", "Delete")
+AGE = re.compile(r"^(?:il y a (\d+) ?(min|h|j|sem\.?|mois|an|ans)|(\d+) ?(m|h|d|w|mo|y) ago)$")
+REPONSES = re.compile(r"^(?:Afficher (\d+) réponses?|View (\d+) repl(?:y|ies))$")
 NAV_MESSAGES = {"TikTok", "Pour toi", "Explorer", "Suivis", "Amis", "Mini-dramas", "LIVE", "Messages", "Activité",
-                "Importer", "Profil", "Plus", "Publier la vidéo", "Demandes de messages"}
-HEURE = re.compile(r"^(\d{1,2}:\d\d|\d{1,2}/\d{1,2}/\d{4}|hier|Hier|lun\.|mar\.|mer\.|jeu\.|ven\.|sam\.|dim\.)$")
+                "Importer", "Profil", "Plus", "Publier la vidéo", "Demandes de messages",
+                "For You", "Explore", "Following", "Friends", "Activity", "Upload", "Profile", "More", "Message requests"}
+HEURE = re.compile(r"^(\d{1,2}:\d\d|\d{1,2}/\d{1,2}/\d{4}|hier|Hier|lun\.|mar\.|mer\.|jeu\.|ven\.|sam\.|dim\."
+                   r"|Yesterday|Mon|Tue|Wed|Thu|Fri|Sat|Sun)$")
+REQUESTS = r"(?:Tu as reçu|You have) (\d+) (?:demandes?|message requests?)"
 STUDIO = "https://www.tiktok.com/tiktokstudio/comment"
 PAGES_MAX = 20
 FILS_MAX = 8
@@ -38,7 +45,7 @@ PARAMS_GARDES = ("item_id", "comment_id", "cursor", "count", "aweme_id")
 DEFILER = """(()=>{const els=[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+50
   &&/(auto|scroll)/.test(getComputedStyle(e).overflowY));els.sort((a,b)=>b.scrollHeight-a.scrollHeight);const e=els[0];
   if(!e){window.scrollTo(0,document.body.scrollHeight);return 'fenêtre'}e.scrollTop=e.scrollHeight;return String(e.scrollHeight)})()"""
-DEPLIER = r"""(async (c)=>{const norm=t=>(t||'').replace(/\s+/g,' ').trim(),re=/^Afficher \d+ réponses?$/,
+DEPLIER = r"""(async (c)=>{const norm=t=>(t||'').replace(/\s+/g,' ').trim(),re=/^(Afficher \d+ réponses?|View \d+ repl(y|ies))$/,
   pause=ms=>new Promise(r=>setTimeout(r,ms));
   const cont=[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+50
     &&/(auto|scroll)/.test(getComputedStyle(e).overflowY)).sort((a,b)=>b.scrollHeight-a.scrollHeight)[0]||document.scrollingElement;
@@ -63,7 +70,7 @@ def date_de(age, vu):
     m = AGE.match(age.strip())
     if not m:
         return ""
-    n, u = int(m.group(1)), m.group(2)
+    n, u = int(m.group(1) or m.group(3)), m.group(2) or {"m": "min", "d": "j", "w": "sem", "mo": "mois", "y": "an"}.get(m.group(4), m.group(4))
     delta = {"min": timedelta(minutes=n), "h": timedelta(hours=n), "j": timedelta(days=n), "mois": timedelta(days=30 * n),
              "an": timedelta(days=365 * n), "ans": timedelta(days=365 * n)}.get(u, timedelta(weeks=n))
     return (vu - delta).strftime("%Y-%m-%d %H:%M")
@@ -72,7 +79,7 @@ def date_de(age, vu):
 def lire_commentaires(texte, vu):
     lignes = [l.replace("\xa0", " ").strip() for l in texte.splitlines()]
     try:
-        debut = min(i for i, l in enumerate(lignes) if l == "Date du commentaire") + 1
+        debut = min(i for i, l in enumerate(lignes) if l in DATE_COLUMN) + 1
     except ValueError:
         return None
     lignes = [l for l in lignes[debut:] if l and l not in ENTETE_STUDIO]
@@ -83,17 +90,17 @@ def lire_commentaires(texte, vu):
             continue
         auteur, age, j = lignes[i], lignes[i + 2], i + 3
         corps = []
-        while j < len(lignes) and lignes[j] != "Répondre":
+        while j < len(lignes) and lignes[j] not in REPLY:
             corps.append(lignes[j])
             j += 1
         if j >= len(lignes):
             break
         nb = 0
         if corps and REPONSES.match(corps[-1]):
-            nb = int(REPONSES.match(corps.pop()).group(1))
+            nb = int(next(g for g in REPONSES.match(corps.pop()).groups() if g))
         likes = int(corps.pop()) if corps and corps[-1].isdigit() else 0
         j += 1
-        if j < len(lignes) and lignes[j] == "Supprimer":
+        if j < len(lignes) and lignes[j] in DELETE:
             j += 1
         legende = lignes[j] if j < len(lignes) else ""
         texte_c = " ".join(corps)
@@ -437,12 +444,12 @@ def controle(compte, principaux, brut, videos=None, registre=None, vu=None, debu
 
 def lire_messages(texte):
     lignes = [l.replace("\xa0", " ").strip() for l in texte.splitlines() if l.strip()]
-    demandes = next((int(m.group(1)) for l in lignes for m in [re.search(r"Tu as reçu (\d+) demandes?", l)] if m), 0)
+    demandes = next((int(m.group(1)) for l in lignes for m in [re.search(REQUESTS, l)] if m), 0)
     try:
         debut = [i for i, l in enumerate(lignes) if l == "Messages"][-1] + 1
     except IndexError:
         return None, demandes
-    lignes = [l for l in lignes[debut:] if l not in NAV_MESSAGES and not l.startswith("Tu as reçu")]
+    lignes = [l for l in lignes[debut:] if l not in NAV_MESSAGES and not re.match(REQUESTS, l)]
     convs, k = [], 0
     while k + 2 < len(lignes):
         if HEURE.match(lignes[k + 2]) and not HEURE.match(lignes[k]):
@@ -487,7 +494,7 @@ def ecrire_messages(compte_id, lignes):
     os.replace(tmp, p)
 
 
-MESSAGES_URL = "https://www.tiktok.com/messages?lang=fr"
+MESSAGES_URL = "https://www.tiktok.com/messages?lang=" + config.get("BOARD_TIKTOK_LANG", "fr")
 OUVERTURES_MAX = 10
 AGE_OUVERTURE_JOURS = 14
 DEMANDES_MAX = 5
@@ -498,7 +505,7 @@ LISTE_JS = r"""(()=>{const t=e=>((e&&e.innerText)||'').trim();
     lignes:(e.innerText||'').split('\n').map(x=>x.trim()).filter(Boolean),
     non_lu:t(e.querySelector('[data-e2e="dm-new-conversation-unread"]'))}));
   const l=document.querySelector('[data-e2e="dm-new-conversation-list"]');
-  const m=/Tu as reçu (\d+) demandes?/.exec((l&&l.innerText)||'');
+  const m=/(?:Tu as reçu|You have) (\d+) (?:demandes?|message requests?)/.exec((l&&l.innerText)||'');
   return JSON.stringify({items,demandes:m?+m[1]:0,url:location.href})})()"""
 OUVRIR_JS = r"""(async (nom)=>{const pause=ms=>new Promise(r=>setTimeout(r,ms)),plat=t=>(t||'').replace(/\s+/g,' ').trim();
   nom=plat(nom);
@@ -539,13 +546,16 @@ DEFILER_LISTE_JS = r"""((haut)=>{const it=document.querySelector('[data-e2e="dm-
   if(e.scrollTop+e.clientHeight>=e.scrollHeight-5)return 'fin';e.scrollTop+=Math.max(150,e.clientHeight*0.8);return 'ok'})"""
 DEMANDES_JS = r"""(async ()=>{const pause=ms=>new Promise(r=>setTimeout(r,ms));
   const cherche=()=>{const l=document.querySelector('[data-e2e="dm-new-conversation-list"]')||document.body;
-    return [...l.querySelectorAll('*')].find(x=>!x.children.length&&(x.innerText||'').trim()==='Demandes de messages')};
+    return [...l.querySelectorAll('*')].find(x=>!x.children.length&&['Demandes de messages','Message requests'].includes((x.innerText||'').trim()))};
   let e=cherche();for(let k=0;k<30&&!e;k++){await pause(500);e=cherche()}
   if(!e)return 'absent';(e.closest('a,button,[role=button]')||e.parentElement||e).click();return 'ouvert'})()"""
 DATE_FR_LISTE = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})$")
 MOIS = {m: i for i, m in enumerate(("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
                                     "octobre", "novembre", "décembre"), 1)}
-JOURS = {"lundi": 0, "mardi": 1, "mercredi": 2, "jeudi": 3, "vendredi": 4, "samedi": 5, "dimanche": 6}
+MOIS.update({m: i for i, m in enumerate(("january", "february", "march", "april", "may", "june", "july", "august",
+                                        "september", "october", "november", "december"), 1)})
+JOURS = {"lundi": 0, "mardi": 1, "mercredi": 2, "jeudi": 3, "vendredi": 4, "samedi": 5, "dimanche": 6, "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4,
+         "saturday": 5, "sunday": 6, "mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
 
 
 def date_fr(texte, vu):
@@ -556,7 +566,7 @@ def date_fr(texte, vu):
     try:
         if m and m.group(2) in MOIS:
             d = datetime(int(m.group(3)), MOIS[m.group(2)], int(m.group(1)), hh, mm)
-        elif t.startswith("hier"):
+        elif t.startswith(("hier", "yesterday")):
             d = (vu - timedelta(days=1)).replace(hour=hh, minute=mm)
         elif t.split()[0].rstrip(".") in JOURS:
             ecart = (vu.weekday() - JOURS[t.split()[0].rstrip(".")]) % 7 or 7

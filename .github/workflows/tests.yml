@@ -3,11 +3,15 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - run: pip install pillow
+          python-version: ${{ matrix.python }}
+      - run: pip install pillow ruff
+      - run: ruff check . content-board
       - run: python -m unittest discover -s tests -v
       - run: node --check board/app.js

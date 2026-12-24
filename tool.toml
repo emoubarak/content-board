@@ -1,0 +1,6 @@
+name = "content-board"
+summary = "A self-hosted board that follows what a creator publishes, from one folder of plain files."
+command = "content-board"
+skill = "skills/content-board"
+approvals = false
+engine = false

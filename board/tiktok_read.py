@@ -2,8 +2,8 @@
 """Optional module, read only: followers, likes and post figures of TikTok accounts.
 
 The official Display API is tried first (tiktok_api.py). Without it, browser-agents reads the public profile and TikTok
-Studio of the account's own logged-in profile (column `profil_agents` of comptes.tsv): no click, no model. TikTok must be
-set to French on that profile. Raw pages are archived under comptes/releves-bruts/ so a changed parser can be replayed.
+Studio of the account's own logged-in profile (column `profil_agents` of comptes.tsv): no click, no model. TikTok may be
+shown in French or in English; the English wording was written without a live English page to check it against. Raw pages are archived under comptes/releves-bruts/ so a changed parser can be replayed.
 Figures are written through ledger.py. Nothing is ever posted.
 """
 import argparse, json, os, re, shutil, subprocess, sys, tempfile
@@ -24,6 +24,8 @@ INACTIFS = {"arrêté", "banni", "suspendu", "en pause"}
 RECENTS_JOURS = 60
 ANCIENS_JOURS = 28
 ID_POST = re.compile(r"/(?:video|photo)/(\d{15,22})")
+POSTS = r"\n(?:Publications|Posts)\s+(\d+)\n"
+FIVE_LINES = r"\n([^\n]+)\n([^\n]+)\n([^\n]+)\n([^\n]+)\n([^\n]+)\n"
 
 
 
@@ -44,7 +46,7 @@ def lire_jsonl(chemin):
 def lire_profil(page):
     t = page.get("text") or ""
     ab = re.search(r"\n([\d.,]+[KkMm]?)\nFollowers\b", t) or re.search(r"\n([\d.,\s]+[KkMm]?)\n(?:abonnés|Abonnés)\b", t)
-    li = re.search(r"\n([\d.,]+[KkMm]?)\nJ'aime\b", t)
+    li = re.search(r"\n([\d.,]+[KkMm]?)\n(?:J'aime|Likes)\b", t)
     liens = [x.get("u", "") for x in page.get("links") or [] if ID_POST.search(x.get("u", ""))]
     return {"abonnes": collecte.nombre(ab.group(1)) if ab else None, "likes": collecte.nombre(li.group(1)) if li else None,
             "posts_vus": liens, "arrondi": any(re.search(r"[KkMm]$", g.group(1).strip()) for g in (ab, li) if g)}
@@ -52,7 +54,7 @@ def lire_profil(page):
 
 def lire_studio_liste(page):
     t = page.get("text") or ""
-    m = re.search(r"\nPublications\s+(\d+)\n", t)
+    m = re.search(POSTS, t)
     liens = [x.get("u", "") for x in page.get("links") or [] if ID_POST.search(x.get("u", ""))]
     n = int(m.group(1)) if m else None
     if n == 0 and liens:
@@ -66,17 +68,20 @@ def lire_studio_liste(page):
 
 def lire_analytique(page):
     t = page.get("text") or ""
-    m = re.search(r"\nPublié le (\d\d)/(\d\d)/(\d{4})\n([^\n]+)\n([^\n]+)\n([^\n]+)\n([^\n]+)\n([^\n]+)\n", t)
+    french = re.search(r"\nPublié le (\d\d)/(\d\d)/(\d{4})" + FIVE_LINES, t)
+    m = french or re.search(r"\nPosted on (\d\d)/(\d\d)/(\d{4})" + FIVE_LINES, t)
     if not m:
         return None
     vals = [collecte.nombre(m.group(k)) for k in range(4, 9)]
     if any(v is None for v in vals):
         return None
     arrondi = any(re.search(r"[KkMm]$", m.group(k).strip()) for k in range(4, 9))
-    nf = re.search(r"\nNouveaux followers\n([^\n]+)\n", t)
+    nf = re.search(r"\n(?:Nouveaux followers|New followers)\n([^\n]+)\n", t)
     ident = ID_POST.search(page.get("url") or "") or re.search(r"/analytics/(\d{15,22})", page.get("url") or "")
-    public = "définis le statut de ton message sur public" not in t
-    return {"id": ident.group(1) if ident else None, "date_pub": f"{m.group(3)}-{m.group(2)}-{m.group(1)}",
+    # the "set your post to public" banner is only known in French: elsewhere the visibility is left unknown
+    public = "définis le statut de ton message sur public" not in t if french else None
+    return {"id": ident.group(1) if ident else None, # day/month order is certain in French only
+            "date_pub": f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if french else None,
             "vues": vals[0], "likes": vals[1], "commentaires": vals[2], "partages": vals[3], "favoris": vals[4],
             "abonnes": collecte.nombre(nf.group(1)) if nf else None, "arrondi": arrondi, "public": public}
 
@@ -129,8 +134,8 @@ def analyser(compte, brut):
     studio = max(lire_jsonl(os.path.join(brut, "studio.jsonl")), key=lambda p: len(p.get("links") or []), default={})
     besoins = [p.get("needs") for p in (profil, studio) if p.get("needs")]
     neuf = C.studio_vide(studio.get("text"), studio.get("links") or []) and not pubs_du_compte(compte["id"])
-    if not studio or studio.get("error") or not (neuf or re.search(r"\nPublications\s+\d+\n", studio.get("text") or "")):
-        besoins.append("the TikTok Studio list (page missing, in error or without \"Publications N\")")
+    if not studio or studio.get("error") or not (neuf or re.search(POSTS, studio.get("text") or "")):
+        besoins.append("the TikTok Studio list (page missing, in error or without \"Publications N\" / \"Posts N\")")
     pr, st = lire_profil(profil), lire_studio_liste(studio)
     handle = (compte.get("identifiant") or "").lstrip("@").lower()
     if handle:
@@ -378,7 +383,7 @@ def _relever_dans(compte, handle, tache, essai, moment, brut):
     source = f"relevé auto browser-agents #{tache} ({os.path.relpath(brut, RACINE) if not essai else 'essai'})"
     if not res["besoins"] and (res["abonnes"] is None or (ids and not res["posts"])
                                or (res["likes"] is None and res["nb_posts"] is None)):
-        res["besoins"] = ["a readable page (followers or post numbers not found: TikTok language other than French?)"]
+        res["besoins"] = ["a readable page (followers or post numbers not found: TikTok language other than French or English?)"]
     if res["besoins"]:
         msg = f"Update stopped, needs {', '.join(res['besoins'])} (profile {compte['profil_agents']})"
         print("  " + msg)

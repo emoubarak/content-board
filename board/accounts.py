@@ -87,7 +87,7 @@ def lire_mails(racine):
 
 def studio_vide(texte, liens=()):
     """TikTok Studio of an account with nothing published yet: no post count, only the upload invitation."""
-    return not liens and "Importe ta première vidéo" in (texte or "")
+    return not liens and any(x in (texte or "") for x in ("Importe ta première vidéo", "Upload your first video"))
 
 
 def mail_a_changer(plateforme, mail, projet=""):
