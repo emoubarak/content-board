@@ -448,7 +448,7 @@ def handle_it(a):
         images = carousel_images(folder)
         obj = f"carousel of {len(images)} images (rendu/instagram/)"
     else:
-        sort_kind, files_list = T.medias_de(content_item, a.fichier)
+        sort_kind, files_list = T.media_of(content_item, a.fichier)
         if sort_kind != "video":
             sys.exit("publish_meta.py publishes Reels and carousels (content of type \"carrousel\", or --carousel)")
         file_name = files_list[0]

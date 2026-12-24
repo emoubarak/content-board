@@ -108,7 +108,7 @@ def content_of(project, ident):
     return all_of[ident]
 
 
-def medias_de(content_item, file_name=None):
+def media_of(content_item, file_name=None):
     """(kind, paths): the video, or the images of a carousel in the order of their number."""
     if file_name:
         file_path = os.path.realpath(file_name)

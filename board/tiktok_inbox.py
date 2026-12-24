@@ -267,11 +267,11 @@ def capture_studio(task_item, to_expand, journal=print):
     async def session():
         n, tracked, waiting, kept_ones, results = 0, {}, {}, [], {}
         async with websockets.connect(_ws_page(task_item, STUDIO), max_size=None) as ws:
-            async def call_item(method_name, params=None, corps_de=None):
+            async def call_item(method_name, params=None, body_of=None):
                 nonlocal n
                 n += 1
-                if corps_de:
-                    tracked[n] = corps_de
+                if body_of:
+                    tracked[n] = body_of
                 await ws.send(json.dumps({"id": n, "method": method_name, "params": params or {}}))
                 return n
 
@@ -288,7 +288,7 @@ def capture_studio(task_item, to_expand, journal=print):
                             waiting[m["params"]["requestId"]] = url
                     elif m.get("method") == "Network.loadingFinished" and m["params"]["requestId"] in waiting:
                         url = waiting.pop(m["params"]["requestId"])
-                        await call_item("Network.getResponseBody", {"requestId": m["params"]["requestId"]}, corps_de=url)
+                        await call_item("Network.getResponseBody", {"requestId": m["params"]["requestId"]}, body_of=url)
                     elif "id" in m and m["id"] in tracked:
                         kept_ones.append({"url": _archived_url(tracked.pop(m["id"])), "body": (m.get("result") or {}).get("body", "")})
                     elif "id" in m:

@@ -644,7 +644,7 @@ def content_of(project, ident):
     return all_of[ident]
 
 
-def medias_de(content_item, file_name=None):
+def media_of(content_item, file_name=None):
     if file_name:
         file_path = os.path.realpath(file_name)
         if not os.path.isfile(file_path):
@@ -838,7 +838,7 @@ def prepare_it(a):
         if when_at.minute % MINUTE_STEP:
             sys.exit(f"--quand {a.quand} : la roue des minutes de Studio va de {MINUTE_STEP} en {MINUTE_STEP}")
     when_text = "tout de suite (clic « Publier » à faire par vous)" if when_at is None else f"le {when_at:%d/%m/%Y à %H:%M}"
-    sort_kind, media_files = medias_de(content_item, a.fichier)
+    sort_kind, media_files = media_of(content_item, a.fichier)
     if sort_kind == "video" and a.son:
         sys.exit("--son ne s'applique qu'à un carrousel : sur Studio web, une vidéo n'a pas « Ajouter un son ». "
                  "Mets la musique dans le MP4 (licence libre), puis relance sans --son.")

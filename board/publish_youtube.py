@@ -237,7 +237,7 @@ def prepare(a):
     account = registry.per_id.get(a.compte)
     if not account or account.get("plateforme") != "youtube":
         raise Refused(f"{a.compte}: not a YouTube account of comptes/comptes.tsv")
-    kind, files = posting.medias_de(posting.content_of(a.projet, a.contenu), a.fichier)
+    kind, files = posting.media_of(posting.content_of(a.projet, a.contenu), a.fichier)
     if kind != "video":
         raise Refused("only videos are published here")
     video = files[0]

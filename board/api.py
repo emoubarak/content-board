@@ -5,7 +5,7 @@ import os
 from datetime import date, timedelta
 
 from collect import ROOT
-import accounts as comptes_mod
+import accounts as accounts_mod
 import plugins
 import formats as formats_mod
 import guides
@@ -545,8 +545,8 @@ def mail_list(d, q):
     groups = [{"mail": m, "domaine": m.split("@")[-1].lower() if m else "", "comptes": sorted(cs, key=lambda c: (c["plateforme"], (c.get("identifiant") or c["id"]).lower())),
                 "a_changer": sum(1 for c in cs if c.get("mail_a_changer"))} for m, cs in group_by.items()]
     # expected domain first, then the most shared, unknown last
-    groups.sort(key=lambda g: (g["mail"] == "", g["domaine"] != comptes_mod.MAIL_DOMAIN, -len(g["comptes"]), g["mail"]))
-    return {"groupes": groups, "domaine_cible": comptes_mod.MAIL_DOMAIN, "total": len(d["comptes"]),
+    groups.sort(key=lambda g: (g["mail"] == "", g["domaine"] != accounts_mod.MAIL_DOMAIN, -len(g["comptes"]), g["mail"]))
+    return {"groupes": groups, "domaine_cible": accounts_mod.MAIL_DOMAIN, "total": len(d["comptes"]),
             "a_changer": sum(g["a_changer"] for g in groups),
             "projets": {p["id"]: {"nom": p["nom"], "couleur": p.get("couleur")} for p in d["projets"]}}
 
