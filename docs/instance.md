@@ -1,0 +1,50 @@
+# Instance settings
+
+Code stays in the clone; everything of yours stays in your own folders. Settings are environment variables, or
+`KEY=value` lines in `$BOARD_HOME/instance.env` (`$VAR` and `~` are expanded, the real environment wins).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `BOARD_HOME` | `~/.config/content-board` | folder of `instance.env` (environment only) |
+| `BOARD_ROOT` | `$BOARD_HOME/content` | content folder |
+| `BOARD_STATE` | `$BOARD_HOME/state` | caches (thumbnails, palettes, locks) |
+| `HOST`, `PORT` | `127.0.0.1`, `8430` | where the server listens |
+| `BOARD_ALLOWED_HOSTS` | | extra `host:port` names the page may write from (a reverse proxy) |
+| `BOARD_AUTOCOMMIT` | off | commit and push the registries of the content repository (`ledger.py commit`, script edits) |
+| `BOARD_COMMIT_AUTHOR` | `Content board readings` | author name of those commits |
+| `BOARD_TICKETS` | off | publishing closes matching follow-up issues with `gh` |
+| `BOARD_GH_REPO` | | repository for the auto-commit failure issues |
+| `BOARD_LOGIN_DOMAIN` | | expected domain of login addresses; others are flagged |
+| `BOARD_LOGIN_DOMAINS_BY_PROJECT` | | `project:domain,...` also accepted |
+| `BOARD_SHORT_PATTERN` | | regex on script paths that are short videos (length limit applies) |
+| `BOARD_SHORT_WPM`, `BOARD_SHORT_MAX_S` | `200`, `75` | speaking rate and limit of shorts |
+| `BOARD_VOICE_COST_PROJECT` | | project whose `depenses.jsonl` give the voice cost |
+| `BOARD_SCRIPT_EXCLUDE` | | folder names the Scripts page skips |
+| `BOARD_DOCS_URL` | | web address of your `docs/` folder, for links between guides |
+| `BOARD_UI_SCRIPT` | | a JavaScript file of yours, loaded before the page |
+
+## UI script
+
+It may set `window.BOARD`:
+
+```js
+window.BOARD = {
+  typeLabels: {}, formatLabels: {},          // stored value -> label
+  sourceLabels: [[/regex/g, "text"]],        // rewrite the source of a reading
+  titleRules: [[/^Series (\d+): (.*)$/, "Ep. $1 · $2"]],
+  roles: ["hero"],                           // script roles that get a colour (add CSS)
+  faq: [["guide-id", "Question?"]], alertGuides: {dormant: "guide-id"},
+  docsUrl: "", frameOrigin: "",              // frameOrigin: a page allowed to embed the board and set its theme
+};
+```
+
+## Your own publishers and readers
+
+Run them outside this repository and record what they did with the command line:
+
+```sh
+python3 board/ledger.py compte <account> --abonnes 336 --likes 1464 --source "my reader"
+python3 board/ledger.py publication <project> <content> --compte <account> --etat publiée --url <url> --source "my publisher"
+```
+
+Python tools can also import `collect`, `accounts`, `ledger` and `offline` (mark an account as down) from `board/`.
