@@ -2,3 +2,4 @@ Bundled third-party files
 
 - board/vendor/marked-12.0.2.min.js: marked, MIT (board/vendor/marked-LICENSE.md).
 - board/fonts/Inter.woff2: Inter by The Inter Project Authors, SIL Open Font License 1.1 (board/fonts/OFL.txt).
+- board/apple-ui.css: from browser-agents (https://github.com/emoubarak/browser-agents), MIT, Copyright (c) 2026 EMM SAS.
