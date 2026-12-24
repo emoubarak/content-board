@@ -13,6 +13,7 @@ import collect as collecte  # noqa: E402
 import config  # noqa: E402
 import formats as formats_mod  # noqa: E402
 import cli  # noqa: E402
+import storage  # noqa: E402
 
 FICHIER = "da.tsv"
 COLS = ["id", "nom", "nom_en", "statut", "debut", "contenus", "reference", "visuels", "look_en"]
@@ -33,7 +34,7 @@ def lire_essais(pid):
     if not os.path.exists(f):
         return []
     with open(f, encoding="utf-8-sig", newline="") as fh:
-        lignes = [{k: (r.get(k) or "").strip() for k in COLS_ESSAIS} for r in csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE)]
+        lignes = [{k: (r.get(k) or "").strip() for k in COLS_ESSAIS} for r in storage.rows(csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE))]
     par = {}
     for r in lignes:
         if r["format"] and r["da"]:
@@ -215,7 +216,7 @@ def lire_cast(pid):
     if not os.path.exists(f):
         return []
     with open(f, encoding="utf-8-sig", newline="") as fh:
-        return [{k: (r.get(k) or "").strip() for k in COLS_CAST} for r in csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE) if (r.get("surnom") or "").strip()]
+        return [{k: (r.get(k) or "").strip() for k in COLS_CAST} for r in storage.rows(csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE)) if (r.get("surnom") or "").strip()]
 
 
 def planche_perso(pid, i):

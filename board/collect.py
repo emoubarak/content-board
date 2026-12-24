@@ -2,13 +2,14 @@
 """Read every content project and the account registry and return one JSON object.
 
 A project is a folder of the content root holding a `projet.json`. Nothing is written into projects. See docs/data.md."""
-import config
 import csv, fnmatch, glob, io, json, os, re, sys, time, unicodedata
 from datetime import date, datetime
 
 RACINE = config.ROOT
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import config  # noqa: E402
 import offline as hors_service  # noqa: E402
+import storage
 import accounts as registre_comptes  # noqa: E402
 import formats as formats_mod  # noqa: E402
 
@@ -201,7 +202,7 @@ def contenus(pid, projet_dir, fiche):
                 meta = None
             else:
                 ident = os.path.basename(os.path.dirname(meta_path))
-                meta = lire_json(meta_path) if meta_path.endswith(".json") else premiere_ligne(meta_path)
+                meta = storage.keys(lire_json(meta_path)) if meta_path.endswith(".json") else storage.keys(premiere_ligne(meta_path))
             if ident in ignorer:
                 continue
             out.append(un_contenu(pid, projet_dir, source, meta_path, ident, meta))
@@ -259,7 +260,8 @@ def publications(projet_dir, fiche):
             with open(f, encoding="cp1252", errors="replace", newline="") as fh:  # Excel export
                 texte = fh.read()
         if texte:
-            for r in csv.DictReader(io.StringIO(texte, newline=""), delimiter="\t", quoting=csv.QUOTE_NONE):
+            lecteur = csv.DictReader(io.StringIO(texte, newline=""), delimiter="\t", quoting=csv.QUOTE_NONE)
+            for r in storage.rows(lecteur, keep=set(cols.values())):
                 g = (lambda k: (r.get(cols.get(k, k)) or "").strip())
                 if not g("contenu"):
                     continue
@@ -400,7 +402,7 @@ def collecter(maintenant=None):
     for fiche_path in sorted(glob.glob(os.path.join(RACINE, "*", "projet.json"))):
         projet_dir = os.path.dirname(fiche_path)
         pid = os.path.basename(projet_dir)
-        fiche = lire_json(fiche_path)
+        fiche = storage.keys(lire_json(fiche_path))
         try:
             if not isinstance(fiche, dict):
                 raise ValueError("unreadable file (invalid JSON)")

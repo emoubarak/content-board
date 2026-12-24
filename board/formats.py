@@ -6,6 +6,8 @@ import os
 import statistics
 import sys
 from datetime import date
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import storage  # noqa: E402
 
 FICHIER = "formats.tsv"
 COLS = ["id", "nom", "nom_en", "statut", "debut", "contenus", "reference", "description", "verdict", "duree", "etapes_en"]
@@ -18,7 +20,7 @@ def lire(projet_dir, fichier=FICHIER, cols=None):
     if not os.path.exists(f):
         return []
     with open(f, encoding="utf-8-sig", newline="") as fh:
-        lignes = list(csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE))
+        lignes = storage.rows(csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE))
     out = []
     for r in lignes:
         if not (r.get("id") or "").strip():

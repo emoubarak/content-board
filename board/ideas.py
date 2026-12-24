@@ -3,6 +3,7 @@ import csv, json, os
 
 import api
 import config
+import storage  # noqa: E402
 
 def groupes(dossier):
     """Optional <project>/idea-groups.json: {"group id": "Title"}."""
@@ -20,7 +21,7 @@ def idees(d, q):
     if not projet or not os.path.exists(chemin):
         return {"groupes": [], "total": 0}
     with open(chemin, encoding="utf-8") as f:
-        lignes = [r for r in csv.DictReader(f, delimiter="\t") if r.get("titre")]
+        lignes = [r for r in storage.rows(csv.DictReader(f, delimiter="\t")) if r.get("titre")]
     noms = groupes(dossier)
     out = []
     for g in dict.fromkeys(r["groupe"] for r in lignes):

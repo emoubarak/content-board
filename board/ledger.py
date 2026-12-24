@@ -15,6 +15,7 @@ import plugins
 import collect as collecte  # noqa: E402
 import offline as hors_service  # noqa: E402
 import accounts as C  # noqa: E402
+import storage  # noqa: E402
 
 RACINE = collecte.RACINE
 COLS_PUB = ["contenu", "plateforme", "compte", "url", "date_pub", "etat", "vues", "likes", "commentaires", "favoris",
@@ -44,11 +45,11 @@ def ajouter(chemin, colonnes, ligne, verrouiller=True):
     """Append a line following the header of the file (columns by name, never by position)."""
     with (verrou() if verrouiller else contextlib.nullcontext()):
         neuf = not os.path.exists(chemin) or os.path.getsize(chemin) == 0
-        entete, fin_ok = colonnes, True
+        entete, fin_ok = storage.stored(colonnes), True
         if not neuf:
             with open(chemin, encoding="utf-8-sig", newline="") as f:
-                entete = next(csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE), colonnes)
-            manquantes = [k for k, v in ligne.items() if propre(v) and k not in entete]
+                entete = next(csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE), entete)
+            manquantes = [k for k, v in ligne.items() if propre(v) and k not in storage.internal(entete)]
             if manquantes:
                 sys.exit(f"{os.path.relpath(chemin, RACINE)} has no column {', '.join(manquantes)}: add it to the "
                          "header before writing (nothing was written).")
@@ -61,7 +62,7 @@ def ajouter(chemin, colonnes, ligne, verrouiller=True):
                 f.write("\n")
             if neuf:
                 f.write(ligne_tsv(entete))
-            f.write(ligne_tsv([propre(ligne.get(c)) for c in entete]))
+            f.write(ligne_tsv([propre(ligne.get(c)) for c in storage.internal(entete)]))
 
 
 def completer(chemin, cle, champs):
@@ -71,7 +72,7 @@ def completer(chemin, cle, champs):
             return False
         with open(chemin, encoding="utf-8-sig", newline="") as f:
             lignes = f.read().split("\n")
-        entete = lignes[0].split("\t")
+        entete = storage.internal(lignes[0].split("\t"))
         if any(k not in entete for k in ("contenu", "plateforme", "compte")) or any(
                 propre(v) and k not in entete for k, v in champs.items()):
             return False
@@ -148,12 +149,14 @@ def cmd_publication(a):
         sys.exit(f"Unknown project: {a.projet}")
     reg = registre()
     c = trouver_compte(reg, a.compte, a.plateforme or "")
-    fiche = collecte.lire_json(os.path.join(projet_dir, "projet.json")) or {}
+    fiche = storage.keys(collecte.lire_json(os.path.join(projet_dir, "projet.json")) or {})
     connus = {x["id"] for x in collecte.contenus(a.projet, projet_dir, fiche)}
     if a.contenu not in connus:
         sys.exit(f"Unknown content in {a.projet}: \"{a.contenu}\". Examples: " + ", ".join(sorted(connus)[:8]))
     if not any(r.get("fichier") == "publications.tsv" for r in fiche.get("registres", [])):
         fiche.setdefault("registres", []).append({"fichier": "publications.tsv"})
+        if storage.is_english_project(collecte.lire_json(os.path.join(projet_dir, "projet.json"))):
+            fiche = storage.english_keys(fiche)
         with open(os.path.join(projet_dir, "projet.json"), "w", encoding="utf-8") as f:
             json.dump(fiche, f, ensure_ascii=False, indent=2)
             f.write("\n")
@@ -297,7 +300,8 @@ def cmd_modifier(a):
         lignes = C.lire_tsv(chemin)
         with open(chemin, encoding="utf-8-sig", newline="") as f:
             texte = f.read()
-        entete = [x.strip() for x in texte.split("\n", 1)[0].rstrip("\r").split("\t")]
+        brut = [x.strip() for x in texte.split("\n", 1)[0].rstrip("\r").split("\t")]
+        langue_fichier, entete = storage.language(brut), storage.internal(brut)
         n_lignes = sum(1 for l in texte.split("\n")[1:] if l.strip())
         if n_lignes != len(lignes):  # doubtful read: rewriting would lose accounts
             sys.exit(f"comptes.tsv: {n_lignes} lines in the file but {len(lignes)} accounts read; nothing was rewritten.")
@@ -331,7 +335,7 @@ def cmd_modifier(a):
             l["alias"] = ";".join(alias)
         tmp = chemin + ".tmp"
         with open(tmp, "w", encoding="utf-8", newline="") as f:
-            f.write(ligne_tsv(entete))
+            f.write(ligne_tsv(storage.stored(entete, langue_fichier)))
             for l in lignes:
                 f.write(ligne_tsv([propre(l.get(k, "")) for k in entete]))
         os.replace(tmp, chemin)
@@ -388,7 +392,7 @@ def cmd_retirer_programmes(a):
 
 def cmd_contenu(a):
     projet_dir = os.path.join(RACINE, a.projet)
-    fiche = collecte.lire_json(os.path.join(projet_dir, "projet.json"))
+    fiche = storage.keys(collecte.lire_json(os.path.join(projet_dir, "projet.json")))
     if not isinstance(fiche, dict):
         sys.exit(f"Unknown project: {a.projet}")
     connus = {x["id"] for x in collecte.contenus(a.projet, projet_dir, fiche)}
@@ -411,7 +415,7 @@ def cmd_contenu(a):
 def cmd_importer(a):
     """Record published content that has no folder, into <project>/importes.tsv."""
     projet_dir = os.path.join(RACINE, a.projet)
-    fiche = collecte.lire_json(os.path.join(projet_dir, "projet.json"))
+    fiche = storage.keys(collecte.lire_json(os.path.join(projet_dir, "projet.json")))
     if not isinstance(fiche, dict):
         sys.exit(f"Unknown project: {a.projet}")
     if not re.fullmatch(r"[\w][\w./-]*", a.contenu):

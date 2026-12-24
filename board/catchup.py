@@ -5,6 +5,7 @@ import csv, json, os, re
 
 import api
 import config
+import storage  # noqa: E402
 
 
 
@@ -30,7 +31,7 @@ RANG = {"publiée": 0, "programmée": 1, "privée": 2, "supprimée": 3}
 
 def lignes_plan(chemin):
     with open(chemin, encoding="utf-8") as f:
-        return [r for r in csv.DictReader(f, delimiter="\t") if r.get("episode")]
+        return [r for r in storage.rows(csv.DictReader(f, delimiter="\t")) if r.get("episode")]
 
 
 def episode_de(contenu):

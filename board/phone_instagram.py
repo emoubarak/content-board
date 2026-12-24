@@ -25,6 +25,7 @@ import config
 import collect as collecte
 import accounts as C
 import offline as hors_service
+import storage  # noqa: E402
 
 RACINE = collecte.RACINE
 PARIS = ZoneInfo(config.get("BOARD_TIMEZONE", "UTC"))
@@ -466,7 +467,7 @@ def deja(projet, contenu, compte_id):
     import csv
     with open(os.path.join(RACINE, projet, "publications.tsv"), encoding="utf-8") as f:
         return any(l["contenu"] == contenu and l["compte"] == compte_id and l.get("etat") == "publiée"
-                   for l in csv.DictReader(f, delimiter="\t"))
+                   for l in storage.rows(csv.DictReader(f, delimiter="\t")))
 
 
 def verrouiller():

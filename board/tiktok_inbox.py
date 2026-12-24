@@ -18,6 +18,7 @@ import collect as collecte
 import accounts as C
 import tiktok_read as T
 import comments_youtube as Y
+import storage  # noqa: E402
 
 RACINE = collecte.RACINE
 MESSAGES = os.path.join(RACINE, "comptes", "messages")
@@ -480,7 +481,7 @@ def ecrire_messages(compte_id, lignes):
     p = os.path.join(MESSAGES, f"{compte_id}.tsv")
     tmp = p + f".{os.getpid()}.tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        f.write("\t".join(CHAMPS_M) + "\n")
+        f.write("\t".join(storage.header_for(p, CHAMPS_M)) + "\n")
         for r in lignes:
             f.write("\t".join(" ".join(str(r.get(k, "")).split()) for k in CHAMPS_M) + "\n")
     os.replace(tmp, p)

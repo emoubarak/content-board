@@ -4,6 +4,7 @@ import csv, hashlib, json, os, re, time
 
 import api
 from collect import RACINE
+import storage  # noqa: E402
 
 EXT_AUDIO = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".flac": "audio/flac"}
 SAUTE = {"node_modules", ".git", "planches", "tableau-cache", ".hyperframes", "rendu", "brut", "plans"}
@@ -164,7 +165,7 @@ def vue_lora(d, q):
     if not pid or not a_lora(pid):
         return {"items": []}
     with open(os.path.join(RACINE, pid, FICHIER_LORA), encoding="utf-8") as f:
-        lignes = [r for r in csv.DictReader(f, delimiter="\t") if r.get("fichier")]
+        lignes = [r for r in storage.rows(csv.DictReader(f, delimiter="\t")) if r.get("fichier")]
     for r in lignes:
         r["exemples"] = [x for x in (r.get("exemples") or "").split() if _image_lora(pid, x)]
         r["present"] = os.path.exists(os.path.join(RACINE, pid, "commun", "lora", os.path.basename(r["fichier"])))

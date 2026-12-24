@@ -27,6 +27,7 @@ import config
 import collect as collecte
 import accounts as C
 import posting
+import storage  # noqa: E402
 
 RACINE = collecte.RACINE
 ADMIN = browser.ADMIN
@@ -633,7 +634,7 @@ def compte_de(nom):
 
 def contenu_de(projet, ident):
     pdir = os.path.join(RACINE, projet)
-    fiche = collecte.lire_json(os.path.join(pdir, "projet.json"))
+    fiche = storage.keys(collecte.lire_json(os.path.join(pdir, "projet.json")))
     if not isinstance(fiche, dict):
         sys.exit(f"Projet inconnu : {projet}")
     tous = {x["id"]: x for x in collecte.contenus(projet, pdir, fiche)}

@@ -5,6 +5,7 @@ releves.tsv (one line per reading, never edited), alertes-ignorees.tsv. Login ad
 in contenu-secrets/comptes-mails.tsv."""
 import config
 import plugins
+import storage
 import csv, io, os, re
 from datetime import date, datetime, timedelta
 
@@ -40,7 +41,7 @@ def lire_tsv(chemin):
     # csv splits on \\n only (splitlines would also split on U+2028)
     # QUOTE_NONE: a quote typed in a note is an ordinary character
     return [{k: (v if isinstance(v, str) else "").strip() for k, v in r.items() if k}
-            for r in csv.DictReader(io.StringIO(texte, newline=""), delimiter="\t", quoting=csv.QUOTE_NONE)]
+            for r in storage.rows(csv.DictReader(io.StringIO(texte, newline=""), delimiter="\t", quoting=csv.QUOTE_NONE))]
 
 
 def cle(s):

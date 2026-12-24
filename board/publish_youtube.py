@@ -33,6 +33,7 @@ import collect  # noqa: E402
 import offline  # noqa: E402
 import posting  # noqa: E402
 import youtube_api  # noqa: E402
+import storage  # noqa: E402
 
 ZONE = ZoneInfo(config.get("BOARD_TIMEZONE", "UTC"))
 LEAD_S = 15 * 60
@@ -200,7 +201,7 @@ def check_registry(project):
     if not os.access(path, os.W_OK):
         raise Refused(f"registry not writable: {path}")
     with open(path, encoding="utf-8-sig") as f:
-        header = f.readline().rstrip("\r\n").split("\t")
+        header = storage.internal(f.readline().rstrip("\r\n").split("\t"))
     missing = [c for c in ("contenu", "plateforme", "compte", "url", "date_pub", "etat", "source", "note") if c not in header]
     if missing:
         raise Refused(f"{path} lacks the columns: {', '.join(missing)}")

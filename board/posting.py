@@ -5,6 +5,7 @@ import glob, json, os, re, sys
 import config
 import collect as collecte
 import offline as hors_service
+import storage  # noqa: E402
 
 RACINE = config.ROOT
 BIO_LINK = re.compile(r"lien\s+en\s+bio|link\s+in\s+(?:my\s+|the\s+)?bio|lien\s+dans\s+(?:ma\s+|la\s+)?bio", re.I)
@@ -97,7 +98,7 @@ def rubrique_publication(texte):
 
 def contenu_de(projet, ident):
     pdir = os.path.join(RACINE, projet)
-    fiche = collecte.lire_json(os.path.join(pdir, "projet.json"))
+    fiche = storage.keys(collecte.lire_json(os.path.join(pdir, "projet.json")))
     if not isinstance(fiche, dict):
         sys.exit(f"Unknown project: {projet}")
     tous = {x["id"]: x for x in collecte.contenus(projet, pdir, fiche)}

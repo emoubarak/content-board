@@ -7,6 +7,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 import config
 import collect as collecte  # noqa: E402
+import storage  # noqa: E402
 
 RACINE = collecte.RACINE
 BRANCHE = "main"
@@ -79,7 +80,7 @@ def lignes_ajoutees_tsv(ancien, nouveau):
     cols = entete.lstrip("\ufeff").split("\t")
     if len(cols) < 2:
         return None, "the header has no tab-separated columns"
-    i_source = cols.index("source") if "source" in cols else None
+    i_source = cols.index("source") if "source" in cols else None   # same word in both header languages
     for n, l in enumerate(lignes, 1):
         champs = l.split("\t")
         if len(champs) != len(cols):
@@ -100,6 +101,7 @@ def ajout_projet_json(ancien, nouveau, base):
         return None, "new project.json (create it by hand)"
     if not isinstance(a, dict) or not isinstance(n, dict):
         return None, "projet.json is not a JSON object"
+    a, n = storage.keys(a), storage.keys(n)
     reg_a, reg_n = a.get("registres") or [], n.get("registres") or []
     if reg_n[:len(reg_a)] != reg_a or len(reg_n) <= len(reg_a):
         return None, "projet.json changed beyond a new « registres » entry"

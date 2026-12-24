@@ -15,6 +15,7 @@ import collect as collecte
 import accounts as C
 import tiktok_read
 import youtube_api as A
+import storage  # noqa: E402
 
 RACINE = collecte.RACINE
 DOSSIER = os.path.join(RACINE, "comptes", "commentaires")
@@ -198,7 +199,7 @@ def ecrire(compte_id, lignes):
     tmp = chemin(compte_id) + f".{os.getpid()}.tmp"
     champs = CHAMPS + ([CHAMP_CID] if any(r.get(CHAMP_CID) for r in lignes) else [])
     with open(tmp, "w", encoding="utf-8") as f:
-        f.write("\t".join(champs) + "\n")
+        f.write("\t".join(storage.header_for(chemin(compte_id), champs)) + "\n")
         for r in lignes:
             f.write("\t".join(" ".join(str(r.get(k, "")).split()) for k in champs) + "\n")
     os.replace(tmp, chemin(compte_id))
