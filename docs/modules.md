@@ -42,5 +42,5 @@ idle: the module waits when another app is in the foreground.
 
 | Setting | Meaning |
 |---|---|
-| `BOARD_REPLY_ROUTINES` | your reply-drafting command; asked for pending drafts and stopped threads before the registry is rewritten |
+| `BOARD_REPLY_ROUTINES` | a Python script of yours that drafts replies (`<script> attente\|arretes contenu-reponses` prints JSON); asked for pending drafts and stopped threads before the registry is rewritten |
 | `BOARD_OFFLINE_CHECK` | your command run before `--all` readings, to mark accounts a platform took down |
