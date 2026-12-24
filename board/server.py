@@ -11,6 +11,7 @@ from urllib.parse import urlparse, parse_qs
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 import config
+import plugins
 import collect as collecte  # noqa: E402
 import api  # noqa: E402
 import writes as ecriture  # noqa: E402
@@ -19,6 +20,7 @@ import catchup as rattrapage  # noqa: E402,F401  (registers the catch-up view)
 import styles  # noqa: E402
 import media as medias  # noqa: E402
 import ideas as idees  # noqa: E402,F401  (registers the ideas view)
+plugins.load()
 
 CACHE = os.path.join(config.CACHE, "thumbnails")
 STATIQUE = {"/": ("index.html", "text/html; charset=utf-8"), "/apple-ui.css": ("apple-ui.css", "text/css; charset=utf-8"),
@@ -159,12 +161,11 @@ class Gestion(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         try:
-            if u.path == "/instance.js":   # optional labels of the installation (BOARD_UI_SCRIPT)
-                chemin, corps = config.get("BOARD_UI_SCRIPT"), b""
-                if chemin and os.path.isfile(chemin):
-                    with open(chemin, "rb") as f:
-                        corps = f.read()
-                return self.envoyer(200, corps, "text/javascript; charset=utf-8", {"Cache-Control": "no-cache"})
+            if u.path == "/instance.js":   # labels (BOARD_UI_SCRIPT) and plugin scripts (BOARD_PLUGINS)
+                return self.envoyer(200, plugins.ui_script(), "text/javascript; charset=utf-8", {"Cache-Control": "no-cache"})
+            if u.path in plugins.ROUTES:
+                return self.envoyer(200, json.dumps(plugins.ROUTES[u.path](q), ensure_ascii=False).encode(), "application/json; charset=utf-8",
+                                    {"Cache-Control": "no-store"})
             if u.path in STATIQUE:
                 nom, t = STATIQUE[u.path]
                 with open(os.path.join(ICI, nom), "rb") as f:
@@ -331,7 +332,8 @@ class Gestion(BaseHTTPRequestHandler):
 def surveiller_code(periode=3):
     """Restart in place (same PID) when a .py file of this folder changes and compiles."""
     def etat():
-        return {f: os.stat(os.path.join(ICI, f)).st_mtime_ns for f in os.listdir(ICI) if f.endswith(".py")}
+        paths = [os.path.join(ICI, f) for f in os.listdir(ICI) if f.endswith(".py")] + plugins.files(".py")
+        return {p: os.stat(p).st_mtime_ns for p in paths}
     def boucle():
         vu = etat()
         while True:
@@ -342,7 +344,7 @@ def surveiller_code(periode=3):
                     continue
                 for f in actuel:
                     if actuel[f] != vu.get(f):
-                        compile(open(os.path.join(ICI, f), "rb").read(), f, "exec")
+                        compile(open(f, "rb").read(), f, "exec")
                 time.sleep(1)   # let a running git pull finish writing
                 if etat() != actuel:
                     continue

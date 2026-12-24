@@ -11,6 +11,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 import cli
 import config
+import plugins
 import collect as collecte  # noqa: E402
 import offline as hors_service  # noqa: E402
 import accounts as C  # noqa: E402
@@ -440,8 +441,10 @@ def cmd_importer(a):
 
 
 def cmd_alerte(a):
-    if a.regle not in C.REGLES:
-        sys.exit(f"Unknown rule: \"{a.regle}\" (expected: {', '.join(C.REGLES)})")
+    plugins.load()
+    regles = C.REGLES + tuple(plugins.ACCOUNT_RULE_NAMES)
+    if a.regle not in regles:
+        sys.exit(f"Unknown rule: \"{a.regle}\" (expected: {', '.join(regles)})")
     faits = [propre(f) for f in a.fait if propre(f)]
     if not faits:
         sys.exit("No fact: give --fact (the \"faits\" field of the alert).")

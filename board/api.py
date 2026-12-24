@@ -6,6 +6,7 @@ from datetime import date, timedelta
 
 from collect import RACINE
 import accounts as comptes_mod
+import plugins
 import formats as formats_mod
 import guides
 import styles
@@ -440,7 +441,13 @@ def sections_projet(pid, d, avec_scripts=None):
            "idees": existe("idees-retenues.tsv"), "styles": bool(formats_mod.lire(os.path.join(RACINE, pid)) or styles.lire(pid)),
            "rattrapage": rattrapage.disponible(pid), "comptes": comptes_,
            "musique": True, "lora": medias.a_lora(pid)}
-    return [k for k, v in oui.items() if v]
+    out = [k for k, v in oui.items() if v]
+    for name, after, shown in plugins.PROJECT_TABS:
+        if shown(pid, d):
+            noms = list(oui)
+            rang = sum(1 for k in out if k in noms and noms.index(k) <= noms.index(after)) if after in noms else len(out)
+            out.insert(rang, name)
+    return out
 
 
 def projets(d, q):
@@ -502,7 +509,7 @@ def liste_comptes(d, q):
     jamais = "0000"
     fac = {"alerte": lambda c: c.get("alertes") or ["aucune"],
            "plateforme": lambda c: c.get("plateforme", ""), "projet": lambda c: c.get("projet", ""),
-           "statut": lambda c: c.get("statut", ""), "pays": lambda c: c.get("pays") or ""}
+           "statut": lambda c: c.get("statut", ""), "pays": lambda c: c.get("pays") or "", **plugins.ACCOUNT_FACETS}
     tris = {"abonnes": (lambda c: c["abonnes"] if c["abonnes"] is not None else -1, True),
             "delta": (lambda c: (c["delta7"] or {}).get("valeur", -10**9), True),
             "gain": (lambda c: c["gain7"], True),
@@ -520,7 +527,8 @@ def liste_comptes(d, q):
            "projet": {"cle": lambda c: noms_p.get(c.get("projet"), c.get("projet") or "No project")},
            "pays": {"cle": lambda c: c.get("pays") or "Country not set"},
            "statut": {"cle": lambda c: STATUTS.get(c.get("statut"), (c.get("statut") or "?").capitalize())},
-           "mail": {"cle": lambda c: c.get("mail") or "Email not set"}}
+           "mail": {"cle": lambda c: c.get("mail") or "Email not set"},
+           **{name: {"cle": fn} for name, fn in plugins.ACCOUNT_GROUPS.items()}}
     r = requete(lignes, q, fac, lambda c: " ".join(str(c.get(k) or "") for k in ("id", "identifiant", "nom", "alias", "projet", "note", "mail")),
                 tris, "abonnes", grp)
     r["projets"] = {p["id"]: {"nom": p["nom"], "couleur": p.get("couleur")} for p in d["projets"]}

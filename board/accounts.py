@@ -4,6 +4,7 @@ Files under <content root>/comptes: comptes.tsv (one line per account; `id` is s
 releves.tsv (one line per reading, never edited), alertes-ignorees.tsv. Login addresses are kept apart, outside git,
 in contenu-secrets/comptes-mails.tsv."""
 import config
+import plugins
 import csv, io, os, re
 from datetime import date, datetime, timedelta
 
@@ -334,6 +335,8 @@ def calculer(registre, publications, aujourd_hui=None):
                                                 projets_publies=sorted({p["projet"] for p in mes}), masque=masque(c),
                         mail=registre.mails.get(c["id"], {}).get("mail", ""),
                         mail_a_changer=mail_a_changer(c.get("plateforme"), registre.mails.get(c["id"], {}).get("mail", ""), c.get("projet"))))
+        for enrich in plugins.ACCOUNT_ENRICHERS:
+            enrich(out[-1], c)
 
     # hidden accounts skip routine reminders but not the warnings
     tous = out
@@ -392,6 +395,9 @@ def calculer(registre, publications, aujourd_hui=None):
                 "detail": f"{noms}{' …' if len(cs) > 5 else ''}.",
                 "comptes": [c["id"] for c in cs]}
     poser("probleme", touches, lambda c: f"{c['id']}|{episode(c)}", probleme)
+    for rule in plugins.ACCOUNT_RULES:
+        rule({"add": poser, "accounts": out, "troubled": touches, "episode": episode, "count": pl,
+              "raised": alertes + ignorees})
     # same content on several accounts of one platform
     par_contenu = {}
     for p in publications:

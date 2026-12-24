@@ -138,6 +138,7 @@ const pjDe = id => (NAV.projets || []).find(p => p.id === id), pjAvec = k => (NA
 const PAGES_PJ = ["calendrier", "contenus", "publications", "scripts", "styles", "comptes"];
 function projetDe(r) {
   if (r.vue === "projet") return r.id;
+  if (BOARD.viewProject?.[r.vue]) return BOARD.viewProject[r.vue]();
   const l = PAGES_PJ.includes(r.vue) ? r.q.projet || [] : [];
   return l.length === 1 && pjDe(l[0]) ? l[0] : "";
 }
@@ -149,15 +150,16 @@ const ONG_PJ = {calendrier: ["Calendar", id => adresse("calendrier", {projet: [i
 };
 const ongletsDe = p => (p.sections || []).filter(k => ONG_PJ[k]);
 const ONG_RARES = ["lora"];
+const ongletNom = (k, p) => typeof ONG_PJ[k][0] === "function" ? ONG_PJ[k][0](p) : ONG_PJ[k][0];
  function tetePj(p, cur, droite = "", sous = "") {
   const rares = ongletsDe(p).filter(k => ONG_RARES.includes(k) && k !== cur);
-  const tabs = [["#/project/" + encodeURIComponent(p.id), "Overview", null, cur === ""], ...ongletsDe(p).filter(k => !rares.includes(k)).map(k => [ONG_PJ[k][1](p.id), ONG_PJ[k][0], null, cur === k])];
+  const tabs = [["#/project/" + encodeURIComponent(p.id), "Overview", null, cur === ""], ...ongletsDe(p).filter(k => !rares.includes(k)).map(k => [ONG_PJ[k][1](p.id), ongletNom(k, p), null, cur === k])];
   return `<div class="pj-h"><div class="titre pj-titre"><div><h1><button type="button" class="pj-nom" data-pjmenu="${esc(p.id)}" data-cur="${esc(cur)}" aria-haspopup="menu" title="Switch project"><i class="dot gros" style="--c:${esc(p.couleur || "")}"></i>${esc(p.nom)}${CHEV}</button></h1>${sous}</div>${droite ? `<div class="actions">${droite}</div>` : ""}</div>${tabs.length > 1 ? onglets(tabs, p.nom + " sections", rares.length ? `<button type="button" class="ong-plus" data-pjrare="${esc(p.id)}" aria-haspopup="menu" title="${esc(rares.map(k => ONG_PJ[k][0]).join(", "))}" aria-label="More sections">…</button>` : "") : ""}</div>`;
 }
 $("#vue").addEventListener("click", e => {
   const b = e.target.closest("[data-pjrare]"); if (!b) return;
   if ($("#menu")?._anc === b) return fermerMenu(true);
-  menu(b, "More sections", ongletsDe(pjDe(b.dataset.pjrare)).filter(k => ONG_RARES.includes(k)).map(k => ({v: ONG_PJ[k][1](b.dataset.pjrare), l: ONG_PJ[k][0]})), it => { location.hash = it.v });
+  menu(b, "More sections", ongletsDe(pjDe(b.dataset.pjrare)).filter(k => ONG_RARES.includes(k)).map(k => ({v: ONG_PJ[k][1](b.dataset.pjrare), l: ongletNom(k, pjDe(b.dataset.pjrare))})), it => { location.hash = it.v });
 });
 $("#vue").addEventListener("click", e => {
   const b = e.target.closest("[data-pjmenu]"); if (!b) return;
@@ -229,7 +231,7 @@ function outils(o) {
   const lignes = (o.projets !== false && Object.keys(F.projet || {}).length > 1 ? [["projet", "Projects", nomPj], ...groupes] : groupes).map(([k, l, lab]) => {
     const n = F[k] || {}, vals = Object.keys(n).sort((a, b) => n[b] - n[a] || String(lab(a)).localeCompare(String(lab(b)), "en"));
     if (vals.length < 2 && !on(k).length) return "";
-    const MAX = 12, ouvert = on("_tout").includes(k), vis = ouvert ? vals : vals.slice(0, MAX).concat(vals.slice(MAX).filter(v => on(k).includes(v)));
+    const MAX = BOARD.filterMax?.[k] || 12, ouvert = on("_tout").includes(k), vis = ouvert ? vals : vals.slice(0, MAX).concat(vals.slice(MAX).filter(v => on(k).includes(v)));
     return `<div class="frow"><span class="lab">${l}</span><div class="chips">${vis.map(v => chip(k, v, lab(v), n[v])).join("")}${vals.length > vis.length ? `<button type="button" class="chip plus-chips" data-tout="${k}">+ ${vals.length - vis.length} more</button>` : ""}</div></div>`;
   }).join("") + (o.fHtml || "") + (bascules.length ? `<div class="frow"><span class="lab">Show</span><div class="chips">${bascules.map((b, i) => `<button type="button" class="chip ${b.on ? "on" : ""}" aria-pressed="${!!b.on}" data-b="${i}">${esc(b.l)} <span class="n">${nf(b.n)}</span></button>`).join("")}</div></div>` : "");
   const actifs = [];
@@ -702,9 +704,9 @@ async function vueComptes(r) {
   const d = await api("comptes", {...q, limit: 100, offset: pageOffset(q), _tout: []}), voirM = (q.masques || [])[0] === "1";
   if (q.projet) await assurerProjets();
   PJ = d.projets; nav("comptes"); if (!Object.keys(q).length) NAV.comptes = d.total;
-  const O = outils({vue: "comptes", q, d, projets: projetDe(r) ? false : undefined, place: "Search an account, an email…", groupes: [["alerte", "Alert", v => v === AUCUN ? "No alert" : ALERTES_C[v] || v], ["statut", "Status", v => (ST_COMPTE[v] || [cap(v)])[0]], ["plateforme", "Platform", libP], ["pays", "Country", v => v === AUCUN ? "Not set" : v]],
+  const O = outils({vue: "comptes", q, d, projets: projetDe(r) ? false : undefined, place: "Search an account, an email…", groupes: [["alerte", "Alert", v => v === AUCUN ? "No alert" : ALERTES_C[v] || v], ["statut", "Status", v => (ST_COMPTE[v] || [cap(v)])[0]], ["plateforme", "Platform", libP], ["pays", "Country", v => v === AUCUN ? "Not set" : v], ...(BOARD.accountFilters || [])],
     tri: {def: "abonnes", options: [["abonnes", "Most followers"], ["gain", "Most views gained (7 d)"], ["prog", "Schedule ends soonest"], ["delta", "Most followers gained (7 d)"], ["pub", "Most recent post"], ["releve", "Oldest update"], ["nom", "Name (A → Z)"]]},
-    menus: [{cle: "groupe", l: "Group", ic: IC.groupe, options: [["", "No groups"], ["plateforme", "By platform"], ["projet", "By project"], ["pays", "By country"], ["statut", "By status"], ["mail", "By login email"]]}],
+    menus: [{cle: "groupe", l: "Group", ic: IC.groupe, options: [["", "No groups"], ["plateforme", "By platform"], ["projet", "By project"], ["pays", "By country"], ["statut", "By status"], ["mail", "By login email"], ...(BOARD.accountGroupOptions || [])]}],
     bascules: d.nb_masques || voirM ? [{l: "Hidden accounts", n: d.nb_masques, on: voirM, go: () => aller("comptes", {...q, masques: voirM ? [] : ["1"], offset: []})}] : []});
   $("#vue").innerHTML = `<div class="page dense">${enTete(r, "comptes", "Accounts")}${projetDe(r) ? "" : ongletsComptes("comptes", d.total, null)}${O.html}
     ${d.total ? tableComptes(d.items, {groupes: d.groupes, offset: d.offset}) : `<div class="card vide">No visible account matches.${d.nb_masques && !voirM ? ` <button type="button" class="btn petit" id="voir-masques-vide">Search the ${plur(d.nb_masques, "hidden account")} too</button>` : ""}${q.q || q.plateforme || q.projet ? "" : " To add one: <code>python3 board/ledger.py new-account …</code>"}</div>`}
@@ -719,7 +721,7 @@ async function vueCompte(r) {
   const projetsP = (c.projets_publies || []).map(p => esc(PJ[p]?.nom || p)).join(", ");
   const info = [["Project", c.projet ? `<a href="#/project/${encodeURIComponent(c.projet)}">${esc(PJ[c.projet]?.nom || c.projet)}</a>` : ""], ["Login email", c.mail ? `<code class="mail">${esc(c.mail)}</code> ${pastilleAChanger(c)}` : ""],
     ["Country, language", [c.pays && nomPays(c.pays), c.langue && nomLangue(c.langue)].filter(Boolean).map(esc).join(" · ")], ["Posted for", projetsP && projetsP !== esc(PJ[c.projet]?.nom || "") ? projetsP : ""], ["Monetization", esc(c.monetisation || "")], ["Note", esc(c.note || "")],
-    ["Created on", estDate(c.cree_le) ? dateFr(c.cree_le) : ""],
+    ...(BOARD.accountRows || []).flatMap(f => f(c)), ["Created on", estDate(c.cree_le) ? dateFr(c.cree_le) : ""],
     ["Former names", esc((c.alias || "").split(";").filter(Boolean).join(", "))], ["Internal ID", `<code>${esc(c.id)}</code>`]].filter(([, v]) => v);
   const pts = c.serie || [], g7 = c.gain7 || 0, nProg = d.publications.filter(p => p.etat === "programmée").length;
   const tout = (r.q._tout || []).includes("posts") || d.publications.length <= 15, pubs = tout ? d.publications : d.publications.slice(0, 12);
@@ -737,7 +739,7 @@ async function vueCompte(r) {
     </div>
     <div class="deux">
       <section><div class="head"><h2>Followers</h2></div><div class="card graph">${courbe(pts, "abonnes", "followers")}</div></section>
-      <section class="infos"><div class="head"><h2>Details</h2></div><div class="card" id="fiche-compte"><dl>${info.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+      <section class="infos"><div class="head"><h2>Details</h2></div><div class="card" id="fiche-compte"><dl>${info.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>${(BOARD.accountExtra || []).map(f => f(d)).join("")}
     </div>
     <section><div class="head"><h2>Posts <span class="compte-n">${nf(d.publications.length)}</span></h2>${d.publications.length > 1 ? `<a href="${adresse("publications", {compte: [c.id]})}">Filter and sort →</a>` : ""}</div>${tablePubs(pubs, false)}${tout ? "" : `<div class="plus"><a class="btn" href="${adresse("compte", {...r.q, _tout: ["posts"]}, r.id)}">Show all ${nf(d.publications.length)} posts</a></div>`}</section>
     ${pts.length ? `<section><div class="head"><h2>Updates</h2></div><div class="tab"><table class="cartes c-releves"><thead><tr><th>Date</th><th class="r">Followers</th><th class="r">Likes</th><th class="r">28-day views</th><th class="r">Posts</th><th>Account check</th><th>Source</th></tr></thead><tbody>${pts.slice().reverse().map(p => `<tr><td class="k-date">${dateFr(p.date)}</td><td class="r k-n" data-l="Followers">${nf(p.abonnes)}</td><td class="r k-n" data-l="Likes">${nf(p.likes)}</td><td class="r k-n" data-l="28-day views">${nf(p.vues_28j)}</td><td class="r k-n" data-l="Posts">${nf(p.nb_posts)}</td><td class="k-chk" data-l="Account check">${esc(santeLab(p.sante) || "–")}</td><td class="muted k-src" data-l="Source">${esc(srcLab(p.source))}</td></tr>`).join("")}</tbody></table></div></section>` : ""}
@@ -850,9 +852,11 @@ async function vueProjet(r) {
     <section><div class="head"><h2>Next 7 days</h2><a href="${adresse("calendrier", {projet: [p.id]})}">Calendar →</a></div>${semaineProchaine(cal.jours, noms, [p.id])}</section>
     <section><div class="head"><h2>Accounts</h2>${cps.total > cps.items.length ? `<a href="${adresse("comptes", {projet: [p.id]})}">All ${nf(cps.total)} accounts →</a>` : ""}</div>${cps.total ? tableComptes(cps.items, {projet: false}) : `<div class="card vide">No account attached to this project.</div>`}
     ${p.comptes_passes.length ? `<p class="pied-n">Also posted on accounts that have since moved to another project: ${p.comptes_passes.map(i => `<a href="#/account/${encodeURIComponent(i)}">${esc(i)}</a>`).join(", ")}.</p>` : ""}</section>
+    ${(BOARD.projectSections || []).map(x => x.html(p)).join("")}
     <section><div class="head"><h2>Most viewed</h2><a href="${adresse("publications", {projet: [p.id], tri: ["vues"]})}">All ${nf(pubs.total)} posts →</a></div>${pubs.items.length ? `<div class="affs affs-6">${pubs.items.map(t => `<button type="button" class="aff" data-ct="${esc(cleOf(t))}" title="${esc(t.titre)} · ${esc(noms[t.compte_id] || t.compte || "")} · posted ${dateCourte(t.date_pub)}">${vig(t, "aff-i")}<span class="aff-n">${compact(t.vues)}</span><span class="aff-t">${esc(titreCourt(t.titre))}</span><span class="aff-m">${icone(t.plateforme)}<span>${esc(noms[t.compte_id] || t.compte || "")}</span></span><span class="aff-s">${t.partages && t.vues ? `${(100 * t.partages / t.vues).toFixed(1)} % shared` : "&nbsp;"}</span></button>`).join("")}</div>` : `<div class="card vide">No post recorded.</div>`}</section>
     <section><div class="head"><h2>Latest content</h2><a href="${adresse("contenus", {projet: [p.id]})}">All ${nf(cs.total)} in Library →</a></div>${cs.items.length ? grilleContenus(cs.items, cs) : `<div class="card vide">No content yet.</div>`}</section>`);
   brancherItems(); lignesCliquables(); brancherPlis(); brancherCt();
+  (BOARD.projectSections || []).forEach(x => x.run?.(p));
 }
 
 const ST_FORMAT = {"en test": ["Testing", "prog"], "actif": ["Active", "ok"], "arrêté": ["Stopped", "idle"], "abandonné": ["Dropped", "bad"], "abandonnée": ["Dropped", "bad"], "en préparation": ["In progress", "warn"]};
@@ -1824,7 +1828,7 @@ async function afficher() {
     if (!NAV.projets?.length) compteurs();
     majClavier();
     document.querySelectorAll("#vue .onglets, #vue .seg.sous").forEach(o => { const a = o.querySelector("a.on"); if (a && o.scrollWidth > o.clientWidth) o.scrollLeft = a.offsetLeft - o.offsetLeft - (o.clientWidth - a.offsetWidth) / 2 });  // l'onglet ouvert toujours visible
-    document.title = ({"": "Home", calendrier: "Calendar", comptes: "Accounts", compte: r.id, mails: "Login emails", projets: "Projects", projet: PJ[r.id]?.nom || "Project", contenus: "Library", publications: "Posts", guides: "Guides", guide: GT || "Guide", scripts: "Scripts", script: GT || "Script", site: "Website", reglages: "Settings", styles: r.id ? GT || "Styles" : "Styles"}[r.vue] || "Content") + (PAGES_PJ.includes(r.vue) && pjDe(projetDe(r)) ? " · " + pjDe(projetDe(r)).nom : "") + " · Content board";
+    document.title = ({"": "Home", calendrier: "Calendar", comptes: "Accounts", compte: r.id, mails: "Login emails", projets: "Projects", projet: PJ[r.id]?.nom || "Project", contenus: "Library", publications: "Posts", guides: "Guides", guide: GT || "Guide", scripts: "Scripts", script: GT || "Script", site: "Website", reglages: "Settings", styles: r.id ? GT || "Styles" : "Styles", ...BOARD.viewTitles}[r.vue] || "Content") + (PAGES_PJ.includes(r.vue) && pjDe(projetDe(r)) ? " · " + pjDe(projetDe(r)).nom : "") + " · Content board";
     retourVers();
     return true;
   } catch (e) { $("#vue").innerHTML = `<div class="page dense"><div class="card vide">Cannot read the data (${esc(e.message)}).<br><button type="button" class="btn" id="reessayer" style="margin-top:12px">Try again</button></div></div>`; $("#reessayer").onclick = () => afficher() }
@@ -1898,6 +1902,7 @@ const majClavier = () => {
 };
 window.visualViewport?.addEventListener("resize", majClavier);
 addEventListener("focusin", majClavier); addEventListener("focusout", () => setTimeout(majClavier, 0)); addEventListener("resize", majClavier);
+(BOARD.setup || []).forEach(f => f());   // plugin scripts complete the registries above before the first render
 let navPret = compteurs();
 afficher().then(() => { const y = NAVH.get("y:" + NAV_I); if (y) revenirA(y); if (history.state?.fiche) ouvrir(history.state.fiche) });
 if (window.isSecureContext && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});

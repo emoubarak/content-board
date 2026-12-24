@@ -2,6 +2,7 @@
 under a project. Three formats: review text (`H01 role | line`), script.json ([id, role, text]) and free text.
 Saving never overwrites a newer version (checksum) and never touches ids or roles."""
 import config
+import plugins
 import fcntl, hashlib, json, os, re, sys, tempfile, threading, time
 
 ICI = os.path.dirname(os.path.abspath(__file__))
@@ -172,6 +173,7 @@ def analyser(chemin):
          "mots": len(corps.split()), "car": len(corps), "tirets": corps.count("—"),
          "avis": sum(b["t"] == "avis" for b in blocs), "repliques": sum(b["t"] == "rep" for b in blocs),
          "dures": durs, "longues": len(durs),
+         **{field: check(corps) for field, check in plugins.SCRIPT_CHECKS.values()},
          "utf8": utf8, "voix": corps, "langue": langue_de(chemin, corps), "maj": st.st_mtime, "json": data}
     _memo[chemin] = (cle, r)
     return r
@@ -263,6 +265,7 @@ def resume(e, d, tous=None):
     return {"id": e["id"], "titre": titre_de(e, a, d), "projet": e["projet"], "episode": e["episode"], "chemin": e["chemin"], "nom": e["nom"],
             "format": a["format"], "langue": a["langue"], "mots": a["mots"], "car": a["car"], "secondes": s, "max_s": mx, "mots_par_min": wpm,
             "tirets": a["tirets"], "avis": a["avis"], "longues": a["longues"], "dures": a["dures"],
+            **{field: a[field] for field, _ in plugins.SCRIPT_CHECKS.values()},
             "maj": a["maj"], "contenu": c,
             "trop_long": bool(mx and s > mx and not (c and c.get("statut") == "publiée"))}  # an already published episode is not flagged as too long
 
@@ -277,6 +280,7 @@ def signalements(r):
         s.append("long")
     if r["longues"]:
         s.append("replique")
+    s += [name for name, (field, _) in plugins.SCRIPT_CHECKS.items() if r[field]]
     return s
 
 

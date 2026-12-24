@@ -23,6 +23,7 @@ Code stays in the clone; everything of yours stays in your own folders. Settings
 | `BOARD_SCRIPT_EXCLUDE` | | folder names the Scripts page skips |
 | `BOARD_DOCS_URL` | | web address of your `docs/` folder, for links between guides |
 | `BOARD_UI_SCRIPT` | | a JavaScript file of yours, loaded before the page |
+| `BOARD_PLUGINS` | | folder of your own add-ons, see plugins.md |
 | `BOARD_SECRETS` | `$BOARD_ROOT/contenu-secrets` | YouTube tokens (`youtube/<account>.json`); keep out of git |
 | `BOARD_GOOGLE_CLIENT_ID`, `BOARD_GOOGLE_CLIENT_SECRET` | | OAuth client, only to authorize a channel |
 | `BOARD_YOUTUBE_EXTRA_SCOPES` | | more OAuth scopes asked when a channel is authorized, comma separated |
