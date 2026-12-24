@@ -7,12 +7,12 @@ import fcntl, hashlib, json, os, re, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import collect as collecte  # noqa: E402
+import collect as collector  # noqa: E402
 import guides  # noqa: E402
-import autocommit as versionner  # noqa: E402
+import autocommit as committer  # noqa: E402
 import former_names  # noqa: E402
 
-ROOT = collecte.ROOT
+ROOT = collector.ROOT
 EXCLUDED_SET = {"spectateur", "recherche", "brut", "assets", "montage", "rendu", "rendus", "qa", "reference", "vendor", "node_modules", "__pycache__",
           "tableau", "docs", "comptes", "contenu-secrets", *config.names("BOARD_SCRIPT_EXCLUDE"), "stats", "archives",
           "audio", "audio_short", "verif", "publication", "renders"}
@@ -20,7 +20,7 @@ CURRENT = re.compile(r"^script(-a-relire|-voix)?(-fr|-en)?\.(txt|json|md)$")
 OTHER = re.compile(r"^script.*\.(txt|json|md)$")
 MAX_DEPTH = 6
 MAX_SIZE = 400_000                      # bytes of a text sent by the page
-AUTHOR = ("Content board", versionner.BOARD_AUTHOR[1])
+AUTHOR = ("Content board", committer.BOARD_AUTHOR[1])
 REP_A = re.compile(r"^([A-Z]+\d+[a-z]?)(\s+)([^\s|:]+)(\s*\|\s?)(.*)$")      # H01 role | text
 REP_B = re.compile(r"^([A-Z]+\d+[a-z]?)(\s*:\s?)(.*)$")                      # H01 : text
 REP_C = re.compile(r"^([A-ZÀÂÇÉÈÊËÎÏÔÛÙÜŒ][A-ZÀÂÇÉÈÊËÎÏÔÛÙÜŒ'’ -]{1,30}?)(\s+:\s?)(.*)$")  # ROLE : text (capitals, no code)
@@ -241,12 +241,12 @@ def title_from(e, a, d):
     return base
 
 
-def debit_et_max(e):
+def rate_and_max(e):
     return (SHORT_WORDS_PER_MIN, MAX_SHORT_SECONDS) if short(e["chemin"]) else (WORDS_PER_MIN, None)
 
 
 def duration_seconds(words, e):
-    return round(words / debit_et_max(e)[0] * 60)
+    return round(words / rate_and_max(e)[0] * 60)
 
 
 def pair_of(e, all_of):
@@ -260,7 +260,7 @@ def pair_of(e, all_of):
 
 def resume_text(e, d, all_of=None):
     a = analyze(os.path.join(ROOT, e["chemin"]))
-    wpm, mx = debit_et_max(e)
+    wpm, mx = rate_and_max(e)
     s = duration_seconds(a["mots"], e)
     c = content_of(e, d)
     return {"id": e["id"], "titre": title_from(e, a, d), "projet": e["projet"], "episode": e["episode"], "chemin": e["chemin"], "nom": e["nom"],
@@ -313,7 +313,7 @@ def voice_cost():
 # ---------- one script ----------
 
 def git_history(rel, n=20):
-    r = versionner.git("log", f"-n{n}", "--format=%H%x1f%an%x1f%at%x1f%s", "--", rel)
+    r = committer.git("log", f"-n{n}", "--format=%H%x1f%an%x1f%at%x1f%s", "--", rel)
     if r.returncode:
         return []
     out = []
@@ -326,7 +326,7 @@ def git_history(rel, n=20):
 def git_text(rel, sha_c):
     if not GIT_SHA.match(sha_c or ""):
         raise Refusal("invalid version")
-    r = versionner.git("show", f"{sha_c}:{rel}", bytes_count=True)
+    r = committer.git("show", f"{sha_c}:{rel}", bytes_count=True)
     if r.returncode:
         raise Refusal("this version does not contain the file", 404)
     return r.stdout.decode("utf-8", "replace")
@@ -366,7 +366,7 @@ def one(d, q):
             "modifiable_brut": a["format"] in ("revue", "texte") and not e["chemin"].endswith(".json"),
             "lecture_seule": read_only(e["chemin"], a),
             "paire": pair_of(e, all_of), "memes": same_of(e, d), "courant": e["courant"], "versions": versions, "avis_panel": extra_files(e),
-            "historique": git_history(e["chemin"]), "cout_1000": voice_cost(), "mots_par_min": debit_et_max(e)[0],
+            "historique": git_history(e["chemin"]), "cout_1000": voice_cost(), "mots_par_min": rate_and_max(e)[0],
             "signalements": flags_list(r)}
 
 
@@ -510,7 +510,7 @@ def write_file(file_path, text_value):
 
 def own_file(rel):
     """Is the file identical to HEAD? Uncommitted changes of someone else must not be committed."""
-    r = versionner.git("status", "--porcelain", "--", rel)
+    r = committer.git("status", "--porcelain", "--", rel)
     return r.returncode == 0 and r.stdout.strip() == ""
 
 
@@ -519,12 +519,12 @@ def commit_it(rel, summary_text):
     if not config.flag("BOARD_AUTOCOMMIT"):
         return "skipped", "not committed: automatic commits are off"
     try:
-        reason = versionner.repo_state_ok()
+        reason = committer.repo_state_ok()
     except RuntimeError as ex:
         return "skipped", str(ex)
     if reason:
         return "skipped", f"not committed: {reason}"
-    g = versionner.git
+    g = committer.git
     a = g("add", "--", rel)
     if a.returncode:
         return "failed", "git add failed: " + (a.stderr or "").strip()[-160:]
@@ -540,7 +540,7 @@ def push_later():
     def work_item():
         time.sleep(1)
         try:
-            status, msg = versionner.push_it()
+            status, msg = committer.push_it()
             if msg:
                 print(f"push (scripts) {status}: {msg}", file=sys.stderr, flush=True)
         except Exception as ex:  # noqa: BLE001

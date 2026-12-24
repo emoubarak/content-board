@@ -6,11 +6,11 @@ import glob, json, os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import config
-import collect as collecte  # noqa: E402
+import collect as collector  # noqa: E402
 import storage  # noqa: E402
 import former_names  # noqa: E402
 
-ROOT = collecte.ROOT
+ROOT = collector.ROOT
 BRANCH = "main"
 AUTHOR = (config.get("BOARD_COMMIT_AUTHOR", "Content board readings"), config.get("BOARD_COMMIT_EMAIL", "readings@content-board.invalid"))
 BOARD_AUTHOR = ("Content board", config.get("BOARD_PAGE_COMMIT_EMAIL", "board@content-board.invalid"))   # commits of scripts edited from the page are pushed like the others
@@ -310,18 +310,18 @@ def gh(*args):
 def open_or_comment(key_name, e, run_pass):
     """Create the follow-up issue for this refusal, or comment on it once a day."""
     title_text = ticket_title(key_name, e["depuis"])
-    prefixe = title_text.split(" since ")[0]
+    prefix_text = title_text.split(" since ")[0]
     today_day = time.strftime("%d/%m/%Y")
     body = (f"The auto-commit of the board (`autocommit.py`) could not handle `{key_name}` {e['passages']} passes in a row, "
              f"since {e['depuis']}.\n\nLast reason: {e.get('raison', '')}\n\nTo do: {ticket_advice(key_name)}\n\n"
              "This issue closes itself when a pass succeeds.")
     serial_no = e.get("ticket")
     if not serial_no:
-        r = gh("issue", "list", "--repo", GH_REPO, "--state", "open", "--search", f"\"{prefixe}\" in:title", "--json", "number,title", "--limit", "20")
+        r = gh("issue", "list", "--repo", GH_REPO, "--state", "open", "--search", f"\"{prefix_text}\" in:title", "--json", "number,title", "--limit", "20")
         if r.returncode:
             print(f"ALERT (auto-commit): could not look for the ticket about {key_name} ({(r.stderr or '').strip()[-150:]}).")
             return
-        found_ones = [x["number"] for x in json.loads(r.stdout or "[]") if str(x.get("title", "")).startswith(prefixe)]
+        found_ones = [x["number"] for x in json.loads(r.stdout or "[]") if str(x.get("title", "")).startswith(prefix_text)]
         serial_no = found_ones[0] if found_ones else None
     if not serial_no:
         r = gh("issue", "create", "--repo", GH_REPO, "--title", title_text, "--body", body)

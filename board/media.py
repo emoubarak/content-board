@@ -61,7 +61,7 @@ def pieces(pid):
             rel = os.path.relpath(d, base).split(os.sep)
             while rel and rel[-1] in ("musique", "assets"):
                 rel = rel[:-1]
-            ou = "Shared" if not rel or rel[0] == "commun" else rel[-1]   # the content using it (folder above assets/)
+            where_at = "Shared" if not rel or rel[0] == "commun" else rel[-1]   # the content using it (folder above assets/)
             m = _meta(ch)
             e = per_id.get(ident)
             if e is None:
@@ -69,8 +69,8 @@ def pieces(pid):
                                      "date": time.strftime("%Y-%m-%d", time.localtime(st.st_mtime)), "utilise": [], "meta": {}}
             if m and not e["meta"]:
                 e["meta"] = m
-            if ou not in e["utilise"]:
-                e["utilise"].append(ou)
+            if where_at not in e["utilise"]:
+                e["utilise"].append(where_at)
             e["date"] = min(e["date"], time.strftime("%Y-%m-%d", time.localtime(st.st_mtime)))
     expenses = {}   # track name to the music line of depenses.jsonl
     for d, dirs, files_list in os.walk(base):

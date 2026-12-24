@@ -11,14 +11,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cli
 import config
-import collect as collecte
+import collect as collector
 import accounts as C
 import tiktok_read
 import youtube_api as A
 import storage  # noqa: E402
 import former_names  # noqa: E402
 
-ROOT = collecte.ROOT
+ROOT = collector.ROOT
 FOLDER = os.path.join(ROOT, "comptes", "commentaires")
 FIELDS = ["id", "parent", "video", "contenu", "auteur", "auteur_chaine", "date", "maj", "likes", "reponses", "statut",
           "texte", "releve"]
@@ -40,7 +40,7 @@ def read_meta(raw_value):
 
 
 def targeted_accounts(names_list, all_of):
-    reg = C.Register(ROOT, collecte.number)
+    reg = C.Register(ROOT, collector.number)
     yt = [x for x in reg.accounts_list if x.get("plateforme") == "youtube"]
     if all_of:
         last = {}
@@ -108,12 +108,12 @@ def analyze(account, raw_value):
 
     def row(c, parent, video, nb):
         s = c["snippet"]
-        moi = (s.get("authorChannelId") or {}).get("value") == cid
+        own_id = (s.get("authorChannelId") or {}).get("value") == cid
         return {"id": c["id"], "parent": parent or "", "video": video, "contenu": content_item.get(video, ""),
                 "auteur": s.get("authorDisplayName", ""), "auteur_chaine": (s.get("authorChannelId") or {}).get("value", ""),
                 "date": (s.get("publishedAt") or "")[:16].replace("T", " "),
                 "maj": (s.get("updatedAt") or "")[:16].replace("T", " "), "likes": s.get("likeCount", 0),
-                "reponses": nb, "statut": "de la chaîne" if moi else "", "texte": " ".join((s.get("textDisplay") or "").split()),
+                "reponses": nb, "statut": "de la chaîne" if own_id else "", "texte": " ".join((s.get("textDisplay") or "").split()),
                 "releve": meta.get("moment") or ""}
     for f in threads:
         sn = f["snippet"]

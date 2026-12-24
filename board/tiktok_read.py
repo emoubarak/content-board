@@ -13,13 +13,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import browser
 import cli
-import collect as collecte
+import collect as collector
 import accounts as C
 import tiktok_api as A
 import autocommit as V
 import former_names  # noqa: E402
 
-ROOT = collecte.ROOT
+ROOT = collector.ROOT
 ADMIN = browser.ADMIN
 INACTIFS = {"arrêté", "banni", "suspendu", "en pause"}
 RECENT_DAYS = 60
@@ -49,7 +49,7 @@ def read_profile(page):
     ab = re.search(r"\n([\d.,]+[KkMm]?)\nFollowers\b", t) or re.search(r"\n([\d.,\s]+[KkMm]?)\n(?:abonnés|Abonnés)\b", t)
     li = re.search(r"\n([\d.,]+[KkMm]?)\n(?:J'aime|Likes)\b", t)
     links = [x.get("u", "") for x in page.get("links") or [] if ID_POST.search(x.get("u", ""))]
-    return {"abonnes": collecte.number(ab.group(1)) if ab else None, "likes": collecte.number(li.group(1)) if li else None,
+    return {"abonnes": collector.number(ab.group(1)) if ab else None, "likes": collector.number(li.group(1)) if li else None,
             "posts_vus": links, "arrondi": any(re.search(r"[KkMm]$", g.group(1).strip()) for g in (ab, li) if g)}
 
 
@@ -73,7 +73,7 @@ def read_analytics(page):
     m = french or re.search(r"\nPosted on (\d\d)/(\d\d)/(\d{4})" + FIVE_LINES, t)
     if not m:
         return None
-    vals = [collecte.number(m.group(k)) for k in range(4, 9)]
+    vals = [collector.number(m.group(k)) for k in range(4, 9)]
     if any(v is None for v in vals):
         return None
     rounded = any(re.search(r"[KkMm]$", m.group(k).strip()) for k in range(4, 9))
@@ -84,7 +84,7 @@ def read_analytics(page):
     return {"id": ident.group(1) if ident else None, # day/month order is certain in French only
             "date_pub": f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if french else None,
             "vues": vals[0], "likes": vals[1], "commentaires": vals[2], "partages": vals[3], "favoris": vals[4],
-            "abonnes": collecte.number(nf.group(1)) if nf else None, "arrondi": rounded, "public": public}
+            "abonnes": collector.number(nf.group(1)) if nf else None, "arrondi": rounded, "public": public}
 
 
 def id_of(url):
@@ -120,7 +120,7 @@ def read_it(task, urls, output, *opts):
 
 
 def account_posts(account_id_value):
-    d = collecte.collect_all()
+    d = collector.collect_all()
     return [p for p in d["publications"] if p.get("compte_id") == account_id_value]
 
 
@@ -175,7 +175,7 @@ def write(account, res, source, trial, replay=False):
         note = "posts absents des registres : " + (" ".join(res["absents"]) if res["absents"] else "aucun")
     of_today = [r for r in C.read_tsv(os.path.join(ROOT, "comptes", "releves.tsv"))
                if r.get("compte") == account["id"] and (r.get("date") or "")[:10] == reading_day]
-    same = lambda r: all(res[k] is None or collecte.number(r.get(col)) == res[k]
+    same = lambda r: all(res[k] is None or collector.number(r.get(col)) == res[k]
                          for k, col in (("abonnes", "abonnes"), ("likes", "likes"), ("nb_posts", "nb_posts"))) \
         and (r.get("note") or "") == note
     latest = max(of_today, key=lambda r: r.get("date") or "", default=None)
@@ -401,7 +401,7 @@ def _read_in(account, handle, task_item, trial, moment, raw_value):
 
 
 def targeted_accounts(names_list, all_of):
-    reg = C.Register(ROOT, collecte.number)
+    reg = C.Register(ROOT, collector.number)
     if all_of:
         last = {}
         for r in reg.releves:

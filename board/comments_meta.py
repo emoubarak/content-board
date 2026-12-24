@@ -11,14 +11,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cli
 import config
-import collect as collecte
+import collect as collector
 import accounts as C
 import comments_youtube as Y
 import meta_api as M
 import tiktok_read as T
 import former_names  # noqa: E402
 
-ROOT = collecte.ROOT
+ROOT = collector.ROOT
 PAGE = 50
 MAX_PAGES = 40
 FB_FIELDS = "id,from,message,created_time,like_count,comment_count,parent{id}"
@@ -125,7 +125,7 @@ def analyze(account, raw_value):
     coms = json.load(open(os.path.join(raw_value, "commentaires.json"), encoding="utf-8"))
     owner_name = meta.get("proprio") or {}
     fb = owner_name.get("sorte") == "fb"
-    moi_ig = (owner_name.get("username") or (account.get("identifiant") or "")).lstrip("@").lower()
+    own_ig_id = (owner_name.get("username") or (account.get("identifiant") or "")).lstrip("@").lower()
     moment = meta.get("moment") or ""
     rows_list = []
     ours_list = fb_sent() if fb else set()
@@ -134,13 +134,13 @@ def analyze(account, raw_value):
         if fb:
             de = c.get("from") or {}
             author, ident = de.get("name") or "Facebook user", de.get("id") or ""
-            moi, text_value, when_at, likes = ident == owner_name.get("id") or c["id"] in ours_list, c.get("message"), c.get("created_time"), c.get("like_count", 0)
+            own_id, text_value, when_at, likes = ident == owner_name.get("id") or c["id"] in ours_list, c.get("message"), c.get("created_time"), c.get("like_count", 0)
         else:
             author = ident = c.get("username") or ""
-            moi, text_value, when_at, likes = ident.lower() == moi_ig, c.get("text"), c.get("timestamp"), c.get("like_count", 0)
+            own_id, text_value, when_at, likes = ident.lower() == own_ig_id, c.get("text"), c.get("timestamp"), c.get("like_count", 0)
         return {"id": c["id"], "parent": parent or "", "video": post["id"], "contenu": post.get("contenu", ""), "auteur": author,
                 "auteur_chaine": ident, "date": date(when_at), "maj": date(when_at), "likes": likes, "reponses": nb,
-                "statut": "de la chaîne" if moi else "", "texte": " ".join((text_value or "").split()), "releve": moment}
+                "statut": "de la chaîne" if own_id else "", "texte": " ".join((text_value or "").split()), "releve": moment}
 
     for pid, items_list in coms.items():
         post = posts.get(pid) or {"id": pid}
@@ -204,7 +204,7 @@ def take_reading(account, trial=False):
 
 
 def targeted_accounts(names_list, all_of):
-    reg = C.Register(ROOT, collecte.number)
+    reg = C.Register(ROOT, collector.number)
     meta = [x for x in reg.accounts_list if x["id"] in M.KEYS]
     if all_of:
         return [c for c in meta if c.get("statut") not in T.INACTIFS and not C.hidden_flag(c) and M.branch(c["id"])]

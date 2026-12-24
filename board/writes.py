@@ -4,7 +4,7 @@ import os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import collect as collecte  # noqa: E402
+import collect as collector  # noqa: E402
 import formats as formats_mod  # noqa: E402
 import ledger  # noqa: E402
 import styles  # noqa: E402
@@ -46,7 +46,7 @@ def arg(key_name, v):
 
 def launch(args):
     r = subprocess.run([sys.executable, "-I", READING] + args, capture_output=True, text=True, timeout=60,
-                       env=os.environ.copy(), cwd=collecte.ROOT)
+                       env=os.environ.copy(), cwd=collector.ROOT)
     if r.returncode:
         msg = (r.stderr or r.stdout or "").strip() or "the write failed"
         return 400, {"erreur": msg[:800]}
@@ -125,7 +125,7 @@ def write(d, body):
             if not isinstance(fmt, str) or not isinstance(da, str):
                 raise Refusal("format and da: text expected")
             pid, _, fid = fmt.partition("/")
-            if pid not in {p["id"] for p in d["projets"]} or fid not in {f["id"] for f in formats_mod.read_it(os.path.join(collecte.ROOT, pid))}:
+            if pid not in {p["id"] for p in d["projets"]} or fid not in {f["id"] for f in formats_mod.read_it(os.path.join(collector.ROOT, pid))}:
                 raise Refusal("unknown format")
             if da not in {x["id"] for p in d["projets"] for x in styles.read_it(p["id"])}:
                 raise Refusal("unknown art direction")
@@ -139,13 +139,13 @@ def write(d, body):
             if key_name not in {(c["projet"], c["id"]) for c in d["contenus"]}:
                 raise Refusal("unknown content")
             ch = fields_of(body, CONTENT_FIELDS)
-            if "statut" in ch and (ch["statut"] not in collecte.CONTENT_STATUSES + [collecte.DELIVERY] or ch["statut"] == "programmée"):
+            if "statut" in ch and (ch["statut"] not in collector.CONTENT_STATUSES + [collector.DELIVERY] or ch["statut"] == "programmée"):
                 raise Refusal("\"programmée\" (scheduled) comes from the posts, it cannot be set by hand" if ch["statut"] == "programmée" else f"unknown content status: {ch['statut']}")
             for k in ("titre", "note"):
-                if body.get("champs", {}).get(k, "").strip().lower() == collecte.DELIVERY:
-                    raise Refusal(f"\"{collecte.DELIVERY}\" is reserved (it makes the field automatic again): write something else")
+                if body.get("champs", {}).get(k, "").strip().lower() == collector.DELIVERY:
+                    raise Refusal(f"\"{collector.DELIVERY}\" is reserved (it makes the field automatic again): write something else")
             if "titre" in ch and not ch["titre"]:
-                ch["titre"] = collecte.DELIVERY   # empty title: back to the automatic one
+                ch["titre"] = collector.DELIVERY   # empty title: back to the automatic one
             return launch(["content", key_name[0], key_name[1]] + [arg(k, v) for k, v in ch.items()] + [arg("source", SOURCE)])
         if what == "publication":
             pub = next((p for p in d["publications"] if p["projet"] == body.get("projet") and p["contenu"] == body.get("contenu")

@@ -125,15 +125,15 @@ def nb(x, dec=0):
 def main():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import cli
-    import collect as collecte
+    import collect as collector
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("projet", metavar="project")
     ap.add_argument("--account", dest="compte")
     ap.add_argument("--age-min", type=int, default=3)
     ap.add_argument("--check", dest="verifier", action="store_true")
     a = ap.parse_args(cli.translate(None, {"--compte": "--account", "--verifier": "--check"}))
-    d = collecte.collect_all()
-    if not read_it(os.path.join(collecte.ROOT, a.projet)):
+    d = collector.collect_all()
+    if not read_it(os.path.join(collector.ROOT, a.projet)):
         sys.exit(f"{a.projet}/{FILE_PATH} is missing or empty")
     missing_ids, duplicates, empty_ones = check(d, a.projet)
     if a.verifier:

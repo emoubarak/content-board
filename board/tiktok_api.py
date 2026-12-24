@@ -76,7 +76,7 @@ def _post(url, data_set, token_value=None, json_body=None):
         raise
 
 
-def url_autorisation(account_id_value):
+def auth_url(account_id_value):
     a = app()
     state = f"{account_id_value}-{secrets.token_hex(4)}"
     return AUTH + "?" + urllib.parse.urlencode({"client_key": a["client_key"], "scope": SCOPES, "response_type": "code",
@@ -172,7 +172,7 @@ def main():
             if c.get("plateforme") == "tiktok":
                 print(f"{c['id']:28} {'authorized' if available_flag(c['id']) else '-'}")
     elif a[0] == "url":
-        print(url_autorisation(one(a[1])["id"])[0])
+        print(auth_url(one(a[1])["id"])[0])
     elif a[0] == "code":
         m = re.search(r"[?&]code=([^&#]+)", a[2])
         code = urllib.parse.unquote(m.group(1)) if m else a[2]

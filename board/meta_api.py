@@ -233,7 +233,7 @@ def fb_delete(obj_id, token_value):
 # no scheduling in the API. Facebook: photos sent published=false (temporary=true for a scheduled post), then /feed
 # with attached_media.
 
-def post_fichier(file_path, token_value, file_name, field_name="source", type_mime="image/jpeg", **params):
+def post_file(file_path, token_value, file_name, field_name="source", type_mime="image/jpeg", **params):
     """multipart/form-data POST of a local file, params as form fields."""
     limit_value = uuid.uuid4().hex
     body = b"".join(f'--{limit_value}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
@@ -253,7 +253,7 @@ def linked_page(account_id_value):
 def fb_hidden_photo(page_id, token_value, file_name, temporaire=True):
     """Photo sent to the Page without being published. temporary=true is required for a scheduled post, and Meta
     deletes it if nothing publishes it. Returns its id."""
-    return post_fichier(f"{page_id}/photos", token_value, file_name, published="false",
+    return post_file(f"{page_id}/photos", token_value, file_name, published="false",
                         temporary="true" if temporaire else None)["id"]
 
 

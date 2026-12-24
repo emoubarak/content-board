@@ -168,7 +168,7 @@ def light_account(c):
     return {k: v for k, v in c.items() if k != "serie"} | {"spark": [[p["date"], p["abonnes"]] for p in s[-20:]]}
 
 
-def gain_total(gains, auj, debut, end_value):
+def gain_total(gains, auj, start_at, end_value):
     """Views gained between `debut` (included) and `fin` (excluded) days ago."""
     t = 0
     for j, v in gains.items():
@@ -176,7 +176,7 @@ def gain_total(gains, auj, debut, end_value):
             age = (auj - date.fromisoformat(j)).days
         except ValueError:
             continue
-        if debut <= age < end_value:
+        if start_at <= age < end_value:
             t += v
     return t
 
@@ -383,11 +383,11 @@ def calendar(d, q):
     auj = date.today()
     n = whole(q, "jours", 14, 1, 42)
     try:
-        debut = date.fromisoformat(p1(q, "debut"))
-        day_list = [(debut + timedelta(days=i)).isoformat() for i in range(n)]
+        start_at = date.fromisoformat(p1(q, "debut"))
+        day_list = [(start_at + timedelta(days=i)).isoformat() for i in range(n)]
     except (ValueError, OverflowError):  # unreadable date
-        debut = auj - timedelta(days=3)
-        day_list = [(debut + timedelta(days=i)).isoformat() for i in range(n)]
+        start_at = auj - timedelta(days=3)
+        day_list = [(start_at + timedelta(days=i)).isoformat() for i in range(n)]
     inside, cc, pj, text_value = set(day_list), hidden_set(d), ensemble(q, "projet"), p1(q, "q").strip().lower()
     content_found = {(x["projet"], x["id"]): x for x in d["contenus"]}
     cells, end_value, nb, p7, p14 = {}, {}, {}, {}, {}
@@ -426,7 +426,7 @@ def calendar(d, q):
         for j in day_list:
             l = sorted(({**p, "compte": c["identifiant"] or c["id"]} for c in rows_list for p in c["jours"].get(j, [])), key=lambda p: p["heure"])
             agenda[j] = {"n": len(l), "items": l[:cap]}
-    return {"agenda": agenda, "debut": debut.isoformat(), "jours": day_list, "aujourdhui": auj.isoformat(), "total": len(rows_list), "offset": offset, "limit": limit,
+    return {"agenda": agenda, "debut": start_at.isoformat(), "jours": day_list, "aujourdhui": auj.isoformat(), "total": len(rows_list), "offset": offset, "limit": limit,
             "items": rows_list[offset:offset + limit], "a_sec": sum(l["a_sec"] for l in rows_list), "nb_prog": sum(l["nb_prog"] for l in rows_list),
             "prets": pile[:40], "nb_prets": len(pile), "facettes": {"projet": per_project},
             "projets": {p["id"]: {"nom": p["nom"], "couleur": p.get("couleur")} for p in d["projets"]}}
@@ -434,13 +434,13 @@ def calendar(d, q):
 
 def project_sections(pid, d, with_scripts=None):
     """Tabs of a project page, according to what the project really has."""
-    import media as media_files, catchup as rattrapage  # noqa: E401
+    import media as media_files, catchup as catch_up  # noqa: E401
     existe = lambda f: os.path.exists(os.path.join(ROOT, pid, f))  # noqa: E731
     accounts_found = any(c.get("projet") == pid for c in d["comptes"])
     yes_value = {"calendrier": accounts_found, "contenus": any(c["projet"] == pid for c in d["contenus"]),
            "scripts": pid in (with_scripts if with_scripts is not None else {e["projet"] for e in text_list.catalog() if e["courant"]}),
            "idees": existe("idees-retenues.tsv"), "styles": bool(formats_mod.read_it(os.path.join(ROOT, pid)) or styles.read_it(pid)),
-           "rattrapage": rattrapage.available_flag(pid), "comptes": accounts_found,
+           "rattrapage": catch_up.available_flag(pid), "comptes": accounts_found,
            "musique": True, "lora": media_files.has_lora(pid)}
     out = [k for k, v in yes_value.items() if v]
     for name, after, shown in plugins.PROJECT_TABS:

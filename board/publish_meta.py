@@ -36,9 +36,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cli  # noqa: E402
 import config  # noqa: E402
-import collect as collecte  # noqa: E402
+import collect as collector  # noqa: E402
 import accounts as C  # noqa: E402
-import offline as hors_service  # noqa: E402
+import offline as out_of_service  # noqa: E402
 import meta_api as M  # noqa: E402
 import meta_probe  # noqa: E402
 import posting as T  # noqa: E402
@@ -346,14 +346,14 @@ def send(account, file_name, caption, when_at=None, note_it=None, ai_flag=True):
     """Publish or schedule now (Facebook) or publish now (Instagram). Returns (state, link, difference)."""
     sort_kind, ident, token_value = M.target(account["id"])
     if sort_kind == "fb":
-        video_id, url_envoi = M.fb_reel_debut(ident, token_value)
-        M.send_file(url_envoi, token_value, file_name)
+        video_id, upload_url = M.fb_reel_debut(ident, token_value)
+        M.send_file(upload_url, token_value, file_name)
         r = M.fb_reel_fin(ident, token_value, video_id, caption, "SCHEDULED" if when_at else "PUBLISHED", epoch(when_at) if when_at else None)
         if r.get("success") is False:
             raise RuntimeError(f"Facebook refused the Reel: {r}")
         return ("programmée" if when_at else "publiée"), f"https://www.facebook.com/reel/{video_id}", None
-    holder, url_envoi = M.ig_holder(ident, token_value, caption, ai_flag)
-    M.send_file(url_envoi, token_value, file_name)
+    holder, upload_url = M.ig_holder(ident, token_value, caption, ai_flag)
+    M.send_file(upload_url, token_value, file_name)
     M.ig_wait(holder, token_value)
     if note_it:
         note_it(holder)
@@ -363,10 +363,10 @@ def send(account, file_name, caption, when_at=None, note_it=None, ai_flag=True):
 def unschedule_one(account, project, content_item, trial=False):
     """--replace: remove the existing schedule of this content on this account (Facebook: the scheduled Reel or post is
     deleted on Meta; Instagram: the queue entry) and record it as deleted. Never touches a published post."""
-    reg_rows = [p for p in collecte.collect_all()["publications"]
+    reg_rows = [p for p in collector.collect_all()["publications"]
                   if p.get("projet") == project and p.get("contenu") == content_item and p.get("compte_id") == account["id"]
                   and p.get("etat") == "programmée"]
-    if any(p.get("etat") == "publiée" for p in collecte.collect_all()["publications"]
+    if any(p.get("etat") == "publiée" for p in collector.collect_all()["publications"]
            if p.get("projet") == project and p.get("contenu") == content_item and p.get("compte_id") == account["id"]):
         return "REFUSED: already published, a post online is not replaced"
     fact = []
@@ -436,7 +436,7 @@ def ai_of(text_value):
 
 
 def handle_it(a):
-    reg = C.Register(ROOT, collecte.number)
+    reg = C.Register(ROOT, collector.number)
     content_item = T.content_of(a.projet, a.contenu)
     file_name = images = None
     if a.carrousel or content_item.get("type") == "carrousel":
@@ -551,7 +551,7 @@ def due_queue(trial=False):
 
 
 def _due_queue(trial, now_time=None):
-    reg = C.Register(ROOT, collecte.number)
+    reg = C.Register(ROOT, collector.number)
     rows_list = read_queue()
     now_time = now_time or datetime.now(ZONE)
     ok = True
@@ -615,7 +615,7 @@ def _due_queue(trial, now_time=None):
                 continue
             if getattr(e, "sous_code", None) == 33:   # account not found: checked at once, no attempt counted
                 meta_probe.go_past()
-                if x["compte"] in hors_service.read_it():
+                if x["compte"] in out_of_service.read_it():
                     x["attente"] = "compte hors service"
                     continue
             if RATE_LIMIT.search(str(e)):   # app call limit: retried in 20 min, not counted

@@ -3,8 +3,8 @@ before anything is sent."""
 import glob, json, os, re, sys
 
 import config
-import collect as collecte
-import offline as hors_service
+import collect as collector
+import offline as out_of_service
 import storage  # noqa: E402
 import former_names  # noqa: E402
 
@@ -99,10 +99,10 @@ def post_section(text_value):
 
 def content_of(project, ident):
     pdir = os.path.join(ROOT, project)
-    sheet = storage.keys(collecte.read_json(os.path.join(pdir, "projet.json")))
+    sheet = storage.keys(collector.read_json(os.path.join(pdir, "projet.json")))
     if not isinstance(sheet, dict):
         sys.exit(f"Unknown project: {project}")
-    all_of = {x["id"]: x for x in collecte.content_list(project, pdir, sheet)}
+    all_of = {x["id"]: x for x in collector.content_list(project, pdir, sheet)}
     if ident not in all_of:
         sys.exit(f"Unknown content in {project}: \"{ident}\". Examples: " + ", ".join(sorted(all_of)[:8]))
     return all_of[ident]
@@ -141,7 +141,7 @@ def content_folder(file_name):
 
 
 def already_posted(project, content_id_value, account_id_value):
-    d = collecte.collect_all()
+    d = collector.collect_all()
     return [p for p in d["publications"] if p.get("projet") == project and p.get("contenu") == content_id_value
             and p.get("compte_id") == account_id_value and p.get("etat") != "supprimée"]
 
@@ -161,7 +161,7 @@ def refusal(account, folder=None, caption=None):
     to a bio link the account does not have."""
     status = (account or {}).get("statut") or ""
     name_value = (account or {}).get("identifiant") or (account or {}).get("id") or "this account"
-    if status in hors_service.STOPPED_SET:
+    if status in out_of_service.STOPPED_SET:
         if (account or {}).get("hors_service"):
             return f"{name_value} is down ({account['hors_service']}): nothing is posted until it is back"
         return (f"{name_value} is marked \"{status}\" in comptes/comptes.tsv: nothing is posted on this account "

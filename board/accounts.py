@@ -9,7 +9,7 @@ import storage
 import csv, io, os, re
 from datetime import date, datetime, timedelta
 
-import offline as hors_service
+import offline as out_of_service
 import former_names  # noqa: E402
 
 ACCOUNT_COLS = ["id", "plateforme", "identifiant", "nom", "alias", "projet", "pays", "langue", "statut", "cree_le",
@@ -164,7 +164,7 @@ class Register:
     def __init__(self, root_dir, number):
         self.number = number
         self.accounts_list = [c for c in read_tsv(os.path.join(root_dir, "comptes", "comptes.tsv")) if c.get("id")]
-        hors_service.apply_change(self.accounts_list, root_dir)
+        out_of_service.apply_change(self.accounts_list, root_dir)
         self.releves = read_tsv(os.path.join(root_dir, "comptes", "releves.tsv"))
         self.mail_list = read_mails(root_dir)   # never rewritten with comptes.tsv
         self.ignored = read_ignored(root_dir)
@@ -356,8 +356,10 @@ def compute(register, publications, today_date=None):
     # a new case brings it back
     ignored = []
 
-    def place_it(rule_item, items, fact, faire, qui=lambda x: [x["id"]]):
-        """fait(x): fact(s) of a case; qui(x): its accounts."""
+    def place_it(rule_item, items, fact, faire=None, qui=lambda x: [x["id"]], make=None, who=None):
+        """fact(x): fact(s) of a case; make(cases): the alert; who(x): its accounts (`faire` and `qui` are the older
+        names of `make` and `who`)."""
+        faire, qui = make or faire, who or qui
         already = register.ignored.get(rule_item, set())
         keep_it, set_aside = [], []
         for x in items:
@@ -418,13 +420,13 @@ def compute(register, publications, today_date=None):
                                 + "; ".join(f"{k[1]} ({k[2]})" for k, _ in ds[:8]),
                       "comptes": sorted({i for _, v in ds for i in v})})
     # pace: the last 7 days and the scheduled posts
-    debut = auj - timedelta(days=PACE_DAYS - 1)
+    start_at = auj - timedelta(days=PACE_DAYS - 1)
     too_much = []
     for c in visible_ones:
         per_day = {}
         for p in posts_per_account.get(c["id"], []):
             j = day_value(p.get("date_pub"))
-            if j and j >= debut and p["etat"] in ("publiée", "programmée"):
+            if j and j >= start_at and p["etat"] in ("publiée", "programmée"):
                 per_day.setdefault(p["date_pub"][:10], []).append(p)
         mx = MAX_POSTS_PER_DAY.get(c.get("plateforme"))
         for d, ps in sorted(per_day.items()):

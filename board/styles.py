@@ -9,7 +9,7 @@ from datetime import date
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import collect as collecte  # noqa: E402
+import collect as collector  # noqa: E402
 import config  # noqa: E402
 import formats as formats_mod  # noqa: E402
 import cli  # noqa: E402
@@ -26,12 +26,12 @@ IMAGES = (".jpg", ".jpeg", ".png", ".webp")
 
 
 def read_it(pid):
-    return formats_mod.read_it(os.path.join(collecte.ROOT, pid), FILE_PATH, COLS)
+    return formats_mod.read_it(os.path.join(collector.ROOT, pid), FILE_PATH, COLS)
 
 
 def read_trials(pid):
     """Latest state of each planned (format, direction) pair."""
-    f = os.path.join(collecte.ROOT, pid, TESTS)
+    f = os.path.join(collector.ROOT, pid, TESTS)
     if not os.path.exists(f):
         return []
     with open(f, encoding="utf-8-sig", newline="") as fh:
@@ -50,13 +50,13 @@ def visual(pid, ident, i):
     vs = da["visuels"].split() if da else []
     if not 0 <= i < len(vs):
         return None
-    root_dir = os.path.realpath(collecte.ROOT)
+    root_dir = os.path.realpath(collector.ROOT)
     p = os.path.realpath(os.path.join(root_dir, vs[i]))
     return p if p.startswith(root_dir + os.sep) and "-secrets" not in p and p.lower().endswith(IMAGES + (".mp4",)) and os.path.isfile(p) else None
 
 
 def known_ones():
-    return {n for n in os.listdir(collecte.ROOT) if os.path.exists(os.path.join(collecte.ROOT, n, "projet.json"))}
+    return {n for n in os.listdir(collector.ROOT) if os.path.exists(os.path.join(collector.ROOT, n, "projet.json"))}
 
 
 def images_of(src):
@@ -82,7 +82,7 @@ def _de(rows_list, content_item):
 def index(d):
     """(project, content) to format and direction."""
     pids = [p["id"] for p in d["projets"]]   # project order: first named, first described
-    fs, das = {p: formats_mod.read_it(os.path.join(collecte.ROOT, p)) for p in pids}, {p: read_it(p) for p in pids}
+    fs, das = {p: formats_mod.read_it(os.path.join(collector.ROOT, p)) for p in pids}, {p: read_it(p) for p in pids}
     key_list = {(c["projet"], c["id"]) for c in d["contenus"]} | {(p["projet"], p["contenu"]) for p in d["publications"]}
     key_list = {k for k in key_list if k[0] in pids}
     return fs, das, {k: (_de(fs[k[0]], k[1]), _de(das[k[0]], k[1])) for k in key_list}
@@ -145,7 +145,7 @@ def styles(d, q, today_day=None, visible_ones=None):
     all_of = lambda key_list: [displayed(k) for k in sorted(key_list, key=lambda k: (-(content_list.get(k, {}).get("vues") or -1), k))]  # noqa: E731
     pal = _cache_palettes()
     pal_avant = json.dumps(pal, sort_keys=True)
-    root_dir = collecte.ROOT
+    root_dir = collector.ROOT
 
     def _art_palette(refs, key_list, l):
         """Colours of a direction, taken from its reference content."""
@@ -165,10 +165,10 @@ def styles(d, q, today_day=None, visible_ones=None):
         l = l if cache else [(pid, x) for pid, x in l if not hidden_flag[pid]]
         key_list = {k for k, (_, a) in idx.items() if a == ident and k in ok and (cache or not hidden_flag[k[0]])}
         refs = {(pid, r) for pid, x in l for r in [_reference(x["reference"], [k[1] for k in key_list if k[0] == pid], content_list, pid)] if r}
-        prem = lambda c, l=per_art[ident]: next((x[c] for _, x in l if x[c]), "")  # noqa: E731
+        first_item = lambda c, l=per_art[ident]: next((x[c] for _, x in l if x[c]), "")  # noqa: E731
         st = sorted((x["statut"] for _, x in l), key=lambda s: STATUSES.index(s) if s in STATUSES else 9)
         vis = [{"v": f"{pid}:{ident}:{i}"} for pid, x in l for i in range(len(x["visuels"].split())) if visual(pid, ident, i)]
-        out_da.append({"id": ident, "nom": prem("nom_en") or prem("nom"), "nom_fr": prem("nom"), "look": prem("look_en"), "statut": st[0], "debut": min((x["debut"] for _, x in l if x["debut"]), default=""),
+        out_da.append({"id": ident, "nom": first_item("nom_en") or first_item("nom"), "nom_fr": first_item("nom"), "look": first_item("look_en"), "statut": st[0], "debut": min((x["debut"] for _, x in l if x["debut"]), default=""),
                        "projets": [pid for pid, _ in l], "tous": [pid for pid, _ in per_art[ident]], "masque": cache, "n": len(key_list), "vues": views(key_list), **total(key_list),
                        "vignettes": thumbnails(key_list, refs) or vis, "visuels": [v for _, x in l for v in x["visuels"].split()],
                        "ref": sorted(f"{p}:{r}" for p, r in refs), "dossiers": sorted({content_list[k].get("dossier") for k in refs if content_list[k].get("dossier")}),
@@ -213,7 +213,7 @@ PALETTES = os.path.join(config.CACHE, "palettes.json")
 
 def read_cast(pid):
     """Recurring characters of a project (characters/cast.tsv). The real id never leaves the server."""
-    f = os.path.join(collecte.ROOT, pid, CAST)
+    f = os.path.join(collector.ROOT, pid, CAST)
     if not os.path.exists(f):
         return []
     with open(f, encoding="utf-8-sig", newline="") as fh:
@@ -225,7 +225,7 @@ def character_sheet(pid, i):
     l = read_cast(pid) if pid in known_ones() else []
     if not 0 <= i < len(l):
         return None
-    root_dir = os.path.realpath(collecte.ROOT)
+    root_dir = os.path.realpath(collector.ROOT)
     p = os.path.realpath(os.path.join(root_dir, l[i]["planche"]))
     ok = p.startswith(root_dir + os.sep) and "-secrets" not in p and "/refs/" not in p and p.lower().endswith(IMAGES)
     return p if ok and os.path.isfile(p) else None
@@ -233,7 +233,7 @@ def character_sheet(pid, i):
 
 def _script_text(folder):
     """Text of a content item's scripts, to find who plays in it."""
-    d = os.path.join(collecte.ROOT, folder or "")
+    d = os.path.join(collector.ROOT, folder or "")
     try:
         names_list = [n for n in os.listdir(d) if n.startswith("script") and n.endswith((".txt", ".md", ".json"))]
     except OSError:
@@ -333,7 +333,7 @@ def main():
     ap.add_argument("projet", metavar="project")
     ap.add_argument("--check", dest="verifier", action="store_true")
     a = ap.parse_args(cli.translate(None, {"--compte": "--account", "--verifier": "--check"}))
-    d = collecte.collect_all()
+    d = collector.collect_all()
     if not read_it(a.projet):
         sys.exit(f"{a.projet}/{FILE_PATH} is missing or empty")
     if a.verifier:

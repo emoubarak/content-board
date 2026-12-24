@@ -7,9 +7,9 @@ from datetime import date, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config  # noqa: E402
-import offline as hors_service  # noqa: E402
+import offline as out_of_service  # noqa: E402
 import storage
-import accounts as registre_comptes  # noqa: E402
+import accounts as account_registry  # noqa: E402
 import formats as formats_mod  # noqa: E402
 import former_names  # noqa: E402
 
@@ -78,10 +78,10 @@ def relative_path(p):
     return os.path.relpath(p, ROOT)
 
 
-def make_paths(project_dir, modele, folder, ident, parent=""):
+def make_paths(project_dir, template_item, folder, ident, parent=""):
     rel = relative_path(folder) if folder else ""
     project_rel = os.path.relpath(folder, project_dir) if folder else ""
-    pattern_value = modele.replace("{dossier}", project_rel).replace("{id}", ident).replace("{parent}", parent)
+    pattern_value = template_item.replace("{dossier}", project_rel).replace("{id}", ident).replace("{parent}", parent)
     return sorted(glob.glob(os.path.join(project_dir, pattern_value)), key=os.path.getmtime)
 
 
@@ -150,8 +150,8 @@ def one_content(pid, project_dir, source, meta_path, ident, meta, parent=None):
     if meta_path.endswith(".mp4"):
         renders = [meta_path]
     else:
-        for modele in source.get("rendus", []):
-            renders += make_paths(project_dir, modele, folder, ident.split("/")[-1], parent or "")
+        for template_item in source.get("rendus", []):
+            renders += make_paths(project_dir, template_item, folder, ident.split("/")[-1], parent or "")
         # "rendu_depuis": the content file says where its render is (relative path, possibly
         # outside the content root)
         v = (meta or {}).get(source["rendu_depuis"]) if source.get("rendu_depuis") and folder and not parent else None
@@ -162,7 +162,7 @@ def one_content(pid, project_dir, source, meta_path, ident, meta, parent=None):
     excluded = source.get("exclure_rendus", [])
     renders = [r for r in renders if not any(fnmatch.fnmatch(os.path.basename(r), e) for e in excluded)]
     renders = sorted({os.path.realpath(r) for r in renders if os.path.exists(r)}, key=os.path.getmtime)
-    cost, debut = expenses(folder) if folder and not parent else (None, None)
+    cost, start_at = expenses(folder) if folder and not parent else (None, None)
     video = next((r for r in reversed(renders) if r.endswith(".mp4")), None)
     image = next((r for r in reversed(renders) if r.endswith((".jpg", ".png"))), None)
     c = {
@@ -170,7 +170,7 @@ def one_content(pid, project_dir, source, meta_path, ident, meta, parent=None):
         "dossier": relative_path(folder) if folder else relative_path(os.path.dirname(meta_path)),
         "rendu": relative_path(video) if video else (relative_path(image) if image else None),
         "nb_rendus": len(renders), "cout": cost,
-        "date": debut or (file_date(renders[-1]) if renders else file_date(meta_path)),
+        "date": start_at or (file_date(renders[-1]) if renders else file_date(meta_path)),
         "date_rendu": file_date(renders[-1]) if renders else None,
         "duree": (meta or {}).get("duree_s") or (meta or {}).get("duree"),
         "accroche": (meta or {}).get(source["accroche_depuis"]) if source.get("accroche_depuis") else None,
@@ -226,7 +226,7 @@ IMPORTED_FILE = "importes.tsv"
 def imported_content(pid, project_dir, already=()):
     """<project>/importes.tsv: published content without a folder (older posts, posts made by hand)."""
     field_list = {}
-    for r in registre_comptes.read_tsv(os.path.join(project_dir, IMPORTED_FILE)):
+    for r in account_registry.read_tsv(os.path.join(project_dir, IMPORTED_FILE)):
         ident = (r.get("id") or "").strip()
         if not ident or ident in already:
             continue
@@ -298,7 +298,7 @@ def merge_in(rows_list):
     """One publication per (project, content, platform, account): the last written state, link and date win; each figure
     comes from the most recent reading that gives it. `lien_supprime` is True when the last line of a link says deleted."""
     fus = {}
-    key_of = lambda p: (p["projet"], p["contenu"], p["plateforme"], p["compte_id"] or registre_comptes.key_name(p["compte"]))  # noqa: E731
+    key_of = lambda p: (p["projet"], p["contenu"], p["plateforme"], p["compte_id"] or account_registry.key_name(p["compte"]))  # noqa: E731
     last_state = {}   # state of the last line written for each link
     for p in sorted(rows_list, key=lambda x: x["ordre"]):
         if p["url"]:
@@ -366,7 +366,7 @@ def current_state(p, now_time, account=None):
     else:
         past = date.fromisoformat(p["date_pub"]) < now_time.date()
     planned = datetime.fromisoformat(f'{p["date_pub"]} {p["heure_pub"] or "12:00"}')
-    if past and not hors_service.during_stop(account, planned):   # account down at that time: it did not go out
+    if past and not out_of_service.during_stop(account, planned):   # account down at that time: it did not go out
         p["etat"], p["auto"] = "publiée", True
     return p
 
@@ -374,7 +374,7 @@ def current_state(p, now_time, account=None):
 def content_settings(project_dir):
     """<project>/contenus.tsv: status, title or note set by hand; the last value of each field wins, "auto" clears it."""
     out = {}
-    for r in registre_comptes.read_tsv(os.path.join(project_dir, "contenus.tsv")):
+    for r in account_registry.read_tsv(os.path.join(project_dir, "contenus.tsv")):
         if not r.get("contenu"):
             continue
         x = out.setdefault(r["contenu"], {})
@@ -399,7 +399,7 @@ def project_expenses(project_dir):
 
 def collect_all(now_time=None):
     now_time = now_time or datetime.now()
-    reg = registre_comptes.Register(ROOT, number)
+    reg = account_registry.Register(ROOT, number)
     projects, all_of, posts_list = [], [], []
     for sheet_path in sorted(glob.glob(os.path.join(ROOT, "*", "projet.json"))):
         project_dir = os.path.dirname(sheet_path)
@@ -466,14 +466,14 @@ def collect_all(now_time=None):
         all_of += cs
         posts_list += ps
     hidden_list = {}  # comptes/projets-masques.tsv: the last line of a project wins
-    for r in registre_comptes.read_tsv(os.path.join(ROOT, "comptes", "projets-masques.tsv")):
+    for r in account_registry.read_tsv(os.path.join(ROOT, "comptes", "projets-masques.tsv")):
         if (r.get("projet") or "").strip():
             hidden_list[r["projet"].strip()] = (r.get("masque") or "").strip().lower() == "oui"
-    without_comments = registre_comptes.projects_without_comments(ROOT)
+    without_comments = account_registry.projects_without_comments(ROOT)
     for pr in projects:
         pr["masque"] = hidden_list.get(pr["id"], False)
         pr["commentaires_coupes"] = pr["id"] in without_comments
-    accounts_list, alerts_list, ignored = registre_comptes.compute(reg, posts_list)
+    accounts_list, alerts_list, ignored = account_registry.compute(reg, posts_list)
     for pr in projects:
         pr["comptes"] = [c["id"] for c in accounts_list if c.get("projet") == pr["id"] or pr["id"] in c["projets_publies"]]
     return {"genere": datetime.now().isoformat(timespec="seconds"), "projets": projects, "contenus": all_of,

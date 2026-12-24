@@ -22,13 +22,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cli
 import config
-import collect as collecte
+import collect as collector
 import accounts as C
-import offline as hors_service
+import offline as out_of_service
 import storage  # noqa: E402
 import former_names  # noqa: E402
 
-ROOT = collecte.ROOT
+ROOT = collector.ROOT
 PARIS = ZoneInfo(config.get("BOARD_TIMEZONE", "UTC"))
 FOLDER = os.path.expanduser(config.get("BOARD_PHONE_STATE", os.path.join(config.STATE, "phone-instagram")))
 FILE = os.path.join(FOLDER, "file.jsonl")
@@ -68,7 +68,7 @@ def write_queue(rows_list, file_path=None):
     os.replace(file_path + ".tmp", file_path)
 
 
-def modifier(entry_item, **field_list):
+def update_entry(entry_item, **field_list):
     rows_list = read_queue()
     i = next((i for i, x in enumerate(rows_list) if (x["contenu"], x["compte"]) == (entry_item["contenu"], entry_item["compte"])
               and x["quand"] == entry_item["quand"]), None)
@@ -150,11 +150,11 @@ def find(nodes, id=None, texte=None, desc=None):
     return None
 
 
-def wait_for(what, delai=40, **repere):
+def wait_for(what, delai=40, **selectors):
     end_value = time.monotonic() + delai
     while True:
         n = screen()
-        t = find(n, **repere)
+        t = find(n, **selectors)
         if t:
             return t, n
         draft = find(n, id="auxiliary_button", texte="Start new video")
@@ -384,7 +384,7 @@ def publish_it(entry_item, video, caption, handle, share_out):
         file_away(video)
         return False
     try:
-        modifier(entry_item, etat="partage", posts_avant=before, absents=sorted(missing_ones or []))
+        update_entry(entry_item, etat="partage", posts_avant=before, absents=sorted(missing_ones or []))
     except Screen:
         abandon()
         file_away(video)
@@ -448,10 +448,10 @@ def new_link(account_id_value, before):
 
 
 def account_of(account_id_value):
-    c = next((c for c in C.Register(ROOT, collecte.number).accounts_list if c["id"] == account_id_value), None)
+    c = next((c for c in C.Register(ROOT, collector.number).accounts_list if c["id"] == account_id_value), None)
     if not c or c["plateforme"] != "instagram":
         sys.exit(f"Compte Instagram inconnu : {account_id_value}")
-    if c.get("statut") in hors_service.STOPPED_SET or account_id_value in hors_service.read_it():
+    if c.get("statut") in out_of_service.STOPPED_SET or account_id_value in out_of_service.read_it():
         sys.exit(f"{account_id_value} est arrêté ou hors service : rien n'est publié")
     return c
 
@@ -483,7 +483,7 @@ def lock_it():
 
 
 def block_it(x, reason):
-    modifier(x, etat="bloquée", note=reason[:300])
+    update_entry(x, etat="bloquée", note=reason[:300])
     reading(x["projet"], x["contenu"], "--compte", x["compte"], "--etat", "supprimée",
            "--source", "phone_instagram.py (bloquée)", "--note", f"Not posted: {reason[:150]}")
 
@@ -496,7 +496,7 @@ def due_queue(now_time=None):
     with lock_path:
         was_cut = next((x for x in read_queue() if x.get("etat") == "partage" and not x.get("signalee")), None)
         if was_cut:
-            modifier(was_cut, signalee=True)
+            update_entry(was_cut, signalee=True)
             print(f"{was_cut['contenu']} : passage coupé après « Share ». À regarder sur le profil, jamais renvoyé seul")
             return False
         now_time = now_time or datetime.now(PARIS)
@@ -510,7 +510,7 @@ def due_queue(now_time=None):
             print(f"  pas publiée : {refusals}. Reprendre : --quand avec une nouvelle heure")
             return False
         if already(x["projet"], x["contenu"], x["compte"]):
-            modifier(x, etat="publiée", note="déjà publiée au registre")
+            update_entry(x, etat="publiée", note="déjà publiée au registre")
             return True
         try:
             c = account_of(x["compte"])
@@ -518,7 +518,7 @@ def due_queue(now_time=None):
             ok = publish_it(x, video, caption, c["identifiant"].lstrip("@"), True)
         except (Exception, SystemExit) as e:
             if x.get("etat") == "partage":
-                modifier(x, signalee=True, note=str(e)[:300])
+                update_entry(x, signalee=True, note=str(e)[:300])
                 print(f"  « Share » touché, mais la suite n'a pas pu être lue : {e}. À regarder sur le profil, jamais renvoyé seul")
                 return False
             if isinstance(e, Busy):
@@ -531,14 +531,14 @@ def due_queue(now_time=None):
                 block_it(x, str(e))
                 return False
             if any((y["contenu"], y["compte"], y["quand"]) == (x["contenu"], x["compte"], x["quand"]) for y in read_queue()):
-                modifier(x, essais=n, note=str(e)[:300])
+                update_entry(x, essais=n, note=str(e)[:300])
             return True
         if not ok:
-            modifier(x, signalee=True, note="aucun post en plus au profil")
+            update_entry(x, signalee=True, note="aucun post en plus au profil")
             print(f"  « Share » touché, mais le profil n'a pas de post en plus après {SENT_DELAY // 60} min. À regarder, jamais renvoyé seul")
             return False
         when_at = datetime.now(PARIS).strftime("%Y-%m-%d %H:%M")
-        modifier(x, etat="publiée", sorti=when_at)
+        update_entry(x, etat="publiée", sorti=when_at)
         shared_part = (x["projet"], x["contenu"], "--compte", x["compte"], "--etat", "publiée", "--date-pub", when_at,
                   "--source", "phone_instagram.py (Instagram app on the phone)", "--note", "AI label on")
         written = reading(*shared_part)

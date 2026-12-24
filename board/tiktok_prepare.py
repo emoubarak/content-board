@@ -24,13 +24,13 @@ sys.path.insert(0, HERE)
 import browser
 import cli
 import config
-import collect as collecte
+import collect as collector
 import accounts as C
 import posting
 import storage  # noqa: E402
 import former_names  # noqa: E402
 
-ROOT = collecte.ROOT
+ROOT = collector.ROOT
 ADMIN = browser.ADMIN
 DATA_JEV = browser.DATA
 EXIT_OFFLINE = 75
@@ -623,7 +623,7 @@ def dialog_alert(prep_no):
 
 
 def account_of(name_value):
-    reg = C.Register(ROOT, collecte.number)
+    reg = C.Register(ROOT, collector.number)
     ids = [i for i in reg.candidates("tiktok", name_value)]
     if len(ids) != 1:
         sys.exit(f"Compte TikTok « {name_value} » : {'inconnu' if not ids else 'ambigu (' + ', '.join(ids) + ')'} dans comptes/comptes.tsv")
@@ -635,10 +635,10 @@ def account_of(name_value):
 
 def content_of(project, ident):
     pdir = os.path.join(ROOT, project)
-    sheet = storage.keys(collecte.read_json(os.path.join(pdir, "projet.json")))
+    sheet = storage.keys(collector.read_json(os.path.join(pdir, "projet.json")))
     if not isinstance(sheet, dict):
         sys.exit(f"Projet inconnu : {project}")
-    all_of = {x["id"]: x for x in collecte.content_list(project, pdir, sheet)}
+    all_of = {x["id"]: x for x in collector.content_list(project, pdir, sheet)}
     if ident not in all_of:
         sys.exit(f"Contenu inconnu dans {project} : « {ident} ». Exemples : " + ", ".join(sorted(all_of)[:8]))
     return all_of[ident]
@@ -682,7 +682,7 @@ def profile_busy(profile):
 
 
 def already_posted(project, content_id_value, account_id_value):
-    d = collecte.collect_all()
+    d = collector.collect_all()
     return [p for p in d["publications"] if p.get("projet") == project and p.get("contenu") == content_id_value
             and p.get("compte_id") == account_id_value and p.get("etat") != "supprimée"]
 
@@ -829,7 +829,7 @@ def prepare_it(a):
     now_time = datetime.now()
     when_at = None
     if not a.maintenant:
-        day_value, time_of_day = collecte.date_time(a.quand)
+        day_value, time_of_day = collector.date_time(a.quand)
         if not day_value or not time_of_day or a.quand.strip() != f"{day_value} {time_of_day}":
             sys.exit(f"--quand « {a.quand} » : attendu AAAA-MM-JJ HH:MM")
         when_at = datetime.fromisoformat(f"{day_value} {time_of_day}")
@@ -1176,8 +1176,8 @@ def _near_start(target, read_value, threshold=0.85):
     c, words = _flat(target).split(), _flat(read_value).split()
     if not c or len(words) < len(c):
         return False
-    debut = " ".join(words[:len(c)])
-    return debut == " ".join(c) or difflib.SequenceMatcher(None, " ".join(c), debut).ratio() >= threshold
+    start_at = " ".join(words[:len(c)])
+    return start_at == " ".join(c) or difflib.SequenceMatcher(None, " ".join(c), start_at).ratio() >= threshold
 
 
 def sound_block(cap, rows_list):
@@ -1292,12 +1292,12 @@ def studio_date(row, read_on):
 
 
 def analyze_studio(cards, text_value, caption, when_at, read_on):
-    debut = norm(caption)[:60]
-    if len(debut) < 20:
-        return {"erreur": f"légende trop courte pour reconnaître le post sans doute ({len(debut)} caractères)"}
+    start_at = norm(caption)[:60]
+    if len(start_at) < 20:
+        return {"erreur": f"légende trop courte pour reconnaître le post sans doute ({len(start_at)} caractères)"}
     rows_list = (text_value or "").split("\n")
-    idx = [i for i, l in enumerate(rows_list) if norm(l).startswith(debut)]
-    urls = sorted({c.get("u") for c in cards if c.get("u") and norm(c.get("c") or c.get("t") or "").startswith(debut)})
+    idx = [i for i, l in enumerate(rows_list) if norm(l).startswith(start_at)]
+    urls = sorted({c.get("u") for c in cards if c.get("u") and norm(c.get("c") or c.get("t") or "").startswith(start_at)})
     if not idx and not urls:
         return None
     if len(idx) > 1 or len(urls) > 1:

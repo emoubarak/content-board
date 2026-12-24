@@ -7,7 +7,7 @@ import config
 
 ROUTES = {}             # "/api/<name>": fn(query) -> JSON value
 ACCOUNT_ENRICHERS = []  # fn(account, row): add fields to an account, before the rules
-ACCOUNT_RULES = []      # fn(ctx): add alerts, or extend the ones already raised (ctx: see accounts.calculer)
+ACCOUNT_RULES = []      # fn(ctx): add alerts, or extend the ones already raised (ctx["add"](rule, cases, fact, make=, who=); see accounts.place_it)
 ACCOUNT_RULE_NAMES = [] # rule names the ledger accepts for "ignore this alert"
 ACCOUNT_FACETS = {}     # "name": fn(account) -> value or list, a filter of the Accounts page
 ACCOUNT_GROUPS = {}     # "name": fn(account) -> label, a grouping of the Accounts page

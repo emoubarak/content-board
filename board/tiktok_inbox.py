@@ -14,14 +14,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cli
 import config
-import collect as collecte
+import collect as collector
 import accounts as C
 import tiktok_read as T
 import comments_youtube as Y
 import storage  # noqa: E402
 import former_names  # noqa: E402
 
-ROOT = collecte.ROOT
+ROOT = collector.ROOT
 MESSAGES = os.path.join(ROOT, "comptes", "messages")
 MESSAGE_FIELDS = ["conversation", "apercu", "heure", "vu_le", "statut", "change_le", "reponse", "handle", "demande", "dernier"]
 # French wording first; the English one was written without a live English page to check it against
@@ -80,10 +80,10 @@ def date_of(age, vu):
 def read_comments(text_value, vu):
     rows_list = [l.replace("\xa0", " ").strip() for l in text_value.splitlines()]
     try:
-        debut = min(i for i, l in enumerate(rows_list) if l in DATE_COLUMN) + 1
+        start_at = min(i for i, l in enumerate(rows_list) if l in DATE_COLUMN) + 1
     except ValueError:
         return None
-    rows_list = [l for l in rows_list[debut:] if l and l not in STUDIO_HEADER]
+    rows_list = [l for l in rows_list[start_at:] if l and l not in STUDIO_HEADER]
     out, i = [], 0
     while i + 3 < len(rows_list):
         if rows_list[i + 1] != "·" or not AGE.match(rows_list[i + 2]):
@@ -275,9 +275,9 @@ def capture_studio(task_item, to_expand, journal=print):
                 await ws.send(json.dumps({"id": n, "method": method_name, "params": params or {}}))
                 return n
 
-            async def pomper(duree, fini=lambda: False):
+            async def pomper(duree, is_done=lambda: False):
                 end_value = time.time() + duree
-                while time.time() < end_value and not fini():
+                while time.time() < end_value and not is_done():
                     try:
                         m = json.loads(await asyncio.wait_for(ws.recv(), timeout=0.5))
                     except asyncio.TimeoutError:
@@ -380,12 +380,12 @@ def _json_start(account_id_value):
     return min(moments, default="")
 
 
-def gone(main_ones, register, vu, debut_json):
+def gone(main_ones, register, vu, json_start):
     ts = [p["_ts"] for p in main_ones if p.get("_ts")]
-    if not ts or not debut_json:
+    if not ts or not json_start:
         return {}
     read_items, bottom = {p["id"] for p in main_ones}, datetime.fromtimestamp(min(ts)).strftime("%Y-%m-%d %H:%M")
-    rest_part = sorted((r for r in register if not r.get("parent") and r.get("releve", "") >= debut_json
+    rest_part = sorted((r for r in register if not r.get("parent") and r.get("releve", "") >= json_start
                     and bottom <= r.get("date", "") <= vu), key=lambda r: (r["date"], r["id"]))
     out, hole = {}, []
     for r in rest_part + [None]:
@@ -399,7 +399,7 @@ def gone(main_ones, register, vu, debut_json):
     return out
 
 
-def control_item(account, main_ones, raw_value, videos=None, register=None, vu=None, debut_json=None):
+def control_item(account, main_ones, raw_value, videos=None, register=None, vu=None, json_start=None):
     if videos is None:
         try:
             import tiktok_api as A
@@ -411,7 +411,7 @@ def control_item(account, main_ones, raw_value, videos=None, register=None, vu=N
     if register is None:
         register = C.read_tsv(Y.file_path(account["id"])) if os.path.exists(Y.file_path(account["id"])) else []
     sent_items = gone(main_ones, register, vu or datetime.now().strftime("%Y-%m-%d %H:%M"),
-                      _json_start(account["id"]) if debut_json is None else debut_json)
+                      _json_start(account["id"]) if json_start is None else json_start)
     oldest = min((p["_ts"] for p in main_ones if p.get("_ts")), default=0)
     rows_list, max_gap, authors = [], 0, []
     for v in videos:
@@ -447,10 +447,10 @@ def read_messages(text_value):
     rows_list = [l.replace("\xa0", " ").strip() for l in text_value.splitlines() if l.strip()]
     requests = next((int(m.group(1)) for l in rows_list for m in [re.search(REQUESTS, l)] if m), 0)
     try:
-        debut = [i for i, l in enumerate(rows_list) if l == "Messages"][-1] + 1
+        start_at = [i for i, l in enumerate(rows_list) if l == "Messages"][-1] + 1
     except IndexError:
         return None, requests
-    rows_list = [l for l in rows_list[debut:] if l not in NAV_MESSAGES and not re.match(REQUESTS, l)]
+    rows_list = [l for l in rows_list[start_at:] if l not in NAV_MESSAGES and not re.match(REQUESTS, l)]
     convs, k = [], 0
     while k + 2 < len(rows_list):
         if TIME_RE.match(rows_list[k + 2]) and not TIME_RE.match(rows_list[k]):
@@ -598,12 +598,12 @@ def capture_messages(task_item, to_open, journal=print):
     async def session():
         n, res = 0, {}
         async with websockets.connect(_ws_page(task_item, MESSAGES_URL), max_size=None) as ws:
-            async def ev(js, waiting=0.0, promesse=False):
+            async def ev(js, waiting=0.0, pending=False):
                 nonlocal n
                 n += 1
                 i = n
                 await ws.send(json.dumps({"id": i, "method": "Runtime.evaluate",
-                                          "params": {"expression": js, "returnByValue": True, "awaitPromise": promesse}}))
+                                          "params": {"expression": js, "returnByValue": True, "awaitPromise": pending}}))
                 end_value = time.time() + 90
                 while time.time() < end_value and i not in res:
                     try:
@@ -619,8 +619,8 @@ def capture_messages(task_item, to_open, journal=print):
                     await asyncio.sleep(waiting)
                 return res.get(i)
 
-            async def items_list(attente_max=15):
-                end_value = time.time() + attente_max
+            async def items_list(max_wait=15):
+                end_value = time.time() + max_wait
                 while True:
                     l = json.loads(await ev(LIST_JS) or "{}")
                     if l.get("items") or time.time() > end_value:
@@ -646,7 +646,7 @@ def capture_messages(task_item, to_open, journal=print):
                 return l
 
             async def read_it(name_value):
-                vu = await ev(f"{OPEN_JS}({json.dumps(name_value, ensure_ascii=False)})", promesse=True)
+                vu = await ev(f"{OPEN_JS}({json.dumps(name_value, ensure_ascii=False)})", pending=True)
                 if vu != "ouvert":
                     return {"nom": name_value, "erreur": f"pas ouverte : {vu}"}
                 for _ in range(12):
@@ -838,8 +838,8 @@ GONE_STATUS = "disparu"
 GONE_PROTECTED = Y.MANUAL - {"réponse proposée"}
 
 
-def gone_replies(comments_list, register, vu, debut_json):
-    if not debut_json:
+def gone_replies(comments_list, register, vu, json_start):
+    if not json_start:
         return set()
     read_ones = {}
     for c in comments_list:
@@ -849,15 +849,15 @@ def gone_replies(comments_list, register, vu, debut_json):
                 and len(read_ones[c["id"]]) >= int(c.get("reponses") or 0)}
     full_ones |= {c["id"] for c in comments_list if not c.get("parent") and c["id"] not in read_ones and not int(c.get("reponses") or 0)}
     return {r["id"] for r in register if r.get("parent") in full_ones and r["id"] not in read_ones.get(r["parent"], ())
-            and r.get("releve", "") >= debut_json and r.get("date", "") <= vu}
+            and r.get("releve", "") >= json_start and r.get("date", "") <= vu}
 
 
 def merge_comments(account_id_value, comments_list, vu, register=None):
     former = _register(account_id_value) if register is None else register
     main_ones = [c for c in comments_list if not c.get("parent")]
-    debut = _json_start(account_id_value)
-    sent_items = {x["id"] for xs in gone(main_ones, former, vu, debut).values() for x in xs}
-    sent_items |= gone_replies(comments_list, former, vu, debut)
+    start_at = _json_start(account_id_value)
+    sent_items = {x["id"] for xs in gone(main_ones, former, vu, start_at).values() for x in xs}
+    sent_items |= gone_replies(comments_list, former, vu, start_at)
     seen_again = {r["id"] for r in former if (r.get("releve") or "") > vu}
     sent_items -= seen_again
     rows_list, new_ones = Y.merge_in(account_id_value, [{k: v for k, v in c.items() if not k.startswith("_")} for c in comments_list])

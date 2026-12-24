@@ -15,14 +15,14 @@ class Switches(unittest.TestCase):
             self.assertTrue(autocommit.commit())
 
     def test_no_issue_without_the_switch(self):
-        os.makedirs(os.path.join(test_board.collect.RACINE, "comptes"), exist_ok=True)
+        os.makedirs(os.path.join(test_board.collect.ROOT, "comptes"), exist_ok=True)
         with mock.patch.object(autocommit, "gh", side_effect=AssertionError("gh called")), mock.patch.object(autocommit, "ECART_PASSAGES", 0), mock.patch("builtins.print"):
             for _ in range(autocommit.PASSES_BEFORE_TICKET + 1):
                 autocommit.follow({"push": "refused"})
             autocommit.follow({})
 
     def test_commit_with_the_switch(self):
-        root = test_board.collect.RACINE
+        root = test_board.collect.ROOT
         git = lambda *a: subprocess.run(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@example.org", *a], check=True, capture_output=True, text=True).stdout  # noqa: E731
         git("init", "-q", "-b", "main")
         git("add", "-A")

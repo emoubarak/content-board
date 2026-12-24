@@ -72,10 +72,10 @@ def go_past():
 
 
 def _move_on():
-    import collect as collecte
+    import collect as collector
     import accounts as C
     import meta_api as M
-    reg = C.Register(ROOT, collecte.number)
+    reg = C.Register(ROOT, collector.number)
     d = read_it()
     for c in reg.accounts_list:
         cid = c["id"]

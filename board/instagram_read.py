@@ -11,14 +11,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cli
 import config
-import collect as collecte
+import collect as collector
 import accounts as C
 import tiktok_read as T
 import meta_api as M
 import autocommit as V
 import former_names  # noqa: E402
 
-ROOT = collecte.ROOT
+ROOT = collector.ROOT
 BASE = "https://www.instagram.com"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
@@ -71,7 +71,7 @@ def mismatch(account):
     return None
 
 
-def pk_precedent(account_id_value, raw_value):
+def previous_pk(account_id_value, raw_value):
     folder = os.path.join(ROOT, "comptes", "releves-bruts", account_id_value)
     for d in sorted(os.listdir(folder), reverse=True) if os.path.isdir(folder) else []:
         if os.path.abspath(os.path.join(folder, d)) == os.path.abspath(raw_value):
@@ -144,7 +144,7 @@ def read_profile(page):
     return {"username": u.get("username"), "pk": str(u["pk"]) if u.get("pk") else None, "prive": u.get("is_private"),
             "a_des_reels": u.get("has_any_clips"),
             "abonnes": u.get("follower_count") if isinstance(u.get("follower_count"), int) else None,
-            "nb_posts": collecte.number(m.group(1)) if m else None,
+            "nb_posts": collector.number(m.group(1)) if m else None,
             "arrondi": bool(m and re.search(r"[KkMm]$", m.group(1).strip())),
             "grille": [{"code": n.get("code") or code_of_pk(n["pk"]), "type": n.get("product_type"),
                         "auteur": (n.get("user") or {}).get("username")} for n in grid],
@@ -458,7 +458,7 @@ def take_reading(account, trial=False, fake_one=None):
         if pr["erreur"]:
             print(f"{account['id']}: Instagram error page for @{handle} (account not found, renamed, or request refused)")
             return False
-        before, when_at = pk_precedent(account["id"], raw_value)
+        before, when_at = previous_pk(account["id"], raw_value)
         if before and pr["pk"] and before != pr["pk"]:
             print(f"{account['id']}: update stopped, @{handle} is no longer the same Instagram account as at the update of {when_at} "
                   f"(number {before}, today {pr['pk']}): account renamed and its handle taken by another one?")
@@ -521,7 +521,7 @@ def fake_account(url):
 
 
 def targeted_accounts(names_list, all_of):
-    reg = C.Register(ROOT, collecte.number)
+    reg = C.Register(ROOT, collector.number)
     ig = [x for x in reg.accounts_list if x.get("plateforme") == "instagram"]
     if all_of:
         last = {}

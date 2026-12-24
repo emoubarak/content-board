@@ -12,11 +12,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import config
 import plugins
-import collect as collecte  # noqa: E402
+import collect as collector  # noqa: E402
 import api  # noqa: E402
-import writes as ecriture  # noqa: E402
+import writes as writing  # noqa: E402
 import scripts as text_list  # noqa: E402
-import catchup as rattrapage  # noqa: E402,F401  (registers the catch-up view)
+import catchup as catch_up  # noqa: E402,F401  (registers the catch-up view)
 import styles  # noqa: E402
 import media as media_files  # noqa: E402
 import ideas as ideas  # noqa: E402,F401  (registers the ideas view)
@@ -48,7 +48,7 @@ def allowed_hosts(port=None):
 def data_set(fresh=False):
     with _lock:
         if fresh or not _state["d"] or time.time() - _state["t"] > TTL:
-            _state["d"], _state["t"] = collecte.collect_all(), time.time()
+            _state["d"], _state["t"] = collector.collect_all(), time.time()
         return _state["d"]
 
 
@@ -56,7 +56,7 @@ def render_of(key_name):
     project, _, ident = (key_name or "").partition(":")
     for c in data_set()["contenus"]:
         if c["projet"] == project and c["id"] == ident and c.get("rendu"):
-            p = os.path.join(collecte.ROOT, c["rendu"])
+            p = os.path.join(collector.ROOT, c["rendu"])
             return p if os.path.isfile(p) else None
     return None
 
@@ -257,8 +257,8 @@ class Management(BaseHTTPRequestHandler):
                 return rep(403, {"erreur": "request refused"})
             # known host name (against DNS rebinding) and identical origin
             host_name = (self.headers.get("Host") or "").lower()
-            origine = urlparse(self.headers.get("Origin") or "").netloc.lower()
-            if host_name not in allowed_hosts(self.server.server_port) or origine != host_name:
+            origin_value = urlparse(self.headers.get("Origin") or "").netloc.lower()
+            if host_name not in allowed_hosts(self.server.server_port) or origin_value != host_name:
                 return rep(403, {"erreur": "origin refused"})
             try:
                 n = int(self.headers.get("Content-Length") or 0)
@@ -276,7 +276,7 @@ class Management(BaseHTTPRequestHandler):
                 code, r = text_list.record(data_set(), body)
                 print(f"script write {code} : {body.get('id') if isinstance(body, dict) else '?'} ({body.get('mode') if isinstance(body, dict) else '?'})", file=sys.stderr, flush=True)
                 return rep(code, r)
-            code, r = ecriture.write(data_set(True), body)   # checked against the files as they are now
+            code, r = writing.write(data_set(True), body)   # checked against the files as they are now
             if code == 200:
                 data_set(True)                                  # the page reads the new value at once
             print(f"write {code} : {json.dumps(body)[:300]}", file=sys.stderr, flush=True)
@@ -293,19 +293,19 @@ class Management(BaseHTTPRequestHandler):
     def flux(self, src):
         size_of = os.path.getsize(src)
         type_ = {".mp4": "video/mp4", ".png": "image/png", ".webp": "image/webp", **media_files.EXT_AUDIO}.get(os.path.splitext(src)[1].lower(), "image/jpeg")
-        debut, end_value, code = 0, size_of - 1, 200
+        start_at, end_value, code = 0, size_of - 1, 200
         rng = self.headers.get("Range", "")
         if rng.startswith("bytes="):
             a, _, b = rng[6:].split(",")[0].partition("-")
             try:
                 if a:
-                    debut, end_value = int(a), min(int(b), size_of - 1) if b else size_of - 1
+                    start_at, end_value = int(a), min(int(b), size_of - 1) if b else size_of - 1
                 elif b:
-                    debut = max(0, size_of - int(b))
+                    start_at = max(0, size_of - int(b))
                 code = 206
             except ValueError:
                 pass
-            if debut > end_value or debut >= size_of:
+            if start_at > end_value or start_at >= size_of:
                 self.send_response(416)
                 self.send_header("Content-Range", f"bytes */{size_of}")
                 self.end_headers()
@@ -313,15 +313,15 @@ class Management(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", type_)
         self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Content-Length", str(end_value - debut + 1))
+        self.send_header("Content-Length", str(end_value - start_at + 1))
         if code == 206:
-            self.send_header("Content-Range", f"bytes {debut}-{end_value}/{size_of}")
+            self.send_header("Content-Range", f"bytes {start_at}-{end_value}/{size_of}")
         self.end_headers()
         if self.command == "HEAD":
             return
         with open(src, "rb") as f:
-            f.seek(debut)
-            rest_of = end_value - debut + 1
+            f.seek(start_at)
+            rest_of = end_value - start_at + 1
             while rest_of > 0:
                 block = f.read(min(1 << 20, rest_of))
                 if not block:
