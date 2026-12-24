@@ -70,3 +70,7 @@ def instant(t):
 def pendant_arret(compte, quand):
     """A post planned at this time fell inside an outage of its account: it did not go out."""
     return any(a <= quand.isoformat() <= b for a, b in (compte or {}).get("arrets", []))
+
+
+def marques(racine=RACINE):
+    return {k: v for k, v in lire(racine).items() if not k.startswith("_")}

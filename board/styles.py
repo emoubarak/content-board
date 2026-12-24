@@ -12,6 +12,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 import collect as collecte  # noqa: E402
 import formats as formats_mod  # noqa: E402
+import cli  # noqa: E402
 
 FICHIER = "da.tsv"
 COLS = ["id", "nom", "nom_en", "statut", "debut", "contenus", "reference", "visuels", "look_en"]
@@ -327,25 +328,25 @@ def verifier(d, pid):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("projet")
-    ap.add_argument("--verifier", action="store_true")
-    a = ap.parse_args()
+    ap.add_argument("projet", metavar="project")
+    ap.add_argument("--check", dest="verifier", action="store_true")
+    a = ap.parse_args(cli.translate(None, {"--compte": "--account", "--verifier": "--check"}))
     d = collecte.collecter()
     if not lire(a.projet):
-        sys.exit(f"{a.projet}/{FICHIER} absent ou vide")
+        sys.exit(f"{a.projet}/{FICHIER} is missing or empty")
     if a.verifier:
         sans, doubles, perdus = verifier(d, a.projet)
         for i in sans:
-            print(f"sans DA : {i}")
+            print(f"no art direction: {i}")
         for i, r in doubles:
             print(f"in two directions: {i} ({', '.join(r)})")
         for v in perdus:
-            print(f"visuel introuvable : {v}")
+            print(f"visual not found: {v}")
         sys.exit(1 if sans or doubles else 0)
     for x in styles(d, {})["da"]:
         if a.projet in x["projets"]:
             print(f"{x['id']} : {x['nom']} ({x['statut']}), {x['n']} items, score {x['score'] if x['score'] is not None else '–'} "
-                  f"sur {x['score_n']} publications, confiance {x['confiance'] or '–'}")
+                  f"on {x['score_n']} posts, confidence {x['confiance'] or '–'}")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ Code stays in the clone; everything of yours stays in your own folders. Settings
 | `BOARD_ALLOWED_HOSTS` | | extra `host:port` names the page may write from (a reverse proxy) |
 | `BOARD_AUTOCOMMIT` | off | commit and push the registries of the content repository (`ledger.py commit`, script edits) |
 | `BOARD_COMMIT_AUTHOR` | `Content board readings` | author name of those commits |
-| `BOARD_TICKETS` | off | publishing closes matching follow-up issues with `gh` |
+| `BOARD_TICKETS` | off | publishing closes matching follow-up issues with `gh`; a down Instagram account opens one in `BOARD_GH_REPO` |
 | `BOARD_GH_REPO` | | repository for the auto-commit failure issues |
 | `BOARD_LOGIN_DOMAIN` | | expected domain of login addresses; others are flagged |
 | `BOARD_LOGIN_DOMAINS_BY_PROJECT` | | `project:domain,...` also accepted |
@@ -26,8 +26,16 @@ Code stays in the clone; everything of yours stays in your own folders. Settings
 | `BOARD_SECRETS` | `$BOARD_ROOT/contenu-secrets` | YouTube tokens (`youtube/<account>.json`); keep out of git |
 | `BOARD_GOOGLE_CLIENT_ID`, `BOARD_GOOGLE_CLIENT_SECRET` | | OAuth client, only to authorize a channel |
 | `BOARD_YOUTUBE_STATE` | `$BOARD_STATE/youtube` | upload queue (`file.jsonl`) and pending releases (`sorties.jsonl`) |
-| `BOARD_TIMEZONE` | `UTC` | time zone of `--quand` |
-| `BOARD_PUBLISH_CHECK` | | command run before an upload (account, project, content, caption file); non-zero refuses |
+| `BOARD_TIMEZONE` | `UTC` | time zone of `--when`; set it before using a publisher |
+| `BOARD_DEFAULT_LANGUAGE` | `en` | video language when the account has none |
+| `BOARD_META_ACCOUNTS` | | `account:BRAND,...` for your `fb-`/`ig-` registry accounts |
+| `BOARD_META_OWN_APPS` | | brands that use their own Meta app |
+| `BOARD_META_ENV` | `$BOARD_SECRETS/meta.env` | Meta ids and tokens; `META_API_VERSION` sets the Graph version |
+| `BOARD_META_STATE` | `$BOARD_STATE/meta` | Instagram queue (`file.jsonl`) |
+| `BOARD_META_TIMER` | | systemd user timer running `--queue-due`; when set, queuing is refused if it is not active |
+| `BOARD_META_TOKEN_HINT` | | message shown when Meta refuses the token |
+| `BOARD_TIKTOK_APP` | `app.json` | TikTok app file under `$BOARD_SECRETS/tiktok/` |
+| `BOARD_PUBLISH_CHECK` | | command run before a YouTube upload (account, project, content, caption file); non-zero refuses |
 
 ## UI script
 
@@ -49,8 +57,8 @@ window.BOARD = {
 Run them outside this repository and record what they did with the command line:
 
 ```sh
-python3 board/ledger.py compte <account> --abonnes 336 --likes 1464 --source "my reader"
-python3 board/ledger.py publication <project> <content> --compte <account> --etat publiée --url <url> --source "my publisher"
+python3 board/ledger.py reading <account> --followers 336 --likes 1464 --source "my reader"
+python3 board/ledger.py publication <project> <content> --account <account> --state published --url <url> --source "my publisher"
 ```
 
 Python tools can also import `collect`, `accounts`, `ledger` and `offline` (mark an account as down) from `board/`.

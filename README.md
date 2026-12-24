@@ -15,19 +15,22 @@ scheduled, what is online and how it performs.
 - Guides: your own Markdown files with search.
 - A command line (`board/ledger.py`) that writes the same files, for your scripts and agents.
 
-The page reads and records. One optional command publishes: `board/publish_youtube.py` uploads or schedules a video
-with the official YouTube Data API and records it. No statistics are fetched from the platforms: your own tools do that
-and record the result through `ledger.py`.
+The page reads and records. It never publishes. Two optional command line publishers use the official APIs:
+`publish_youtube.py` (YouTube Data API) and `publish_meta.py` (Meta Graph API: Facebook Page and Instagram Reels and
+photo carousels). `tiktok_api.py` reads your public figures from TikTok's Display API. Your own tools record the rest
+through `ledger.py`.
 
-## YouTube publisher
+## Publishers
 
 ```sh
 python3 board/youtube_api.py authorize <account> --client client_secret.json
-python3 board/publish_youtube.py <project> <content> --compte <account> --legende caption.txt --essai
+python3 board/publish_youtube.py <project> <content> --account <account> --caption caption.txt --dry-run
+python3 board/publish_meta.py <project> <content> --account <fb-account>,<ig-account> --dry-run
+python3 board/publish_meta.py --queue-due     # from a timer: publishes the Instagram entries that are due
 ```
 
-`--essai` shows what would be sent without any network call. Without it the video is uploaded to your channel, within
-the quota of your Google Cloud project. See `--help` for scheduling and the upload queue.
+`--dry-run` runs the checks without any network call. Meta needs your own app, its tokens and
+`BOARD_META_ACCOUNTS`; see `python3 board/meta_api.py --help`.
 
 ## Run the demo
 
@@ -44,7 +47,7 @@ Point `BOARD_ROOT` at your content folder. Settings are in [docs/instance.md](do
 [docs/data.md](docs/data.md).
 
 ```sh
-BOARD_ROOT=~/content python3 board/ledger.py nouveau-compte --plateforme youtube --identifiant @example --projet demo
+BOARD_ROOT=~/content python3 board/ledger.py new-account --platform youtube --handle @example --project demo
 ```
 
 ## Tests
@@ -53,7 +56,7 @@ BOARD_ROOT=~/content python3 board/ledger.py nouveau-compte --plateforme youtube
 python3 -m unittest discover -s tests
 ```
 
-They run offline on generated content.
+They run offline on generated content. The carousel checks need Pillow.
 
 ## Design
 
@@ -64,10 +67,11 @@ They run offline on generated content.
 
 ## Known limits
 
-- File names, stored values and several command names, API fields and code identifiers are in French (the tool was
-  first written for French use). The page itself is in English. See the glossary in [docs/data.md](docs/data.md).
-- No statistics connector, and no publisher for platforms other than YouTube.
-- The YouTube publisher is tested against a fake HTTP layer; this version has not uploaded to a real channel.
+- File names, stored values, API fields and code identifiers are in French (the tool was first written for French
+  use). The page and the command line are in English. See the glossary in [docs/data.md](docs/data.md).
+- No TikTok publisher and no collection of statistics on a schedule.
+- The publishers are tested against a fake HTTP layer; this version has not posted to a real account.
+- The Instagram queue only advances while something runs `--queue-due`.
 - The front end is one large JavaScript file.
 
 ## License

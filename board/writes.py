@@ -6,6 +6,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
 import collect as collecte  # noqa: E402
 import formats as formats_mod  # noqa: E402
+import ledger  # noqa: E402
 import styles  # noqa: E402
 
 RELEVE = os.path.join(ICI, "ledger.py")
@@ -39,7 +40,7 @@ def texte(v, nom):
 
 
 def arg(cle, v):
-    return f"--{cle.replace('_', '-')}={v}"   # "--note=-5": a value starting with "-" is not an option
+    return f"{ledger.FLAGS.get(flag := '--' + cle.replace('_', '-'), flag)}={v}"   # "--note=-5": a value starting with "-" is not an option
 
 
 def lancer(args):
@@ -103,7 +104,7 @@ def ecrire(d, corps):
             if "identifiant" in ch and not ch["identifiant"]:
                 raise Refus("the handle cannot be empty")
             # an undo restores the old handle without adding the dropped one to alias
-            return lancer(["modifier", cid] + [arg(k, v) for k, v in ch.items()] + (["--sans-alias"] if corps.get("annulation") is True else []))
+            return lancer(["edit-account", cid] + [arg(k, v) for k, v in ch.items()] + (["--no-alias"] if corps.get("annulation") is True else []))
         if quoi == "projet":
             pid = corps.get("id")
             if pid not in {p["id"] for p in d["projets"]}:
@@ -114,10 +115,10 @@ def ecrire(d, corps):
             if "commentaires" in ch:
                 if ch["commentaires"] not in ("oui", "non"):
                     raise Refus("comments: oui or non")
-                return lancer(["projet-commentaires", pid, ch["commentaires"], arg("source", SOURCE)])
+                return lancer(["project-comments", pid, ch["commentaires"], arg("source", SOURCE)])
             if ch["masque"] not in ("oui", "non"):
                 raise Refus("hidden: oui or non")
-            return lancer(["projet-masque", pid, ch["masque"], arg("source", SOURCE)])
+            return lancer(["project-hidden", pid, ch["masque"], arg("source", SOURCE)])
         if quoi == "essai":   # Styles page: try a format in an art direction
             fmt, da = corps.get("format"), corps.get("da")
             if not isinstance(fmt, str) or not isinstance(da, str):
@@ -131,7 +132,7 @@ def ecrire(d, corps):
             if ch.get("statut") not in styles.STATUTS_ESSAI:
                 raise Refus("unknown test status")
             deja = styles.nb_couple(d, fid, da)
-            return lancer(["essai", pid, fid, da, ch["statut"], arg("deja", str(deja)), arg("note", ch.get("note", "")), arg("source", SOURCE)])
+            return lancer(["style-test", pid, fid, da, ch["statut"], arg("deja", str(deja)), arg("note", ch.get("note", "")), arg("source", SOURCE)])
         if quoi == "contenu":
             cle = (corps.get("projet"), corps.get("contenu"))
             if cle not in {(c["projet"], c["id"]) for c in d["contenus"]}:
@@ -144,7 +145,7 @@ def ecrire(d, corps):
                     raise Refus(f"\"{collecte.REMISE}\" is reserved (it makes the field automatic again): write something else")
             if "titre" in ch and not ch["titre"]:
                 ch["titre"] = collecte.REMISE   # empty title: back to the automatic one
-            return lancer(["contenu", cle[0], cle[1]] + [arg(k, v) for k, v in ch.items()] + [arg("source", SOURCE)])
+            return lancer(["content", cle[0], cle[1]] + [arg(k, v) for k, v in ch.items()] + [arg("source", SOURCE)])
         if quoi == "publication":
             pub = next((p for p in d["publications"] if p["projet"] == corps.get("projet") and p["contenu"] == corps.get("contenu")
                         and p["compte_id"] and p["compte_id"] == corps.get("compte_id") and p["plateforme"] == corps.get("plateforme")), None)
@@ -172,8 +173,8 @@ def ecrire(d, corps):
             if inconnus:
                 raise Refus("this alert changed since it was displayed: reload the page" if connus
                             else ("alert already restored" if retablir else "alert already ignored or gone"))
-            return lancer(["alerte", corps["regle"]] + [arg("fait", texte(f, "fait")) for f in faits]
-                          + (["--retablir"] if retablir else []) + [arg("source", SOURCE)])
+            return lancer(["alert", corps["regle"]] + [arg("fait", texte(f, "fait")) for f in faits]
+                          + (["--restore"] if retablir else []) + [arg("source", SOURCE)])
         raise Refus("unknown kind of change")
     except Refus as e:
         return 400, {"erreur": str(e)}

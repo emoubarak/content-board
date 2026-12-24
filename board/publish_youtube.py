@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
 """Publish or schedule a video on a YouTube channel of the registry with the official YouTube Data API.
 
-    python3 board/publish_youtube.py <project> <content> --compte <account> --legende caption.txt --fichier video.mp4
-            [--titre "..."] [--quand "YYYY-MM-DD HH:MM"] [--natif] [--miniature cover.jpg] [--essai]
+    python3 board/publish_youtube.py <project> <content> --account <account> [--caption file] [--video file.mp4]
+            [--title "..."] [--when "YYYY-MM-DD HH:MM"] [--native] [--thumbnail cover.jpg] [--dry-run]
 
-- Without --quand the video is public at once. With --quand (BOARD_TIMEZONE, 15 minutes ahead at least) it is uploaded
-  private and made public by `--sorties-echues`, to run from a timer every few minutes. --natif uses YouTube's own
+- Without --when the video is public at once. With --when (BOARD_TIMEZONE, 15 minutes ahead at least) it is uploaded
+  private and made public by `--releases-due`, to run from a timer every few minutes. --native uses YouTube's own
   scheduling (publishAt) instead.
-- Without --legende or --fichier: <content folder>/legende.txt and the render the board found.
-- --essai checks everything and prints what would be sent, without any network call.
+- Without --video: the render the board found. Without --caption: legende.txt, caption.txt or the publishing section of
+  script.md in the content folder; a "Title:" section gives the title.
+- The altered or synthetic content declaration is off unless the publishing notes say "YouTube AI: yes" (or "AI label:
+  yes"), or --synthetic is given.
+- --dry-run checks everything and prints what would be sent, without any network call.
 - BOARD_PUBLISH_CHECK: a command of yours, run with the account id, project, content and caption file; a non-zero exit
   refuses the upload and its output says why.
 - Every upload is recorded in the registry. An upload refused by a channel limit or the project quota is queued.
 
-    --sorties                      list pending releases        --sorties-echues   make the due ones public
-    --file                         list queued uploads          --file-reessai     send the queue again
+    --releases       list pending releases        --releases-due    make the due ones public
+    --queue          list queued uploads          --queue-retry     send the queue again
+    --convert <account> <video id> "YYYY-MM-DD HH:MM"   turn a video scheduled by YouTube into a pending release
 """
 import argparse, json, os, re, shlex, subprocess, sys, tempfile, time, urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
@@ -22,10 +26,12 @@ from zoneinfo import ZoneInfo
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
+import cli  # noqa: E402
 import config  # noqa: E402
 import accounts  # noqa: E402
 import collect  # noqa: E402
 import offline  # noqa: E402
+import posting  # noqa: E402
 import youtube_api  # noqa: E402
 
 ZONE = ZoneInfo(config.get("BOARD_TIMEZONE", "UTC"))
@@ -34,6 +40,7 @@ UPLOAD = "https://www.googleapis.com/upload/youtube/v3/videos"
 STATE = config.get("BOARD_YOUTUBE_STATE", os.path.join(config.STATE, "youtube"))
 FILE = os.path.join(STATE, "file.jsonl")          # queued uploads
 SORTIES = os.path.join(STATE, "sorties.jsonl")    # private videos waiting for their release time
+YT_AI = re.compile(r"YouTube\s+(?:IA|AI)\s*[:=]\s*(oui|non|yes|no)\b", re.I)
 LIMITS = ("uploadLimitExceeded", "quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded")
 
 
@@ -79,9 +86,10 @@ def description_of(caption, link):
     """The caption; "link in bio" becomes the channel's link, which is otherwise appended once."""
     d = caption.strip()
     if link:
-        replaced = re.sub(r",?\s*(link in bio|lien en bio)\b\.?", lambda m: f": {link}", d, flags=re.I)
+        replaced = re.sub(r",?\s*lien en bio\b\.?", lambda m: f" : {link}", d, flags=re.I)
+        replaced = re.sub(r",?\s*link in bio\b\.?", lambda m: f": {link}", replaced, flags=re.I)
         site = re.sub(r"^https?://(www\.)?", "", link).split("/")[0].lower()
-        d = replaced if replaced != d else d if site in d.lower() else d + f"\n\n{link}"
+        d = replaced if replaced != d else d if site and site in d.lower() else d + f"\n\n{link}"
     return d.replace("<", "").replace(">", "")[:4900]
 
 
@@ -98,8 +106,9 @@ def set_visibility(account_id, video_id, public):
     if not items:
         raise LookupError(f"video {video_id} not found on {account_id}")
     status = items[0]["status"]
-    new = {"privacyStatus": "public" if public else "private", "publishAt": None,
-           "selfDeclaredMadeForKids": status.get("selfDeclaredMadeForKids", status.get("madeForKids", False))}
+    new = {"privacyStatus": "public" if public else "private",
+           "selfDeclaredMadeForKids": status.get("selfDeclaredMadeForKids", status.get("madeForKids", False)),
+           "publishAt": None}   # null clears the publishing date (YouTube keeps it otherwise)
     new.update({k: status[k] for k in ("containsSyntheticMedia", "embeddable", "license", "publicStatsViewable") if k in status})
     req = urllib.request.Request(url + "?part=status", method="PUT", data=json.dumps({"id": video_id, "status": new}).encode(),
                                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
@@ -168,8 +177,8 @@ def set_thumbnail(account_id, video_id, image):
 
 
 def record(project, content, account, state, url, when, note):
-    cmd = [sys.executable, "-I", os.path.join(ICI, "ledger.py"), "publication", project, content, "--compte", account["id"],
-           "--plateforme", "youtube", "--etat", state, "--source", "publish_youtube.py", "--note", note, "--url", url, "--date-pub", when]
+    cmd = [sys.executable, "-I", os.path.join(ICI, "ledger.py"), "publication", project, content, "--account", account["id"],
+           "--platform", "youtube", "--state", state, "--source", "publish_youtube.py", "--note", note, "--url", url, "--published", when]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode:
         print(f"  ! not recorded: {r.stderr.strip()[:200]}")
@@ -209,41 +218,53 @@ def check_hook(account_id, project, content, caption):
         raise Refused((r.stdout + r.stderr).strip() or "refused by BOARD_PUBLISH_CHECK")
 
 
+def synthetic_of(notes):
+    """containsSyntheticMedia from the publishing notes ("YouTube AI: yes|no", else "AI label: yes|no"), else False."""
+    pub = posting.rubrique_publication(notes or "")
+    m = YT_AI.search(pub)
+    answer = m.group(1).lower() if m else None
+    if not answer:
+        m = posting.IA_Ligne.search(pub)
+        answer = posting.ai_label(m) if m else ""
+    return answer in ("oui", "yes")
+
+
 def prepare(a):
     """(account, video path, caption, API metadata), or Refused."""
-    data = collect.collecter()
-    account = next((c for c in data["comptes"] if c["id"] == a.compte and c.get("plateforme") == "youtube"), None)
-    if not account:
-        raise Refused(f"{a.compte}: not a YouTube account of the registry")
-    item = next((c for c in data["contenus"] if c["projet"] == a.projet and c["id"] == a.contenu), None)
-    if not item:
-        raise Refused(f"unknown content: {a.projet}/{a.contenu}")
-    render = os.path.join(collect.RACINE, item["rendu"]) if item.get("rendu") else None
-    video = a.fichier or render
-    if not video or not os.path.isfile(video) or not video.lower().endswith(".mp4"):
-        raise Refused("no .mp4 video: give --fichier")
-    caption_file = a.legende or os.path.join(collect.RACINE, a.projet, a.contenu, "legende.txt")
-    try:
-        with open(caption_file, encoding="utf-8") as f:
-            caption = f.read().strip()
-    except OSError:
-        raise Refused(f"no caption: {caption_file} (or give --legende)") from None
+    registry = accounts.Registre(collect.RACINE, collect.nombre)
+    account = registry.par_id.get(a.compte)
+    if not account or account.get("plateforme") != "youtube":
+        raise Refused(f"{a.compte}: not a YouTube account of comptes/comptes.tsv")
+    kind, files = posting.medias_de(posting.contenu_de(a.projet, a.contenu), a.fichier)
+    if kind != "video":
+        raise Refused("only videos are published here")
+    video = files[0]
+    folder = posting.content_folder(video)
+    caption, found_title, notes, _src = posting.demande_de(folder, a.legende)
+    if not caption:
+        raise Refused(f"no caption for {a.contenu} (legende.txt or --caption)")
+    why = posting.refusal(account, folder, caption)
+    if why:
+        raise Refused(why)
     if not youtube_api.available(account["id"]):
         raise Refused(f"no API authorization for {account['id']} (youtube_api.py authorize {account['id']})")
-    if any(p["projet"] == a.projet and p["contenu"] == a.contenu and p["compte_id"] == account["id"] and p["etat"] != "supprimée"
-           for p in data["publications"]):
+    if not a.essai and posting.deja_publie(a.projet, a.contenu, account["id"]):
         raise Refused(f"{a.contenu} is already posted on {account['id']}: nothing sent")
     if a.quand and instant(a.quand).timestamp() < time.time() + LEAD_S:
-        raise Refused(f"--quand {a.quand} is less than 15 minutes away")
+        raise Refused(f"--when {a.quand} is less than 15 minutes away")
     check_registry(a.projet)
     check_hook(account["id"], a.projet, a.contenu, caption)
-    status = {"privacyStatus": "private" if a.quand else "public", "selfDeclaredMadeForKids": False,
-              "containsSyntheticMedia": a.synthetic}
-    if a.quand and a.natif:
-        status["publishAt"] = instant(a.quand).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
-    language = (account.get("langue") or "en")[:2]
-    meta = {"snippet": {"title": title_of(caption, a.titre), "description": description_of(caption, account.get("lien_bio")),
-                        "tags": [h.lstrip("#") for h in re.findall(r"#[\w\-]+", caption)][:15], "categoryId": getattr(a, "category", None) or ("27" if duration_s(video) > 180 else "22"),
+    status = {"privacyStatus": "public", "selfDeclaredMadeForKids": False,
+              "containsSyntheticMedia": bool(a.synthetic) or synthetic_of(notes)}
+    if a.quand:
+        status["privacyStatus"] = "private"
+        if a.natif:
+            status["publishAt"] = instant(a.quand).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    language = (account.get("langue") or config.get("BOARD_DEFAULT_LANGUAGE", "en"))[:2]
+    category = getattr(a, "category", None) or ("27" if duration_s(video) > 180 else "22")
+    meta = {"snippet": {"title": title_of(caption, a.titre or found_title),
+                        "description": description_of(caption, account.get("lien_bio")),
+                        "tags": [h.lstrip("#") for h in re.findall(r"#[\w\-]+", caption)][:15], "categoryId": category,
                         "defaultLanguage": language, "defaultAudioLanguage": language}, "status": status}
     return account, video, caption, meta
 
@@ -269,8 +290,7 @@ def publish(a, queue=True):
         return f"{account['id']}: YouTube limit reached{', queued' if queue and a.quand else ''}: {e}"
     except (youtube_api.ApiUnavailable, RuntimeError) as e:
         return f"{account['id']}: FAILED: {e}"
-    short = 0 < duration_s(video) <= 180
-    url = f"https://www.youtube.com/shorts/{video_id}" if short else f"https://www.youtube.com/watch?v={video_id}"
+    url = f"https://www.youtube.com/watch?v={video_id}" if duration_s(video) > 180 else f"https://www.youtube.com/shorts/{video_id}"
     if a.miniature:
         print(f"{account['id']}: thumbnail {set_thumbnail(account['id'], video_id, a.miniature)}")
     state = "programmée" if a.quand else "publiée"
@@ -307,32 +327,54 @@ def retry_queue():
     return ok
 
 
+FLAGS = {**cli.PUBLISHER, "--titre": "--title", "--miniature": "--thumbnail", "--natif": "--native",
+         "--sorties": "--releases", "--sorties-echues": "--releases-due", "--file-reessai": "--queue-retry",
+         "--convertir": "--convert"}
+
+
 def parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("projet", nargs="?")
-    ap.add_argument("contenu", nargs="?")
-    for name in ("--compte", "--quand", "--legende", "--fichier", "--titre", "--miniature"):
-        ap.add_argument(name)
+    ap.add_argument("projet", nargs="?", metavar="project")
+    ap.add_argument("contenu", nargs="?", metavar="content")
+    for name, dest in (("--account", "compte"), ("--when", "quand"), ("--caption", "legende"), ("--video", "fichier"),
+                       ("--title", "titre"), ("--thumbnail", "miniature")):
+        ap.add_argument(name, dest=dest)
     ap.add_argument("--synthetic", action="store_true", help="declare realistic altered or synthetic content to YouTube")
     ap.add_argument("--category", help="YouTube category id (default: 27 above 3 minutes, else 22)")
-    for name in ("--natif", "--essai", "--file", "--file-reessai", "--sorties", "--sorties-echues"):
-        ap.add_argument(name, action="store_true")
+    for name, dest in (("--native", "natif"), ("--dry-run", "essai"), ("--queue", "file"), ("--queue-retry", "file_reessai"),
+                       ("--releases", "sorties"), ("--releases-due", "sorties_echues")):
+        ap.add_argument(name, dest=dest, action="store_true")
+    ap.add_argument("--convert", dest="convertir", nargs=3, metavar=("ACCOUNT", "VIDEO_ID", "WHEN"))
     return ap
 
 
-def main():
+def convert(account_id, video_id, when, content="", change=set_visibility):
+    """A video scheduled by YouTube (publishAt) becomes private, released by --releases-due."""
+    if instant(when).timestamp() < time.time() + 60:
+        sys.exit(f"{when} has already passed")
+    before, after = change(account_id, video_id, False)
+    rows = [x for x in lire_file(SORTIES) if x["id"] != video_id]
+    rows.append({"compte": account_id, "id": video_id, "contenu": content, "quand": when})
+    ecrire_file(sorted(rows, key=lambda x: x["quand"]), SORTIES)
+    print(f"{account_id} {video_id}: {before} -> {after}, public on {when} by --releases-due")
+
+
+def main(argv=None):
     ap = parser()
-    a = ap.parse_args()
+    a = ap.parse_args(cli.translate(argv, FLAGS))
     if a.sorties or a.file:
         for x in lire_file(SORTIES if a.sorties else FILE):
             print(x["quand"], x["compte"], x["contenu"], x.get("id") or os.path.basename(x.get("fichier") or ""))
         return
     if a.sorties_echues:
         sys.exit(0 if release_due() else 1)
+    if a.convertir:
+        convert(*a.convertir, content=a.contenu or "")
+        return
     if a.file_reessai:
         sys.exit(0 if retry_queue() else 1)
     if not (a.projet and a.contenu and a.compte):
-        ap.error("project, content and --compte are required")
+        ap.error("project, content and --account are required")
     result = publish(a)
     if result is not True:
         sys.exit(result)

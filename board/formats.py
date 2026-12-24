@@ -121,16 +121,17 @@ def nb(x, dec=0):
 
 def main():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import cli
     import collect as collecte
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("projet")
-    ap.add_argument("--compte")
+    ap.add_argument("projet", metavar="project")
+    ap.add_argument("--account", dest="compte")
     ap.add_argument("--age-min", type=int, default=3)
-    ap.add_argument("--verifier", action="store_true")
-    a = ap.parse_args()
+    ap.add_argument("--check", dest="verifier", action="store_true")
+    a = ap.parse_args(cli.translate(None, {"--compte": "--account", "--verifier": "--check"}))
     d = collecte.collecter()
     if not lire(os.path.join(collecte.RACINE, a.projet)):
-        sys.exit(f"{a.projet}/{FICHIER} absent ou vide")
+        sys.exit(f"{a.projet}/{FICHIER} is missing or empty")
     sans, doubles, vides = verifier(d, a.projet)
     if a.verifier:
         for i in sans:
@@ -156,7 +157,7 @@ def main():
             print(f"| {c['compte']} | {nb(c['score'])} | {c['n']} | {nb(c['vues_med'])} | {nb(c['vues_min'])} – {nb(c['vues_max'])} | {nb(c['likes_pour_100'], 1)} | {nb(c['age_med'])} "
                   f"| {c['meilleur']} ({nb(c['meilleur_vues'])}) |")
     if sans or doubles:
-        print(f"\n{len(sans)} items without a format, {len(doubles)} in two formats: --verifier lists them", file=sys.stderr)
+        print(f"\n{len(sans)} items without a format, {len(doubles)} in two formats: --check lists them", file=sys.stderr)
 
 
 if __name__ == "__main__":

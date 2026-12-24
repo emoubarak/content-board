@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write into the registries of the board without editing the TSV files by hand. Commands (run with --help):
-compte, publication, nouveau-compte, modifier, retirer-programmes, contenu, importer-comptes, importer, alerte,
-projet-commentaires, projet-masque, essai, verifier, commit. See docs/data.md.
+reading, publication, new-account, edit-account, unschedule, content, import-accounts, import-content, alert,
+project-comments, project-hidden, style-test, check, commit. See docs/data.md.
 
 Lines are never edited: each reading adds a dated line and the latest wins. No secret belongs in these files."""
 import argparse, contextlib, csv, fcntl, json, os, re, shutil, sys
@@ -9,6 +9,7 @@ from datetime import date
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
+import cli
 import config
 import collect as collecte  # noqa: E402
 import offline as hors_service  # noqa: E402
@@ -107,10 +108,10 @@ def trouver_compte(reg, nom, plateforme=""):
         return reg.par_id[ids[0]]
     if len(ids) > 1:
         sys.exit(f"\"{nom}\" matches several accounts: " + ", ".join(f"{i} ({reg.par_id[i]['plateforme']})" for i in ids)
-                 + ". Give the account id or --plateforme.")
+                 + ". Give the account id or --platform.")
     sys.exit(f"Unknown account: \"{nom}\"{f' on {plateforme}' if plateforme else ''}. Known accounts: "
              + ", ".join(f"{c['id']} ({c['identifiant']})" for c in reg.comptes[:20])
-             + (" …" if len(reg.comptes) > 20 else "") + "\nTo add one: ledger.py nouveau-compte …")
+             + (" …" if len(reg.comptes) > 20 else "") + "\nTo add one: ledger.py new-account …")
 
 
 def date_ok(d, avec_heure=False):
@@ -119,7 +120,7 @@ def date_ok(d, avec_heure=False):
     jour, heure = collecte.date_heure(d)
     attendu = jour + (f" {heure}" if heure else "")
     if not jour or (" " in d.strip() and not avec_heure) or (" " in d.strip() and not heure) or d.strip() != attendu:
-        sys.exit(f"Invalid date: \"{d}\" (expected a real date, AAAA-MM-JJ{' [HH:MM]' if avec_heure else ''})")
+        sys.exit(f"Invalid date: \"{d}\" (expected a real date, YYYY-MM-DD{' [HH:MM]' if avec_heure else ''})")
     return attendu
 
 
@@ -133,7 +134,7 @@ def cmd_compte(a):
     reg = registre()
     c = trouver_compte(reg, a.compte, a.plateforme or "")
     if all(v is None for v in (a.abonnes, a.likes, a.vues_28j, a.posts)) and not a.sante:
-        sys.exit("Nothing to record: give at least --abonnes, --likes, --vues-28j, --posts or --sante.")
+        sys.exit("Nothing to record: give at least --followers, --likes, --views-28d, --posts or --health.")
     ligne = {"date": date_ok(a.date, True) or date.today().isoformat(), "compte": c["id"], "abonnes": a.abonnes, "likes": a.likes,
              "vues_28j": a.vues_28j, "nb_posts": a.posts, "sante": a.sante or "", "source": a.source, "note": a.note or ""}
     ajouter(os.path.join(RACINE, "comptes", "releves.tsv"), C.COLS_RELEVE, ligne)
@@ -246,7 +247,7 @@ def cmd_importer_comptes(a):
                 "groupe", "monetisation", "url", "note"}
     inconnues = sorted({k for r in lignes for k in r if k and k not in permises})
     if inconnues:
-        sys.exit(f"Colonne(s) inconnue(s) : {', '.join(inconnues)} (permises : {', '.join(sorted(permises))})")
+        sys.exit(f"Unknown column(s): {', '.join(inconnues)} (allowed: {', '.join(sorted(permises))})")
     with verrou():
         reg = registre()
         vus, neufs, soucis = set(), [], []
@@ -345,7 +346,7 @@ def cmd_modifier(a):
                          "source": f"status of {c['id']} changed"}, verrouiller=False)
         print(f"Account changed: {c['id']} ({', '.join(f'{k} = {v}' for k, v in champs.items())})")
     if champs.get("statut") == "arrêté" and c.get("statut") != "arrêté":
-        retirer_programmes(c["id"], "ledger.py modifier (account stopped)")
+        retirer_programmes(c["id"], "ledger.py edit-account (account stopped)")
 
 
 def youtube_queue():
@@ -393,11 +394,11 @@ def cmd_contenu(a):
     if a.contenu not in connus:
         sys.exit(f"Unknown content in {a.projet}: \"{a.contenu}\". Examples: " + ", ".join(sorted(connus)[:8]))
     if a.statut == "programmée":
-        sys.exit("\"programmée\" (scheduled) comes from the posts (ledger.py publication --etat programmée): it cannot be set by hand.")
+        sys.exit("\"programmée\" (scheduled) comes from the posts (ledger.py publication --state scheduled): it cannot be set by hand.")
     if a.statut and a.statut not in collecte.STATUTS_CONTENU + [collecte.REMISE]:
         sys.exit(f"Unknown status: \"{a.statut}\" (expected: {', '.join(collecte.STATUTS_CONTENU)} or {collecte.REMISE})")
     if all(v is None for v in (a.statut, a.titre, a.note)):
-        sys.exit("Nothing to change: give --statut, --titre or --note.")
+        sys.exit("Nothing to change: give --status, --title or --note.")
     ligne = {"date": date.today().isoformat(), "contenu": a.contenu, "statut": a.statut or "", "titre": a.titre or "",
              "note": a.note if a.note is not None else "", "source": a.source}
     if a.note == "":
@@ -413,17 +414,17 @@ def cmd_importer(a):
     if not isinstance(fiche, dict):
         sys.exit(f"Unknown project: {a.projet}")
     if not re.fullmatch(r"[\w][\w./-]*", a.contenu):
-        sys.exit(f"Identifier refused: « {a.contenu} » (letters, digits, - _ . / only)")
+        sys.exit(f"Identifier refused: \"{a.contenu}\" (letters, digits, - _ . / only)")
     deja = {x["id"]: x for x in collecte.contenus(a.projet, projet_dir, fiche)}
     if a.contenu in deja and not deja[a.contenu].get("importe"):
-        sys.exit(f"« {a.contenu} » is already a content item of {a.projet}: no need to import it.")
+        sys.exit(f"\"{a.contenu}\" is already a content item of {a.projet}: no need to import it.")
     if a.date and not date_ok(a.date):
-        sys.exit(f"Date illisible : « {a.date} » (attendu : AAAA-MM-JJ)")
+        sys.exit(f"Unreadable date: \"{a.date}\" (expected: YYYY-MM-DD)")
     image = ""
     if a.image:
         src = os.path.realpath(a.image)
         if not os.path.isfile(src):
-            sys.exit(f"Image introuvable : {a.image}")
+            sys.exit(f"Image not found: {a.image}")
         if not src.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
             sys.exit(f"Cover refused: {a.image} (.jpg, .png or .webp only)")
         dest_dir = os.path.join(projet_dir, f"{a.projet}-importes")
@@ -443,7 +444,7 @@ def cmd_alerte(a):
         sys.exit(f"Unknown rule: \"{a.regle}\" (expected: {', '.join(C.REGLES)})")
     faits = [propre(f) for f in a.fait if propre(f)]
     if not faits:
-        sys.exit("No fact: give --fait (the \"faits\" field of the alert).")
+        sys.exit("No fact: give --fact (the \"faits\" field of the alert).")
     chemin = os.path.join(RACINE, "comptes", "alertes-ignorees.tsv")
     action = "rétablir" if a.retablir else "ignorer"
     with verrou():
@@ -481,7 +482,7 @@ def cmd_essai(a):
         sys.exit(f"Unknown project, or without formats.tsv: \"{a.projet}\"")
     ajouter(os.path.join(RACINE, a.projet, styles.ESSAIS), styles.COLS_ESSAIS,
             {"date": date.today().isoformat(), "format": a.format, "da": a.da, "statut": a.statut, "deja": a.deja or "0", "note": a.note or "", "source": a.source})
-    print(f"Essai {a.format} × {a.da} : {a.statut}.")
+    print(f"Style test {a.format} x {a.da}: {a.statut}.")
 
 
 def cmd_verifier(_a):
@@ -499,128 +500,156 @@ def cmd_commit(a):
     sys.exit(0 if versionner.commit(None, a_blanc=a.essai, pousse=not a.sans_push) else 1)
 
 
-def main():
+# English spelling of the stored values accepted on the command line
+YES_NO = {"yes": "oui", "no": "non"}
+STATES = {"published": "publiée", "scheduled": "programmée", "private": "privée", "deleted": "supprimée"}
+ACCOUNT_STATUSES = {"warming-up": "en chauffe", "active": "actif", "paused": "en pause", "not-recommended": "non recommandable",
+                    "restricted": "restreint", "banned": "banni", "suspended": "suspendu", "stopped": "arrêté"}
+TEST_STATES = {"planned": "prévu", "removed": "retiré"}
+
+COMMANDS = {"compte": "reading", "nouveau-compte": "new-account", "modifier": "edit-account", "retirer-programmes": "unschedule",
+            "contenu": "content", "importer-comptes": "import-accounts", "importer": "import-content", "alerte": "alert",
+            "projet-commentaires": "project-comments", "projet-masque": "project-hidden", "essai": "style-test", "verifier": "check"}
+FLAGS = {"--compte": "--account", "--plateforme": "--platform", "--abonnes": "--followers", "--vues-28j": "--views-28d",
+         "--sante": "--health", "--date-pub": "--published", "--etat": "--state", "--vues": "--views",
+         "--commentaires": "--comments", "--favoris": "--favorites", "--partages": "--shares", "--date-releve": "--reading-date",
+         "--identifiant": "--handle", "--projet": "--project", "--nom": "--name", "--pays": "--country", "--langue": "--language",
+         "--cree-le": "--created", "--profil-agents": "--agent-profile", "--appareil": "--device", "--groupe": "--group",
+         "--monetisation": "--monetization", "--statut": "--status", "--lien-bio": "--bio-link", "--masque": "--hidden",
+         "--sans-alias": "--no-alias", "--sans-push": "--no-push", "--titre": "--title", "--fait": "--fact",
+         "--retablir": "--restore", "--deja": "--done", "--essai": "--dry-run"}
+
+
+def stored(mapping, label):
+    """A choice kept in French in the files, also accepted and shown in English."""
+    return {"choices": list(mapping.values()), "type": cli.values(mapping), "metavar": label,
+            "help": ", ".join(mapping)}
+
+
+def parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sp = ap.add_subparsers(dest="cmd", required=True)
-    n = lambda s: collecte.nombre(s) if collecte.nombre(s) is not None else sys.exit(f"Nombre illisible : {s}")  # noqa: E731
+    sp = ap.add_subparsers(dest="cmd", required=True, metavar="command")
+    n = lambda s: collecte.nombre(s) if collecte.nombre(s) is not None else sys.exit(f"Unreadable number: {s}")  # noqa: E731
 
-    c = sp.add_parser("compte")
-    c.add_argument("compte")
-    c.add_argument("--plateforme")
-    c.add_argument("--date")
-    c.add_argument("--abonnes", type=n)
-    c.add_argument("--likes", type=n)
-    c.add_argument("--vues-28j", type=n)
-    c.add_argument("--posts", type=n)
-    c.add_argument("--sante")
-    c.add_argument("--source", required=True)
-    c.add_argument("--note")
-    c.set_defaults(f=cmd_compte)
+    def command(name, func, help_text):
+        p = sp.add_parser(name, help=help_text, description=help_text)
+        p.set_defaults(f=func)
+        return p
 
-    p = sp.add_parser("publication")
-    p.add_argument("projet")
-    p.add_argument("contenu")
-    p.add_argument("--compte", required=True)
-    p.add_argument("--plateforme")
-    p.add_argument("--url")
-    p.add_argument("--date-pub")
-    p.add_argument("--etat", choices=["publiée", "programmée", "privée", "supprimée"])
-    for k in ("vues", "likes", "commentaires", "favoris", "partages", "abonnes"):
-        p.add_argument(f"--{k}", type=n)
-    p.add_argument("--date-releve")
-    p.add_argument("--source", required=True)
-    p.add_argument("--note")
-    p.set_defaults(f=cmd_publication)
+    def pos(p, dest, label, **kw):
+        p.add_argument(dest, metavar=label, **kw)
 
-    k = sp.add_parser("nouveau-compte")
-    k.add_argument("--plateforme", required=True, choices=["tiktok", "youtube", "instagram", "facebook", "x", "linkedin"])
-    k.add_argument("--identifiant", required=True)
-    k.add_argument("--projet", required=True)
-    for x in ("nom", "pays", "langue", "cree-le", "profil-agents", "appareil", "groupe", "monetisation", "url", "note"):
-        k.add_argument(f"--{x}")
-    k.add_argument("--statut", default="en chauffe", choices=["en chauffe", "actif", "en pause", "non recommandable",
-                                                               "restreint", "banni", "suspendu", "arrêté"])
-    k.set_defaults(f=cmd_nouveau)
+    def opt(p, flag, dest, **kw):
+        p.add_argument(flag, dest=dest, **kw)
 
-    m = sp.add_parser("modifier")
-    m.add_argument("compte")
-    m.add_argument("--plateforme")
-    for x in ("identifiant", "nom", "projet", "pays", "langue", "profil-agents", "appareil", "groupe", "monetisation", "url", "note"):
-        m.add_argument(f"--{x}")
-    m.add_argument("--statut", choices=["en chauffe", "actif", "en pause", "non recommandable", "restreint", "banni",
-                                        "suspendu", "arrêté"])
-    m.add_argument("--lien-bio", dest="lien_bio", help="bio link URL of the account, \"\" to remove")
-    m.add_argument("--masque", choices=["oui", "non"])
-    m.add_argument("--commentaires", choices=["oui", "non"], help="non: stop reading the comments of this account")
-    m.add_argument("--sans-alias", action="store_true", help="undo: the replaced handle or name is not added to alias")
-    m.set_defaults(f=cmd_modifier)
+    c = command("reading", cmd_compte, "add a reading of an account's figures")
+    pos(c, "compte", "account")
+    opt(c, "--platform", "plateforme")
+    opt(c, "--date", "date")
+    for flag, dest in (("--followers", "abonnes"), ("--likes", "likes"), ("--views-28d", "vues_28j"), ("--posts", "posts")):
+        opt(c, flag, dest, type=n)
+    opt(c, "--health", "sante")
+    opt(c, "--source", "source", required=True)
+    opt(c, "--note", "note")
 
-    rp = sp.add_parser("retirer-programmes")
-    rp.add_argument("compte")
-    rp.add_argument("--source", required=True)
-    rp.set_defaults(f=cmd_retirer_programmes)
+    p = command("publication", cmd_publication, "record a post or its figures")
+    pos(p, "projet", "project")
+    pos(p, "contenu", "content")
+    opt(p, "--account", "compte", required=True)
+    opt(p, "--platform", "plateforme")
+    opt(p, "--url", "url")
+    opt(p, "--published", "date_pub")
+    opt(p, "--state", "etat", **stored(STATES, "STATE"))
+    for flag, dest in (("--views", "vues"), ("--likes", "likes"), ("--comments", "commentaires"), ("--favorites", "favoris"),
+                       ("--shares", "partages"), ("--followers", "abonnes")):
+        opt(p, flag, dest, type=n)
+    opt(p, "--reading-date", "date_releve")
+    opt(p, "--source", "source", required=True)
+    opt(p, "--note", "note")
 
-    t = sp.add_parser("contenu")
-    t.add_argument("projet")
-    t.add_argument("contenu")
-    t.add_argument("--statut")
-    t.add_argument("--titre")
-    t.add_argument("--note")
-    t.add_argument("--source", required=True)
-    t.set_defaults(f=cmd_contenu)
+    account_fields = (("--name", "nom"), ("--country", "pays"), ("--language", "langue"), ("--agent-profile", "profil_agents"),
+                      ("--device", "appareil"), ("--group", "groupe"), ("--monetization", "monetisation"), ("--url", "url"),
+                      ("--note", "note"))
+    k = command("new-account", cmd_nouveau, "add an account to the registry")
+    opt(k, "--platform", "plateforme", required=True, choices=["tiktok", "youtube", "instagram", "facebook", "x", "linkedin"])
+    opt(k, "--handle", "identifiant", required=True)
+    opt(k, "--project", "projet", required=True)
+    opt(k, "--created", "cree_le")
+    for flag, dest in account_fields:
+        opt(k, flag, dest)
+    opt(k, "--status", "statut", default="en chauffe", **stored(ACCOUNT_STATUSES, "STATUS"))
 
-    ic = sp.add_parser("importer-comptes")
-    ic.add_argument("fichier")
-    ic.add_argument("--essai", action="store_true", help="check and show what would be added")
-    ic.set_defaults(f=cmd_importer_comptes)
+    m = command("edit-account", cmd_modifier, "change fields of an account")
+    pos(m, "compte", "account")
+    opt(m, "--platform", "plateforme")
+    opt(m, "--handle", "identifiant")
+    opt(m, "--project", "projet")
+    for flag, dest in account_fields:
+        opt(m, flag, dest)
+    opt(m, "--status", "statut", **stored(ACCOUNT_STATUSES, "STATUS"))
+    opt(m, "--bio-link", "lien_bio", help='bio link URL of the account, "" to remove')
+    opt(m, "--hidden", "masque", **stored(YES_NO, "YES_NO"))
+    opt(m, "--comments", "commentaires", **stored(YES_NO, "YES_NO"))
+    opt(m, "--no-alias", "sans_alias", action="store_true", help="undo: the replaced handle or name is not added to alias")
 
-    i = sp.add_parser("importer")
-    i.add_argument("projet")
-    i.add_argument("contenu")
-    i.add_argument("--titre", required=True)
-    i.add_argument("--type", help="carrousel, vidéo, short (empty: vidéo, or the imported type)")
-    i.add_argument("--date")
-    i.add_argument("--image")
-    i.add_argument("--note")
-    i.add_argument("--source", required=True)
-    i.set_defaults(f=cmd_importer)
+    rp = command("unschedule", cmd_retirer_programmes, "mark the scheduled posts of a stopped account as deleted")
+    pos(rp, "compte", "account")
+    opt(rp, "--source", "source", required=True)
 
-    al = sp.add_parser("alerte")
-    al.add_argument("regle")
-    al.add_argument("--fait", action="append", default=[])
-    al.add_argument("--retablir", action="store_true")
-    al.add_argument("--source", required=True)
-    al.set_defaults(f=cmd_alerte)
+    t = command("content", cmd_contenu, "set the status, title or note of a content item")
+    pos(t, "projet", "project")
+    pos(t, "contenu", "content")
+    for flag, dest in (("--status", "statut"), ("--title", "titre"), ("--note", "note")):
+        opt(t, flag, dest)
+    opt(t, "--source", "source", required=True)
 
-    pm = sp.add_parser("projet-masque")
-    pm.add_argument("projet")
-    pm.add_argument("masque", choices=["oui", "non"])
-    pm.add_argument("--source", required=True)
-    pm.set_defaults(f=cmd_projet_masque)
+    ic = command("import-accounts", cmd_importer_comptes, "add several accounts from a TSV file, all or nothing")
+    pos(ic, "fichier", "file")
+    opt(ic, "--dry-run", "essai", action="store_true", help="check and show what would be added")
 
-    pc = sp.add_parser("projet-commentaires")
-    pc.add_argument("projet")
-    pc.add_argument("commentaires", choices=["oui", "non"])
-    pc.add_argument("--source", required=True)
-    pc.set_defaults(f=cmd_projet_commentaires)
+    i = command("import-content", cmd_importer, "record published content that has no folder")
+    pos(i, "projet", "project")
+    pos(i, "contenu", "content")
+    opt(i, "--title", "titre", required=True)
+    opt(i, "--type", "type", help="carrousel, vidéo, short (empty: vidéo, or the imported type)")
+    for flag in ("date", "image", "note"):
+        opt(i, f"--{flag}", flag)
+    opt(i, "--source", "source", required=True)
 
-    es = sp.add_parser("essai")
-    for k in ("projet", "format", "da"):
-        es.add_argument(k)
-    es.add_argument("statut", choices=["prévu", "retiré"])
-    es.add_argument("--deja")
-    es.add_argument("--note")
-    es.add_argument("--source", required=True)
-    es.set_defaults(f=cmd_essai)
+    al = command("alert", cmd_alerte, "ignore or restore cases of an alert")
+    pos(al, "regle", "rule")
+    opt(al, "--fact", "fait", action="append", default=[])
+    opt(al, "--restore", "retablir", action="store_true")
+    opt(al, "--source", "source", required=True)
 
-    v = sp.add_parser("verifier")
-    v.set_defaults(f=cmd_verifier)
+    pm = command("project-hidden", cmd_projet_masque, "hide or show a project")
+    pos(pm, "projet", "project")
+    pm.add_argument("masque", **stored(YES_NO, "yes|no"))
+    opt(pm, "--source", "source", required=True)
 
-    cm = sp.add_parser("commit")
-    cm.add_argument("--essai", action="store_true", help="show what would be committed")
-    cm.add_argument("--sans-push", action="store_true", help="commite sans pousser")
-    cm.set_defaults(f=cmd_commit)
-    a = ap.parse_args()
+    pc = command("project-comments", cmd_projet_commentaires, "turn the comments of a project on or off")
+    pos(pc, "projet", "project")
+    pc.add_argument("commentaires", **stored(YES_NO, "yes|no"))
+    opt(pc, "--source", "source", required=True)
+
+    es = command("style-test", cmd_essai, "plan or remove a test of a format in an art direction")
+    for dest, label in (("projet", "project"), ("format", "format"), ("da", "art_direction")):
+        pos(es, dest, label)
+    es.add_argument("statut", **stored(TEST_STATES, "planned|removed"))
+    opt(es, "--done", "deja")
+    opt(es, "--note", "note")
+    opt(es, "--source", "source", required=True)
+
+    command("check", cmd_verifier, "check that every post is matched to an account")
+
+    cm = command("commit", cmd_commit, "commit the registries of the content repository (BOARD_AUTOCOMMIT)")
+    opt(cm, "--dry-run", "essai", action="store_true", help="show what would be committed")
+    opt(cm, "--no-push", "sans_push", action="store_true", help="commit without pushing")
+    return ap
+
+
+def main(argv=None):
+    a = parser().parse_args(cli.translate(argv, FLAGS, COMMANDS))
     a.f(a)
 
 

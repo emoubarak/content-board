@@ -707,7 +707,7 @@ async function vueComptes(r) {
     menus: [{cle: "groupe", l: "Group", ic: IC.groupe, options: [["", "No groups"], ["plateforme", "By platform"], ["projet", "By project"], ["pays", "By country"], ["statut", "By status"], ["mail", "By login email"]]}],
     bascules: d.nb_masques || voirM ? [{l: "Hidden accounts", n: d.nb_masques, on: voirM, go: () => aller("comptes", {...q, masques: voirM ? [] : ["1"], offset: []})}] : []});
   $("#vue").innerHTML = `<div class="page dense">${enTete(r, "comptes", "Accounts")}${projetDe(r) ? "" : ongletsComptes("comptes", d.total, null)}${O.html}
-    ${d.total ? tableComptes(d.items, {groupes: d.groupes, offset: d.offset}) : `<div class="card vide">No visible account matches.${d.nb_masques && !voirM ? ` <button type="button" class="btn petit" id="voir-masques-vide">Search the ${plur(d.nb_masques, "hidden account")} too</button>` : ""}${q.q || q.plateforme || q.projet ? "" : " To add one: <code>python3 board/ledger.py nouveau-compte …</code>"}</div>`}
+    ${d.total ? tableComptes(d.items, {groupes: d.groupes, offset: d.offset}) : `<div class="card vide">No visible account matches.${d.nb_masques && !voirM ? ` <button type="button" class="btn petit" id="voir-masques-vide">Search the ${plur(d.nb_masques, "hidden account")} too</button>` : ""}${q.q || q.plateforme || q.projet ? "" : " To add one: <code>python3 board/ledger.py new-account …</code>"}</div>`}
     ${pager(d, q, "comptes")}</div>`;
   O.brancher(); lignesCliquables();
   const vmv = $("#voir-masques-vide"); if (vmv) vmv.onclick = () => aller("comptes", {...q, masques: ["1"], offset: []});

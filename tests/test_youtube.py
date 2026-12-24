@@ -46,7 +46,7 @@ class Publisher(unittest.TestCase):
         raise AssertionError("unexpected request " + url)
 
     def run_publish(self, *extra, content="ep04-the-loudest-sound-recorded"):
-        args = P.parser().parse_args(["orbit-facts", content, "--compte", "yt-orbit", "--legende", self.caption, "--fichier", self.video, *extra])
+        args = P.parser().parse_args(P.cli.translate(["orbit-facts", content, "--compte", "yt-orbit", "--legende", self.caption, "--fichier", self.video, *extra], P.FLAGS))
         with mock.patch.object(urllib.request, "urlopen", self.fake), contextlib.redirect_stdout(io.StringIO()):
             return P.publish(args)
 
@@ -55,7 +55,8 @@ class Publisher(unittest.TestCase):
         self.assertEqual(self.sent, [])
 
     def test_already_posted_is_refused(self):
-        self.assertIn("already posted", self.run_publish("--essai", content="ep01-why-the-moon-drifts-away"))
+        self.assertIn("already posted", self.run_publish(content="ep01-why-the-moon-drifts-away"))
+        self.assertEqual(self.sent, [])
 
     def test_unrecordable_upload_is_refused_before_sending(self):
         path = os.path.join(collect.RACINE, "orbit-facts", "publications.tsv")

@@ -447,7 +447,7 @@ def calculer(registre, publications, aujourd_hui=None):
                       "titre": f"{pl(sum(c['posts_hors_registre'] for c in cs), 'live post')} missing from the records",
                       "detail": "The platform counts more than the records do (posts from before this board, made by hand or by the client): "
                                 + "; ".join(f"{nom_c(c)}: {c['posts_hors_registre']} out of {c['posts_plateforme']} at the update of {fr(c['posts_plateforme_date'])}" for c in cs[:6])
-                                + ". To add them: ledger.py importer, then ledger.py publication.",
+                                + ". To add them: ledger.py import-content, then ledger.py publication.",
                       "comptes": [c["id"] for c in cs]})
     # publications without a known account
     orphelines = [p for p in publications if not p.get("compte_id")]
