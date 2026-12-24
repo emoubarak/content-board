@@ -43,6 +43,28 @@ python3 board/publish_meta.py --queue-due     # from a timer: publishes the Inst
 `--dry-run` runs the checks without any network call. Meta needs your own app, its tokens and
 `BOARD_META_ACCOUNTS`; see `python3 board/meta_api.py --help`.
 
+## Scope
+
+- Owns the record of what was published where, the dated figures, the comment and message registries, and the publishing commands above.
+- Does not write your posts, reply to anyone or schedule its own runs.
+- Works with [browser-agents](https://github.com/emoubarak/browser-agents) if present (TikTok Studio, comments and messages). Without it those modules are off; the TikTok Display API still reads figures. `tiktok_prepare.py` reads the browser-agents database, read only, to check that the profile is free.
+- Works with `gh` if `BOARD_TICKETS` or `BOARD_AUTOCOMMIT` is on. Without them it opens and closes no issue and commits nothing.
+
+## Data sources
+
+Links checked 2026-12-24.
+
+- Your projects, accounts and readings: local TSV and JSON files.
+- YouTube upload and comments: official [Data API](https://developers.google.com/youtube/v3/determine_quota_cost) ([comment threads](https://developers.google.com/youtube/v3/docs/commentThreads/list)).
+- Instagram publishing, figures and comments: official Graph API ([publishing](https://developers.facebook.com/docs/instagram-platform/content-publishing/), [comments](https://developers.facebook.com/docs/instagram-platform/comment-moderation)), professional accounts. This tool uses the Facebook Login path only.
+- Instagram figures without an API token: public pages over plain HTTP, no login. Instagram may block it, and the reader stops when it does. Its terms were not verified (page did not load).
+- Instagram posting through the phone module: the Instagram app over `adb`, for setups without a Facebook Page. Automating the app can get an account restricted or banned.
+- Facebook Reels: official [Reels publishing API](https://developers.facebook.com/docs/video-api/guides/reels-publishing/), Pages only.
+- TikTok figures: official [Display API](https://developers.tiktok.com/doc/display-api-overview), with TikTok Studio through browser-agents as fallback.
+- TikTok comments and messages: browser. The Display API does not list them.
+- TikTok post preparation: browser. The official [Content Posting API](https://developers.tiktok.com/doc/content-posting-api-get-started) keeps posts private until the app passes an audit.
+- TikTok risk: its [terms](https://www.tiktok.com/legal/page/row/terms-of-service/en) forbid scraping with automated tools and allow suspending the account.
+
 ## Run the demo
 
 Python 3.11 or later on Linux or macOS. The page and the YouTube publisher use the standard library only; photo
