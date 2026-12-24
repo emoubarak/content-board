@@ -5,13 +5,14 @@ A project is a folder of the content root holding a `projet.json`. Nothing is wr
 import csv, fnmatch, glob, io, json, os, re, sys, time, unicodedata
 from datetime import date, datetime
 
-RACINE = config.ROOT
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config  # noqa: E402
 import offline as hors_service  # noqa: E402
 import storage
 import accounts as registre_comptes  # noqa: E402
 import formats as formats_mod  # noqa: E402
+
+RACINE = config.ROOT
 
 PLATEFORMES = {  # display names; an unknown platform is shown as is
     "tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram", "facebook": "Facebook",

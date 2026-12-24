@@ -56,16 +56,24 @@ def default_language():
     return "fr" if config.get("BOARD_STORAGE_KEYS").lower() in ("fr", "french") else "en"
 
 
+def _own(header):
+    """Names of this header that are internal ones although spelled in English: `handle` of the messages table."""
+    return {"handle"} if any(h.strip() == "conversation" for h in header) else set()
+
+
 def language(header):
-    """Language of a header line: English as soon as one name is English only, else French."""
-    return "en" if any(h.strip() in FRENCH for h in header) else "fr"
+    """Language of a header line: French as soon as one name is French only, English when one is English only."""
+    names = {h.strip() for h in header}
+    if names & set(ENGLISH):
+        return "fr"
+    return "en" if (names - _own(header)) & set(FRENCH) else "fr"
 
 
 def internal(header):
     """Internal names of a header line."""
     if language(header) == "fr":
         return list(header)
-    return [FRENCH.get(h.strip(), h) for h in header]
+    return [h if h.strip() in _own(header) else FRENCH.get(h.strip(), h) for h in header]
 
 
 def stored(columns, lang=None):
@@ -88,10 +96,10 @@ def header_for(path, columns):
 def rows(reader, keep=()):
     """Rows of a csv.DictReader under internal names. `keep`: header names a projet.json maps itself."""
     out = list(reader)
-    header = reader.fieldnames or []
+    header = list(reader.fieldnames or [])
     if language(header) == "fr":
         return out
-    names = {h: h if h in keep else FRENCH.get(h.strip(), h) for h in header}
+    names = {h: h if h in keep else name for h, name in zip(header, internal(header))}
     return [{names.get(k, k): v for k, v in r.items()} for r in out]
 
 

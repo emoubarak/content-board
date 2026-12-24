@@ -23,7 +23,7 @@ def clean(v):
     if isinstance(v, dict):
         return {k: clean(x) for k, x in v.items() if k != "genere"}
     return [clean(x) for x in v] if isinstance(v, (list, tuple)) else v
-print(json.dumps(clean({"data": data, "views": {n: v(data, query) for n, v in api.VUES.items()}}), sort_keys=True, default=str))
+print(json.dumps(clean({"data": data, "views": {n: v(data, query) for n, v in list(api.VUES.items())}}), sort_keys=True, default=str))
 """
 
 
@@ -65,6 +65,20 @@ class Storage(unittest.TestCase):
         self.assertEqual(len(storage.FRENCH), len(storage.ENGLISH))
         self.assertEqual(len(storage.JSON_FRENCH), len(storage.JSON_ENGLISH))
         self.assertFalse(set(storage.FRENCH) & set(storage.ENGLISH))
+
+    def test_every_column_list_of_the_code_survives_both_languages(self):
+        import importlib
+        os.environ.setdefault("BOARD_HOME", os.path.join(self.tmp, "instance"))
+        lists = {}
+        for name in ("accounts", "ledger", "collect", "formats", "styles", "comments_youtube", "tiktok_inbox"):
+            for key, value in vars(importlib.import_module(name)).items():
+                if key.startswith(("COLS", "CHAMPS")) and isinstance(value, list) and value[0] in ("id", "date", "conversation", "contenu"):
+                    lists[f"{name}.{key}"] = value
+        self.assertIn("tiktok_inbox.CHAMPS_M", lists)
+        for label, columns in lists.items():
+            for language in ("en", "fr"):
+                with self.subTest(label, language=language):
+                    self.assertEqual(storage.internal(storage.stored(columns, language)), columns)
 
     def test_migration_keeps_data_reads_the_same_and_round_trips(self):
         before_bytes, before = contents(self.root), self.read()
