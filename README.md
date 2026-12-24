@@ -15,8 +15,19 @@ scheduled, what is online and how it performs.
 - Guides: your own Markdown files with search.
 - A command line (`board/ledger.py`) that writes the same files, for your scripts and agents.
 
-The board reads and records. It does not publish anything and does not fetch statistics from the platforms: your own
-tools do that and record the result through `ledger.py`.
+The page reads and records. One optional command publishes: `board/publish_youtube.py` uploads or schedules a video
+with the official YouTube Data API and records it. No statistics are fetched from the platforms: your own tools do that
+and record the result through `ledger.py`.
+
+## YouTube publisher
+
+```sh
+python3 board/youtube_api.py authorize <account> --client client_secret.json
+python3 board/publish_youtube.py <project> <content> --compte <account> --legende caption.txt --essai
+```
+
+`--essai` shows what would be sent without any network call. Without it the video is uploaded to your channel, within
+the quota of your Google Cloud project. See `--help` for scheduling and the upload queue.
 
 ## Run the demo
 
@@ -55,7 +66,8 @@ They run offline on generated content.
 
 - File names, stored values and several command names, API fields and code identifiers are in French (the tool was
   first written for French use). The page itself is in English. See the glossary in [docs/data.md](docs/data.md).
-- No publisher and no statistics connector is included yet.
+- No statistics connector, and no publisher for platforms other than YouTube.
+- The YouTube publisher is tested against a fake HTTP layer; this version has not uploaded to a real channel.
 - The front end is one large JavaScript file.
 
 ## License

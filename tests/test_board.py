@@ -1,10 +1,10 @@
 """Offline tests on synthetic content: python3 -m unittest discover -s tests"""
-import json, os, shutil, subprocess, sys, tempfile, threading, unittest, urllib.error, urllib.request
+import atexit, json, os, shutil, subprocess, sys, tempfile, threading, unittest, urllib.error, urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="content-board-test-")
 os.environ.update(HOME=TMP, BOARD_HOME=os.path.join(TMP, "instance"), BOARD_ROOT=os.path.join(TMP, "content"), BOARD_STATE=os.path.join(TMP, "state"))
-for key in ("BOARD_AUTOCOMMIT", "BOARD_TICKETS", "BOARD_LOGIN_DOMAIN", "BOARD_UI_SCRIPT", "BOARD_ALLOWED_HOSTS"):
+for key in ("BOARD_AUTOCOMMIT", "BOARD_TICKETS", "BOARD_LOGIN_DOMAIN", "BOARD_UI_SCRIPT", "BOARD_ALLOWED_HOSTS", "BOARD_SECRETS", "BOARD_YOUTUBE_STATE", "BOARD_PUBLISH_CHECK"):
     os.environ.pop(key, None)
 sys.path[:0] = [os.path.join(REPO, "board"), os.path.join(REPO, "demo")]
 
@@ -15,8 +15,7 @@ make_demo.main(os.environ["BOARD_ROOT"])
 import accounts, api, collect, server  # noqa: E402,E401
 
 
-def tearDownModule():
-    shutil.rmtree(TMP, ignore_errors=True)
+atexit.register(shutil.rmtree, TMP, ignore_errors=True)
 
 
 def ledger(*args):

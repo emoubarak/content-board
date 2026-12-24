@@ -44,7 +44,7 @@ def main(root, today=None):
         js(os.path.join(base, "projet.json"), {"nom": name, "couleur": colour, "description": "Fictional demo project",
                                                "contenus": [{"motif": "ep*/video.json", "type": "video"}],
                                                "registres": [{"fichier": "publications.tsv"}]})
-        posts = [["contenu", "plateforme", "compte", "url", "date_pub", "etat", "vues", "likes", "date_releve", "source"]]
+        posts = [["contenu", "plateforme", "compte", "url", "date_pub", "etat", "vues", "likes", "date_releve", "source", "note"]]
         for n, title in enumerate(titles, 1):
             ep = f"ep{n:02d}-" + title.replace(" ", "-")
             js(os.path.join(base, ep, "video.json"), {"titre": title.capitalize()})
@@ -63,7 +63,7 @@ def main(root, today=None):
                         continue
                     posts.append([ep, platform, i, "", f"{day(when)} {10 + n:02d}:00", state,
                                   views if state == "publiée" else "", views // 12 if state == "publiée" else "",
-                                  read if state == "publiée" else "", "demo"])
+                                  read if state == "publiée" else "", "demo", ""])
         tsv(os.path.join(base, "publications.tsv"), posts)
     tsv(os.path.join(root, "lantern-stories", "idees-retenues.tsv"),
         [["groupe", "ordre", "titre", "pitch", "format", "statut", "priorite", "source", "doc"],

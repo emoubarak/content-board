@@ -2,7 +2,7 @@
 under a project. Three formats: review text (`H01 role | line`), script.json ([id, role, text]) and free text.
 Saving never overwrites a newer version (checksum) and never touches ids or roles."""
 import config
-import difflib, fcntl, hashlib, json, os, re, subprocess, sys, tempfile, threading, time, unicodedata
+import fcntl, hashlib, json, os, re, sys, tempfile, threading, time
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ICI)
