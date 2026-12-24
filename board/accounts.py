@@ -84,6 +84,11 @@ def lire_mails(racine):
     return {r["id"]: r for r in lire_tsv(os.path.join(racine, "contenu-secrets", "comptes-mails.tsv")) if r.get("id") and r.get("mail")}
 
 
+def studio_vide(texte, liens=()):
+    """TikTok Studio of an account with nothing published yet: no post count, only the upload invitation."""
+    return not liens and "Importe ta première vidéo" in (texte or "")
+
+
 def mail_a_changer(plateforme, mail, projet=""):
     """The known login address is on neither the expected domain nor the project's own one."""
     if plateforme not in (config.names("BOARD_LOGIN_PLATFORMS") or ["tiktok"]):

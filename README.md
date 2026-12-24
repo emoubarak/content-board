@@ -15,10 +15,21 @@ scheduled, what is online and how it performs.
 - Guides: your own Markdown files with search.
 - A command line (`board/ledger.py`) that writes the same files, for your scripts and agents.
 
-The page reads and records. It never publishes. Two optional command line publishers use the official APIs:
-`publish_youtube.py` (YouTube Data API) and `publish_meta.py` (Meta Graph API: Facebook Page and Instagram Reels and
-photo carousels). `tiktok_api.py` reads your public figures from TikTok's Display API. Your own tools record the rest
-through `ledger.py`.
+The page itself reads and records; it never publishes. Publishing and collection are separate command line tools:
+official APIs first, plus [optional modules](docs/modules.md) that drive a browser or a phone and are off until you
+configure them.
+
+## What is automated, what is left to you
+
+| Platform | Automated | Left to you |
+|---|---|---|
+| TikTok | figures (Display API, or TikTok Studio through browser-agents); comments and messages read; a post or carousel filled in TikTok Studio and read back | **the final Schedule, Publish or Post click** (the module refuses it), the sound, replies, logins and captchas |
+| YouTube | upload and release (`publish_youtube.py`, Data API); comments read | authorizing the channel, replies |
+| Facebook | Reels published or scheduled (`publish_meta.py`, Graph API); comments read | app and tokens, replies |
+| Instagram | Reels and carousels (`publish_meta.py`); figures and comments read | app and tokens, replies, deciding what to queue |
+| Instagram without a Facebook Page | a queued Reel posted by an Android phone, **including the Share tap** at its time | queuing it, anything unexpected on screen |
+
+Statistics are collected when you run these commands, from your own timers. There is no reply sender.
 
 ## Publishers
 
@@ -70,7 +81,8 @@ They run offline on generated content. The carousel checks need Pillow.
 
 - File names, stored values, API fields and code identifiers are in French (the tool was first written for French
   use). The page and the command line are in English. See the glossary in [docs/data.md](docs/data.md).
-- No TikTok publisher and no collection of statistics on a schedule.
+- No scheduler is included: run the collection commands from cron or systemd timers.
+- The TikTok modules match a French-language TikTok; some of their messages are in French.
 - The publishers are tested against a fake HTTP layer; this version has not posted to a real account.
 - The Instagram queue only advances while something runs `--queue-due`.
 - The front end is one large JavaScript file.

@@ -38,6 +38,7 @@ Code stays in the clone; everything of yours stays in your own folders. Settings
 | `BOARD_META_TIMER` | | systemd user timer running `--queue-due`; when set, queuing is refused if it is not active |
 | `BOARD_META_TOKEN_HINT` | | message shown when Meta refuses the token |
 | `BOARD_TIKTOK_APP` | `app.json` | TikTok app file under `$BOARD_SECRETS/tiktok/` |
+| `BOARD_BROWSER_ADMIN`, `BOARD_PHONE_*`, … | off | optional browser and phone modules, see [modules.md](modules.md) |
 | `BOARD_PUBLISH_CHECK` | | command run before a YouTube upload (account, project, content, caption file); non-zero refuses |
 
 ## UI script
