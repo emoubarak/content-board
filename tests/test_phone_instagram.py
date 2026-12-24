@@ -32,27 +32,27 @@ class Phone(unittest.TestCase):
     def test_unexpected_screen_never_reaches_share(self):
         with mock.patch.object(phone, "brancher"), mock.patch.object(phone, "premier_plan", return_value=""), \
                 mock.patch.object(phone, "liens_absents", return_value=set()), \
-                mock.patch.object(phone, "preparer", side_effect=phone.Ecran("unexpected")), \
+                mock.patch.object(phone, "preparer", side_effect=phone.Screen("unexpected")), \
                 mock.patch.object(phone, "capture"), mock.patch.object(phone, "abandonner"), \
                 mock.patch.object(phone, "ranger"), mock.patch.object(phone, "toucher") as tap:
-            with self.assertRaises(phone.Ecran):
-                phone.publier(self.entry(), "v.mp4", "caption", "demo", True)
+            with self.assertRaises(phone.Screen):
+                phone.publish_it(self.entry(), "v.mp4", "caption", "demo", True)
         tap.assert_not_called()
 
     def test_entry_whose_share_was_tapped_is_never_sent_again(self):
-        phone.ecrire_file([self.entry(etat="partage")])
+        phone.write_queue([self.entry(etat="partage")])
         with mock.patch.object(phone, "publier") as publish:
-            self.assertFalse(phone.file_echue())
-            self.assertTrue(phone.file_echue())
+            self.assertFalse(phone.due_queue())
+            self.assertTrue(phone.due_queue())
         publish.assert_not_called()
 
     def test_entry_too_late_is_blocked(self):
-        late = (datetime.now(phone.PARIS) - phone.RETARD_MAX - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M")
-        phone.ecrire_file([self.entry(quand=late)])
+        late = (datetime.now(phone.PARIS) - phone.MAX_DELAY - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M")
+        phone.write_queue([self.entry(quand=late)])
         with mock.patch.object(phone, "publier") as publish, mock.patch.object(phone, "releve", return_value=True):
-            self.assertFalse(phone.file_echue())
+            self.assertFalse(phone.due_queue())
         publish.assert_not_called()
-        self.assertEqual(phone.lire_file()[0]["etat"], "bloquée")
+        self.assertEqual(phone.read_queue()[0]["etat"], "bloquée")
 
 
 if __name__ == "__main__":

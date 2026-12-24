@@ -10,8 +10,8 @@ It reads a French-language TikTok. Needs browser-agents (BOARD_BROWSER_ADMIN), p
 import argparse, asyncio, glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 from datetime import datetime, timedelta
 
-ICI = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, ICI)
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 import cli
 import config
 import collect as collecte
@@ -19,33 +19,34 @@ import accounts as C
 import tiktok_read as T
 import comments_youtube as Y
 import storage  # noqa: E402
+import former_names  # noqa: E402
 
-RACINE = collecte.RACINE
-MESSAGES = os.path.join(RACINE, "comptes", "messages")
-CHAMPS_M = ["conversation", "apercu", "heure", "vu_le", "statut", "change_le", "reponse", "handle", "demande", "dernier"]
+ROOT = collecte.ROOT
+MESSAGES = os.path.join(ROOT, "comptes", "messages")
+MESSAGE_FIELDS = ["conversation", "apercu", "heure", "vu_le", "statut", "change_le", "reponse", "handle", "demande", "dernier"]
 # French wording first; the English one was written without a live English page to check it against
-ENTETE_STUDIO = ("Tous les commentaires", "Publiés par tout le monde", "Nombre de followers", "Date du commentaire",
+STUDIO_HEADER = ("Tous les commentaires", "Publiés par tout le monde", "Nombre de followers", "Date du commentaire",
                  "All comments", "Posted by everyone", "Follower count", "Comment date")
 DATE_COLUMN = ("Date du commentaire", "Comment date")
 REPLY, DELETE = ("Répondre", "Reply"), ("Supprimer", "Delete")
 AGE = re.compile(r"^(?:il y a (\d+) ?(min|h|j|sem\.?|mois|an|ans)|(\d+) ?(m|h|d|w|mo|y) ago)$")
-REPONSES = re.compile(r"^(?:Afficher (\d+) réponses?|View (\d+) repl(?:y|ies))$")
+ANSWERS = re.compile(r"^(?:Afficher (\d+) réponses?|View (\d+) repl(?:y|ies))$")
 NAV_MESSAGES = {"TikTok", "Pour toi", "Explorer", "Suivis", "Amis", "Mini-dramas", "LIVE", "Messages", "Activité",
                 "Importer", "Profil", "Plus", "Publier la vidéo", "Demandes de messages",
                 "For You", "Explore", "Following", "Friends", "Activity", "Upload", "Profile", "More", "Message requests"}
-HEURE = re.compile(r"^(\d{1,2}:\d\d|\d{1,2}/\d{1,2}/\d{4}|hier|Hier|lun\.|mar\.|mer\.|jeu\.|ven\.|sam\.|dim\."
+TIME_RE = re.compile(r"^(\d{1,2}:\d\d|\d{1,2}/\d{1,2}/\d{4}|hier|Hier|lun\.|mar\.|mer\.|jeu\.|ven\.|sam\.|dim\."
                    r"|Yesterday|Mon|Tue|Wed|Thu|Fri|Sat|Sun)$")
 REQUESTS = r"(?:Tu as reçu|You have) (\d+) (?:demandes?|message requests?)"
 STUDIO = "https://www.tiktok.com/tiktokstudio/comment"
-PAGES_MAX = 20
-FILS_MAX = 8
-ECART_ALERTE = (5, 0.15)
-TROU_MAX = 5
-PARAMS_GARDES = ("item_id", "comment_id", "cursor", "count", "aweme_id")
-DEFILER = """(()=>{const els=[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+50
+PAGE_LIMIT = 20
+MAX_THREADS = 8
+ALERT_GAP = (5, 0.15)
+MAX_HOLE = 5
+KEPT_PARAMS = ("item_id", "comment_id", "cursor", "count", "aweme_id")
+SCROLL = """(()=>{const els=[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+50
   &&/(auto|scroll)/.test(getComputedStyle(e).overflowY));els.sort((a,b)=>b.scrollHeight-a.scrollHeight);const e=els[0];
   if(!e){window.scrollTo(0,document.body.scrollHeight);return 'fenêtre'}e.scrollTop=e.scrollHeight;return String(e.scrollHeight)})()"""
-DEPLIER = r"""(async (c)=>{const norm=t=>(t||'').replace(/\s+/g,' ').trim(),re=/^(Afficher \d+ réponses?|View \d+ repl(y|ies))$/,
+EXPAND = r"""(async (c)=>{const norm=t=>(t||'').replace(/\s+/g,' ').trim(),re=/^(Afficher \d+ réponses?|View \d+ repl(y|ies))$/,
   pause=ms=>new Promise(r=>setTimeout(r,ms));
   const cont=[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+50
     &&/(auto|scroll)/.test(getComputedStyle(e).overflowY)).sort((a,b)=>b.scrollHeight-a.scrollHeight)[0]||document.scrollingElement;
@@ -62,11 +63,11 @@ DEPLIER = r"""(async (c)=>{const norm=t=>(t||'').replace(/\s+/g,' ').trim(),re=/
   return 'introuvable'})"""
 
 
-def empreinte(*parts):
+def fingerprint(*parts):
     return "tt-" + hashlib.sha1("\x1f".join(parts).encode()).hexdigest()[:16]
 
 
-def date_de(age, vu):
+def date_of(age, vu):
     m = AGE.match(age.strip())
     if not m:
         return ""
@@ -76,159 +77,159 @@ def date_de(age, vu):
     return (vu - delta).strftime("%Y-%m-%d %H:%M")
 
 
-def lire_commentaires(texte, vu):
-    lignes = [l.replace("\xa0", " ").strip() for l in texte.splitlines()]
+def read_comments(text_value, vu):
+    rows_list = [l.replace("\xa0", " ").strip() for l in text_value.splitlines()]
     try:
-        debut = min(i for i, l in enumerate(lignes) if l in DATE_COLUMN) + 1
+        debut = min(i for i, l in enumerate(rows_list) if l in DATE_COLUMN) + 1
     except ValueError:
         return None
-    lignes = [l for l in lignes[debut:] if l and l not in ENTETE_STUDIO]
+    rows_list = [l for l in rows_list[debut:] if l and l not in STUDIO_HEADER]
     out, i = [], 0
-    while i + 3 < len(lignes):
-        if lignes[i + 1] != "·" or not AGE.match(lignes[i + 2]):
+    while i + 3 < len(rows_list):
+        if rows_list[i + 1] != "·" or not AGE.match(rows_list[i + 2]):
             i += 1
             continue
-        auteur, age, j = lignes[i], lignes[i + 2], i + 3
-        corps = []
-        while j < len(lignes) and lignes[j] not in REPLY:
-            corps.append(lignes[j])
+        author, age, j = rows_list[i], rows_list[i + 2], i + 3
+        body = []
+        while j < len(rows_list) and rows_list[j] not in REPLY:
+            body.append(rows_list[j])
             j += 1
-        if j >= len(lignes):
+        if j >= len(rows_list):
             break
         nb = 0
-        if corps and REPONSES.match(corps[-1]):
-            nb = int(next(g for g in REPONSES.match(corps.pop()).groups() if g))
-        likes = int(corps.pop()) if corps and corps[-1].isdigit() else 0
+        if body and ANSWERS.match(body[-1]):
+            nb = int(next(g for g in ANSWERS.match(body.pop()).groups() if g))
+        likes = int(body.pop()) if body and body[-1].isdigit() else 0
         j += 1
-        if j < len(lignes) and lignes[j] in DELETE:
+        if j < len(rows_list) and rows_list[j] in DELETE:
             j += 1
-        legende = lignes[j] if j < len(lignes) else ""
-        texte_c = " ".join(corps)
-        out.append({"id": empreinte(auteur, texte_c, legende[:80]), "parent": "", "video": legende[:100], "contenu": "",
-                    "auteur": auteur, "auteur_chaine": "", "date": date_de(age, vu), "maj": "", "likes": likes,
-                    "reponses": nb, "statut": "répondu ?" if nb else "à répondre", "texte": texte_c,
+        caption = rows_list[j] if j < len(rows_list) else ""
+        c_text = " ".join(body)
+        out.append({"id": fingerprint(author, c_text, caption[:80]), "parent": "", "video": caption[:100], "contenu": "",
+                    "auteur": author, "auteur_chaine": "", "date": date_of(age, vu), "maj": "", "likes": likes,
+                    "reponses": nb, "statut": "répondu ?" if nb else "à répondre", "texte": c_text,
                     "releve": vu.strftime("%Y-%m-%d %H:%M")})
         i = j + 1
-    vus, uniques = set(), []
+    seen, uniques = set(), []
     for c in out:
-        if c["id"] not in vus:
-            vus.add(c["id"])
+        if c["id"] not in seen:
+            seen.add(c["id"])
             uniques.append(c)
     return uniques
 
 
-def _une_ligne(t):
+def _one_line(t):
     return " ".join(l.replace("\xa0", " ").strip() for l in (t or "").splitlines() if l.strip())
 
 
-def _legende(desc):
+def _caption_text(desc):
     return next((l.replace("\xa0", " ").strip() for l in (desc or "").splitlines() if l.strip()), "")
 
 
-def _champ(d, *noms):
-    for n in noms:
+def _field(d, *names_list):
+    for n in names_list:
         if isinstance(d, dict) and d.get(n) not in (None, ""):
             return d[n]
     return None
 
 
-def _auteur(c):
+def _author(c):
     u = c.get("user") or {}
-    return _champ(u, "uniqueId", "unique_id", "uniqueID") or _champ(c, "uniqueId", "unique_id", "uniqueID") or ""
+    return _field(u, "uniqueId", "unique_id", "uniqueID") or _field(c, "uniqueId", "unique_id", "uniqueID") or ""
 
 
-def _liste(j):
+def _list(j):
     if isinstance(j, dict):
         for k in ("comments", "reply_comments", "replyComments", "data"):
             v = j.get(k)
             if isinstance(v, list):
                 return v
             if isinstance(v, dict):
-                sous = _liste(v)
-                if sous:
-                    return sous
+                under = _list(v)
+                if under:
+                    return under
     return []
 
 
-def ids_par_cid(registre):
-    return {r["cid"]: r["id"] for r in registre or [] if r.get("cid")}
+def ids_by_cid(register):
+    return {r["cid"]: r["id"] for r in register or [] if r.get("cid")}
 
 
-def lire_studio(pages, vu, handle, registre=None):
-    par_cid = ids_par_cid(registre)
-    releve = vu.strftime("%Y-%m-%d %H:%M")
+def read_studio(pages, vu, handle, register=None):
+    per_cid = ids_by_cid(register)
+    reading = vu.strftime("%Y-%m-%d %H:%M")
     date = lambda ts: datetime.fromtimestamp(int(ts)).strftime("%Y-%m-%d %H:%M") if str(ts or "").isdigit() else ""
-    principaux, vus_cid, fils, incomplets = [], {}, {}, set()
+    main_ones, seen_cids, threads, incomplete = [], {}, {}, set()
     for p in pages:
         try:
             j = json.loads(p.get("body") or "")
         except ValueError:
             continue
         if "commentsV2" in p.get("url", ""):
-            for c in _liste(j):
+            for c in _list(j):
                 item = c.get("item") or {}
-                legende = _legende(item.get("desc"))
-                l = {"id": empreinte(_auteur(c), _une_ligne(c.get("text")), legende[:80]), "parent": "",
-                     "video": legende[:100], "contenu": "", "auteur": _auteur(c), "auteur_chaine": "",
+                caption = _caption_text(item.get("desc"))
+                l = {"id": fingerprint(_author(c), _one_line(c.get("text")), caption[:80]), "parent": "",
+                     "video": caption[:100], "contenu": "", "auteur": _author(c), "auteur_chaine": "",
                      "date": date(c.get("createTime")), "maj": "", "likes": int(c.get("likeCount") or 0),
-                     "reponses": int(c.get("replyCount") or 0), "texte": _une_ligne(c.get("text")), "releve": releve,
+                     "reponses": int(c.get("replyCount") or 0), "texte": _one_line(c.get("text")), "releve": reading,
                      "cid": str(c.get("commentId") or ""), "_cid": str(c.get("commentId") or ""), "_video_id": str(item.get("itemId") or ""),
                      "_ts": int(c.get("createTime") or 0), "_n_studio": int(item.get("commentCount") or 0)}
                 l["statut"] = "de la chaîne" if l["auteur"] == handle else ("répondu ?" if l["reponses"] else "à répondre")
-                if l["_cid"] not in vus_cid:
-                    vus_cid[l["_cid"]] = l
-                    principaux.append(l)
+                if l["_cid"] not in seen_cids:
+                    seen_cids[l["_cid"]] = l
+                    main_ones.append(l)
         else:
             q = urllib.parse.parse_qs(urllib.parse.urlparse(p.get("url", "")).query)
             parent = (q.get("comment_id") or [""])[0]
             if parent:
-                fils.setdefault(parent, []).extend(_liste(j))
+                threads.setdefault(parent, []).extend(_list(j))
                 if isinstance(j, dict) and j.get("has_more"):
-                    incomplets.add(parent)
-    pris = {p["id"] for p in principaux}
-    for p in principaux:
-        connu = par_cid.get(p["cid"])
-        if connu and connu != p["id"] and connu not in pris:
-            pris.discard(p["id"])
-            pris.add(connu)
-            p["id"] = connu
-    reponses, ids_principaux = [], {p["id"] for p in principaux}
-    for cid, rs in fils.items():
-        pere = vus_cid.get(cid)
-        if not pere:
+                    incomplete.add(parent)
+    taken = {p["id"] for p in main_ones}
+    for p in main_ones:
+        known = per_cid.get(p["cid"])
+        if known and known != p["id"] and known not in taken:
+            taken.discard(p["id"])
+            taken.add(known)
+            p["id"] = known
+    replies, main_ids = [], {p["id"] for p in main_ones}
+    for cid, rs in threads.items():
+        father = seen_cids.get(cid)
+        if not father:
             continue
-        pere["_fil_incomplet"] = cid in incomplets
-        rs = sorted({str(_champ(r, "cid", "commentId") or id(r)): r for r in rs}.values(),
-                    key=lambda r: int(_champ(r, "create_time", "createTime") or 0))
-        nos_cids = {str(_champ(r, "cid", "commentId")) for r in rs if _auteur(r) == handle}
-        premiere = min((int(_champ(r, "create_time", "createTime") or 0) for r in rs if _auteur(r) == handle), default=0)
+        father["_fil_incomplet"] = cid in incomplete
+        rs = sorted({str(_field(r, "cid", "commentId") or id(r)): r for r in rs}.values(),
+                    key=lambda r: int(_field(r, "create_time", "createTime") or 0))
+        our_cids = {str(_field(r, "cid", "commentId")) for r in rs if _author(r) == handle}
+        first_one = min((int(_field(r, "create_time", "createTime") or 0) for r in rs if _author(r) == handle), default=0)
         for r in rs:
-            a = _auteur(r)
+            a = _author(r)
             if not a:
                 continue
-            ts = int(_champ(r, "create_time", "createTime") or 0)
-            texte = _une_ligne(_champ(r, "text") or "")
-            vise = str(_champ(r, "reply_to_reply_id", "replyToReplyId") or "0")
+            ts = int(_field(r, "create_time", "createTime") or 0)
+            text_value = _one_line(_field(r, "text") or "")
+            aimed = str(_field(r, "reply_to_reply_id", "replyToReplyId") or "0")
             if a == handle:
-                statut = "de la chaîne"
-            elif vise in nos_cids or (vise == "0" and a == pere["auteur"] and premiere and ts > premiere):
-                statut = "à répondre"
+                status = "de la chaîne"
+            elif aimed in our_cids or (aimed == "0" and a == father["auteur"] and first_one and ts > first_one):
+                status = "à répondre"
             else:
-                statut = "dans le fil"
-            ident = empreinte(a, texte, pere["video"][:80])
-            if ident in ids_principaux:
-                ident = empreinte(a, texte, pere["video"][:80], pere["id"])
-            cid_r = str(_champ(r, "cid", "commentId") or "")
-            if par_cid.get(cid_r) and par_cid[cid_r] != ident and par_cid[cid_r] not in ids_principaux:
-                ident = par_cid[cid_r]
-            reponses.append({"id": ident, "cid": cid_r, "parent": pere["id"], "video": pere["video"], "contenu": "", "auteur": a,
+                status = "dans le fil"
+            ident = fingerprint(a, text_value, father["video"][:80])
+            if ident in main_ids:
+                ident = fingerprint(a, text_value, father["video"][:80], father["id"])
+            cid_r = str(_field(r, "cid", "commentId") or "")
+            if per_cid.get(cid_r) and per_cid[cid_r] != ident and per_cid[cid_r] not in main_ids:
+                ident = per_cid[cid_r]
+            replies.append({"id": ident, "cid": cid_r, "parent": father["id"], "video": father["video"], "contenu": "", "auteur": a,
                              "auteur_chaine": "", "date": date(ts), "maj": "",
-                             "likes": int(_champ(r, "digg_count", "likeCount") or 0), "reponses": 0, "statut": statut,
-                             "texte": texte, "releve": releve})
-    return principaux + reponses
+                             "likes": int(_field(r, "digg_count", "likeCount") or 0), "reponses": 0, "statut": status,
+                             "texte": text_value, "releve": reading})
+    return main_ones + replies
 
 
-def cle_couverture(url):
+def cover_key(url):
     """Stable key of a TikTok post image (file name before "~"): the signed URL changes at every read."""
     m = re.search(r"/([A-Za-z0-9_-]{16,})~", url or "")
     return m.group(1) if m else ""
@@ -238,45 +239,45 @@ def cle_couverture(url):
 CDP = config.get("BOARD_BROWSER_CDP", "127.0.0.1:93")
 
 
-def _ws_page(tache, ouvrir=None):
-    sortie = subprocess.run(["podman", "ps", "--format", "{{.Names}} {{.Ports}}"], capture_output=True, text=True).stdout
-    ligne = next((l for l in sortie.splitlines() if l.split() and f"-t{tache}_" in l.split()[0]), "")
-    port = next((p.split(":")[1].split("-")[0] for p in ligne.split() if p.startswith(CDP)), None)
+def _ws_page(task_item, open_it=None):
+    output = subprocess.run(["podman", "ps", "--format", "{{.Names}} {{.Ports}}"], capture_output=True, text=True).stdout
+    row = next((l for l in output.splitlines() if l.split() and f"-t{task_item}_" in l.split()[0]), "")
+    port = next((p.split(":")[1].split("-")[0] for p in row.split() if p.startswith(CDP)), None)
     if not port:
-        raise RuntimeError(f"navigateur du worker de la tâche {tache} introuvable")
+        raise RuntimeError(f"navigateur du worker de la tâche {task_item} introuvable")
     pages = [x for x in json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=10))
              if x.get("type") == "page" and "tiktok.com" in x.get("url", "")]
-    if not pages and ouvrir:
-        req = urllib.request.Request(f"http://127.0.0.1:{port}/json/new?{ouvrir}", method="PUT")
+    if not pages and open_it:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/json/new?{open_it}", method="PUT")
         pages = [json.load(urllib.request.urlopen(req, timeout=20))]
     if not pages:
         raise RuntimeError("page TikTok introuvable dans le worker")
     return pages[0]["webSocketDebuggerUrl"]
 
 
-def _url_archivee(url):
+def _archived_url(url):
     u = urllib.parse.urlparse(url)
-    q = {k: v for k, v in urllib.parse.parse_qs(u.query).items() if k in PARAMS_GARDES}
+    q = {k: v for k, v in urllib.parse.parse_qs(u.query).items() if k in KEPT_PARAMS}
     return u._replace(query=urllib.parse.urlencode(q, doseq=True)).geturl()
 
 
-def capter_studio(tache, a_deplier, journal=print):
+def capture_studio(task_item, to_expand, journal=print):
     import websockets
 
     async def session():
-        n, suivis, attente, gardees, resultats = 0, {}, {}, [], {}
-        async with websockets.connect(_ws_page(tache, STUDIO), max_size=None) as ws:
-            async def appel(methode, params=None, corps_de=None):
+        n, tracked, waiting, kept_ones, results = 0, {}, {}, [], {}
+        async with websockets.connect(_ws_page(task_item, STUDIO), max_size=None) as ws:
+            async def call_item(method_name, params=None, corps_de=None):
                 nonlocal n
                 n += 1
                 if corps_de:
-                    suivis[n] = corps_de
-                await ws.send(json.dumps({"id": n, "method": methode, "params": params or {}}))
+                    tracked[n] = corps_de
+                await ws.send(json.dumps({"id": n, "method": method_name, "params": params or {}}))
                 return n
 
             async def pomper(duree, fini=lambda: False):
-                fin = time.time() + duree
-                while time.time() < fin and not fini():
+                end_value = time.time() + duree
+                while time.time() < end_value and not fini():
                     try:
                         m = json.loads(await asyncio.wait_for(ws.recv(), timeout=0.5))
                     except asyncio.TimeoutError:
@@ -284,18 +285,18 @@ def capter_studio(tache, a_deplier, journal=print):
                     if m.get("method") == "Network.responseReceived":
                         url = m["params"]["response"]["url"]
                         if "tiktok.com" in url and "comment" in url.lower() and ("/api/" in url):
-                            attente[m["params"]["requestId"]] = url
-                    elif m.get("method") == "Network.loadingFinished" and m["params"]["requestId"] in attente:
-                        url = attente.pop(m["params"]["requestId"])
-                        await appel("Network.getResponseBody", {"requestId": m["params"]["requestId"]}, corps_de=url)
-                    elif "id" in m and m["id"] in suivis:
-                        gardees.append({"url": _url_archivee(suivis.pop(m["id"])), "body": (m.get("result") or {}).get("body", "")})
+                            waiting[m["params"]["requestId"]] = url
+                    elif m.get("method") == "Network.loadingFinished" and m["params"]["requestId"] in waiting:
+                        url = waiting.pop(m["params"]["requestId"])
+                        await call_item("Network.getResponseBody", {"requestId": m["params"]["requestId"]}, corps_de=url)
+                    elif "id" in m and m["id"] in tracked:
+                        kept_ones.append({"url": _archived_url(tracked.pop(m["id"])), "body": (m.get("result") or {}).get("body", "")})
                     elif "id" in m:
-                        resultats[m["id"]] = (m.get("result") or {}).get("result", {}).get("value")
+                        results[m["id"]] = (m.get("result") or {}).get("result", {}).get("value")
 
             def pages_v2():
                 out = []
-                for g in gardees:
+                for g in kept_ones:
                     if "commentsV2" in g["url"]:
                         try:
                             out.append(json.loads(g["body"]))
@@ -303,64 +304,64 @@ def capter_studio(tache, a_deplier, journal=print):
                             pass
                 return out
 
-            def assez():
+            def enough():
                 ps = pages_v2()
                 return bool(ps) and ps[-1].get("hasMore") is False
 
-            await appel("Network.enable")
-            await appel("Page.navigate", {"url": STUDIO})
+            await call_item("Network.enable")
+            await call_item("Page.navigate", {"url": STUDIO})
             await pomper(15, lambda: bool(pages_v2()))
             await pomper(5)
-            for _ in range(PAGES_MAX):
-                if assez():
+            for _ in range(PAGE_LIMIT):
+                if enough():
                     break
-                avant = len(pages_v2())
-                for essai in range(3):
-                    await appel("Runtime.evaluate", {"expression": DEFILER, "returnByValue": True})
-                    await pomper(7, lambda: len(pages_v2()) > avant)
-                    if len(pages_v2()) > avant:
+                before = len(pages_v2())
+                for trial in range(3):
+                    await call_item("Runtime.evaluate", {"expression": SCROLL, "returnByValue": True})
+                    await pomper(7, lambda: len(pages_v2()) > before)
+                    if len(pages_v2()) > before:
                         break
-                if len(pages_v2()) == avant:
-                    journal(f"the list stops loading after {C.pl(avant, 'page')}, without reaching the end")
+                if len(pages_v2()) == before:
+                    journal(f"the list stops loading after {C.pl(before, 'page')}, without reaching the end")
                     break
                 await pomper(2)
-            principaux = [c for p in pages_v2() for c in _liste(p)]
-            for c in a_deplier(principaux)[:FILS_MAX]:
-                rid = await appel("Runtime.evaluate", {"expression": f"{DEPLIER}({json.dumps(c, ensure_ascii=False)})",
+            main_ones = [c for p in pages_v2() for c in _list(p)]
+            for c in to_expand(main_ones)[:MAX_THREADS]:
+                rid = await call_item("Runtime.evaluate", {"expression": f"{EXPAND}({json.dumps(c, ensure_ascii=False)})",
                                                        "returnByValue": True, "awaitPromise": True})
-                await pomper(90, lambda: rid in resultats)
+                await pomper(90, lambda: rid in results)
                 await pomper(8)
-                journal(f"thread of {c['auteur']}: {resultats.get(rid) or 'no response from the page'}")
+                journal(f"thread of {c['auteur']}: {results.get(rid) or 'no response from the page'}")
             await pomper(2)
-        return gardees
+        return kept_ones
 
     return asyncio.run(session())
 
 
-A_REPONDRE = ("à répondre", "réponse proposée")
+TO_ANSWER = ("à répondre", "réponse proposée")
 
 
-def fils_a_deplier(principaux, ancien, suivis):
-    par_cid = ids_par_cid(ancien.values())
-    enfants, attend = {}, set()
-    for l in ancien.values():
-        if l.get("parent") and l.get("statut") != STATUT_DISPARU:
-            enfants[l["parent"]] = enfants.get(l["parent"], 0) + 1
-            if l.get("statut") in A_REPONDRE:
-                attend.add(l["parent"])
+def threads_to_expand(main_ones, former, tracked):
+    per_cid = ids_by_cid(former.values())
+    children, waits = {}, set()
+    for l in former.values():
+        if l.get("parent") and l.get("statut") != GONE_STATUS:
+            children[l["parent"]] = children.get(l["parent"], 0) + 1
+            if l.get("statut") in TO_ANSWER:
+                waits.add(l["parent"])
     out = []
-    for c in principaux:
-        ident = par_cid.get(str(c.get("commentId") or "")) or empreinte(
-            _auteur(c), _une_ligne(c.get("text")), _legende((c.get("item") or {}).get("desc"))[:80])
+    for c in main_ones:
+        ident = per_cid.get(str(c.get("commentId") or "")) or fingerprint(
+            _author(c), _one_line(c.get("text")), _caption_text((c.get("item") or {}).get("desc"))[:80])
         n = int(c.get("replyCount") or 0)
-        if ident in suivis and (n > enfants.get(ident, 0) or (0 < n < enfants.get(ident, 0) and ident in attend)):
-            out.append({"auteur": _auteur(c), "extrait": _une_ligne(c.get("text"))[:30], "cid": str(c.get("commentId"))})
+        if ident in tracked and (n > children.get(ident, 0) or (0 < n < children.get(ident, 0) and ident in waits)):
+            out.append({"auteur": _author(c), "extrait": _one_line(c.get("text"))[:30], "cid": str(c.get("commentId"))})
     return out
 
 
-def releves_json_depuis(compte_id, moment):
+def json_readings_since(account_id_value, moment):
     n = 0
-    for s in glob.glob(os.path.join(RACINE, "comptes", "releves-bruts", compte_id, "*-interactions-t*", "studio.jsonl")):
+    for s in glob.glob(os.path.join(ROOT, "comptes", "releves-bruts", account_id_value, "*-interactions-t*", "studio.jsonl")):
         try:
             n += json.load(open(os.path.join(os.path.dirname(s), "meta.json"), encoding="utf-8"))["moment"] > (moment or "")
         except (OSError, ValueError, KeyError):
@@ -368,10 +369,10 @@ def releves_json_depuis(compte_id, moment):
     return n
 
 
-def _debut_json(compte_id):
-    metas = glob.glob(os.path.join(RACINE, "comptes", "releves-bruts", compte_id, "*-interactions-t*", "studio.jsonl"))
+def _json_start(account_id_value):
+    meta_list = glob.glob(os.path.join(ROOT, "comptes", "releves-bruts", account_id_value, "*-interactions-t*", "studio.jsonl"))
     moments = []
-    for s in metas:
+    for s in meta_list:
         try:
             moments.append(json.load(open(os.path.join(os.path.dirname(s), "meta.json"), encoding="utf-8"))["moment"])
         except (OSError, ValueError, KeyError):
@@ -379,127 +380,127 @@ def _debut_json(compte_id):
     return min(moments, default="")
 
 
-def disparus(principaux, registre, vu, debut_json):
-    ts = [p["_ts"] for p in principaux if p.get("_ts")]
+def gone(main_ones, register, vu, debut_json):
+    ts = [p["_ts"] for p in main_ones if p.get("_ts")]
     if not ts or not debut_json:
         return {}
-    lus, bas = {p["id"] for p in principaux}, datetime.fromtimestamp(min(ts)).strftime("%Y-%m-%d %H:%M")
-    suite = sorted((r for r in registre if not r.get("parent") and r.get("releve", "") >= debut_json
-                    and bas <= r.get("date", "") <= vu), key=lambda r: (r["date"], r["id"]))
-    out, trou = {}, []
-    for r in suite + [None]:
-        if r is not None and r["id"] not in lus:
-            trou.append(r)
+    read_items, bottom = {p["id"] for p in main_ones}, datetime.fromtimestamp(min(ts)).strftime("%Y-%m-%d %H:%M")
+    rest_part = sorted((r for r in register if not r.get("parent") and r.get("releve", "") >= debut_json
+                    and bottom <= r.get("date", "") <= vu), key=lambda r: (r["date"], r["id"]))
+    out, hole = {}, []
+    for r in rest_part + [None]:
+        if r is not None and r["id"] not in read_items:
+            hole.append(r)
             continue
-        if len(trou) <= TROU_MAX:
-            for x in trou:
+        if len(hole) <= MAX_HOLE:
+            for x in hole:
                 out.setdefault(" ".join(x.get("video", "").split())[:60], []).append(x)
-        trou = []
+        hole = []
     return out
 
 
-def controle(compte, principaux, brut, videos=None, registre=None, vu=None, debut_json=None):
+def control_item(account, main_ones, raw_value, videos=None, register=None, vu=None, debut_json=None):
     if videos is None:
         try:
             import tiktok_api as A
-            if not A.disponible(compte["id"]):
+            if not A.available_flag(account["id"]):
                 return "API check: account not authorized", 0
-            videos = A.lire(compte)["videos"]
+            videos = A.read_it(account)["videos"]
         except Exception as e:
             return f"API check failed ({str(e)[-120:]})", 0
-    if registre is None:
-        registre = C.lire_tsv(Y.chemin(compte["id"])) if os.path.exists(Y.chemin(compte["id"])) else []
-    partis = disparus(principaux, registre, vu or datetime.now().strftime("%Y-%m-%d %H:%M"),
-                      _debut_json(compte["id"]) if debut_json is None else debut_json)
-    plus_vieux = min((p["_ts"] for p in principaux if p.get("_ts")), default=0)
-    lignes, ecart_max, auteurs = [], 0, []
+    if register is None:
+        register = C.read_tsv(Y.file_path(account["id"])) if os.path.exists(Y.file_path(account["id"])) else []
+    sent_items = gone(main_ones, register, vu or datetime.now().strftime("%Y-%m-%d %H:%M"),
+                      _json_start(account["id"]) if debut_json is None else debut_json)
+    oldest = min((p["_ts"] for p in main_ones if p.get("_ts")), default=0)
+    rows_list, max_gap, authors = [], 0, []
     for v in videos:
-        if not plus_vieux or int(v.get("create_time") or 0) < plus_vieux:
+        if not oldest or int(v.get("create_time") or 0) < oldest:
             continue
-        vus = [p for p in principaux if p.get("_video_id") == str(v["id"])]
-        n_vus = len(vus) + sum(p["reponses"] for p in vus)
+        seen = [p for p in main_ones if p.get("_video_id") == str(v["id"])]
+        n_seen = len(seen) + sum(p["reponses"] for p in seen)
         n_api = int(v.get("comment_count") or 0)
-        titre = _legende(v.get("title"))[:60]
-        partis_v = partis.get(" ".join(_legende(v.get("title")).split())[:60], []) if titre else []
-        n_partis = sum(1 + int(r.get("reponses") or 0) for r in partis_v)
-        n_studio = max((p.get("_n_studio") or 0 for p in vus), default=0)
-        n_partis = min(n_partis, max(0, n_api - n_vus), max(0, n_studio - n_vus) if n_studio else n_partis)
-        lignes.append({"video": str(v["id"]), "titre": titre, "api": n_api, "studio": n_vus, "disparus": n_partis})
-        if n_partis:
-            auteurs += [r.get("auteur", "?") for r in partis_v]
-        if n_api - n_vus - n_partis > max(ECART_ALERTE[0], ECART_ALERTE[1] * n_api):
-            ecart_max = max(ecart_max, n_api - n_vus - n_partis)
-    with open(os.path.join(brut, "controle.json"), "w", encoding="utf-8") as f:
-        json.dump({"lecture_depuis": plus_vieux, "videos": lignes}, f, ensure_ascii=False, indent=1)
-    ecarts = [l for l in lignes if l["api"] > l["studio"] + l["disparus"]]
-    n_partis = sum(l["disparus"] for l in lignes)
-    texte = (f"API check: {C.pl(sum(l['api'] for l in lignes), 'comment')} reported on {C.pl(len(lignes), 'covered video')}, "
-             f"{sum(l['studio'] for l in lignes)} seen in Studio"
-             + (f", {n_partis} gone from Studio (deleted or hidden: {', '.join(sorted(set(auteurs))[:4])})"
-                if n_partis else "")
-             + ("" if not ecarts else "; gap: " + ", ".join(
-                 f"\"{l['titre'][:30]}\" {l['api'] - l['studio'] - l['disparus']}" for l in ecarts[:4])))
-    return texte, ecart_max
+        title_text = _caption_text(v.get("title"))[:60]
+        v_sent = sent_items.get(" ".join(_caption_text(v.get("title")).split())[:60], []) if title_text else []
+        n_sent = sum(1 + int(r.get("reponses") or 0) for r in v_sent)
+        n_studio = max((p.get("_n_studio") or 0 for p in seen), default=0)
+        n_sent = min(n_sent, max(0, n_api - n_seen), max(0, n_studio - n_seen) if n_studio else n_sent)
+        rows_list.append({"video": str(v["id"]), "titre": title_text, "api": n_api, "studio": n_seen, "disparus": n_sent})
+        if n_sent:
+            authors += [r.get("auteur", "?") for r in v_sent]
+        if n_api - n_seen - n_sent > max(ALERT_GAP[0], ALERT_GAP[1] * n_api):
+            max_gap = max(max_gap, n_api - n_seen - n_sent)
+    with open(os.path.join(raw_value, "controle.json"), "w", encoding="utf-8") as f:
+        json.dump({"lecture_depuis": oldest, "videos": rows_list}, f, ensure_ascii=False, indent=1)
+    gaps = [l for l in rows_list if l["api"] > l["studio"] + l["disparus"]]
+    n_sent = sum(l["disparus"] for l in rows_list)
+    text_value = (f"API check: {C.pl(sum(l['api'] for l in rows_list), 'comment')} reported on {C.pl(len(rows_list), 'covered video')}, "
+             f"{sum(l['studio'] for l in rows_list)} seen in Studio"
+             + (f", {n_sent} gone from Studio (deleted or hidden: {', '.join(sorted(set(authors))[:4])})"
+                if n_sent else "")
+             + ("" if not gaps else "; gap: " + ", ".join(
+                 f"\"{l['titre'][:30]}\" {l['api'] - l['studio'] - l['disparus']}" for l in gaps[:4])))
+    return text_value, max_gap
 
 
-def lire_messages(texte):
-    lignes = [l.replace("\xa0", " ").strip() for l in texte.splitlines() if l.strip()]
-    demandes = next((int(m.group(1)) for l in lignes for m in [re.search(REQUESTS, l)] if m), 0)
+def read_messages(text_value):
+    rows_list = [l.replace("\xa0", " ").strip() for l in text_value.splitlines() if l.strip()]
+    requests = next((int(m.group(1)) for l in rows_list for m in [re.search(REQUESTS, l)] if m), 0)
     try:
-        debut = [i for i, l in enumerate(lignes) if l == "Messages"][-1] + 1
+        debut = [i for i, l in enumerate(rows_list) if l == "Messages"][-1] + 1
     except IndexError:
-        return None, demandes
-    lignes = [l for l in lignes[debut:] if l not in NAV_MESSAGES and not re.match(REQUESTS, l)]
+        return None, requests
+    rows_list = [l for l in rows_list[debut:] if l not in NAV_MESSAGES and not re.match(REQUESTS, l)]
     convs, k = [], 0
-    while k + 2 < len(lignes):
-        if HEURE.match(lignes[k + 2]) and not HEURE.match(lignes[k]):
-            convs.append({"conversation": lignes[k], "apercu": lignes[k + 1], "heure": lignes[k + 2]})
+    while k + 2 < len(rows_list):
+        if TIME_RE.match(rows_list[k + 2]) and not TIME_RE.match(rows_list[k]):
+            convs.append({"conversation": rows_list[k], "apercu": rows_list[k + 1], "heure": rows_list[k + 2]})
             k += 3
         else:
             k += 1
-    return convs, demandes
+    return convs, requests
 
 
-def cle_conversation(ligne):
-    h = (ligne.get("handle") or "").strip()
+def conversation_key(row):
+    h = (row.get("handle") or "").strip()
     if not h:
-        return ligne.get("conversation", "")
+        return row.get("conversation", "")
     return h if h.startswith("@") else "@" + h
 
 
-def fusionner_messages(compte_id, convs, vu):
-    p = os.path.join(MESSAGES, f"{compte_id}.tsv")
-    ancien = {r["conversation"]: r for r in C.lire_tsv(p)} if os.path.exists(p) else {}
-    nouveaux = []
+def merge_messages(account_id_value, convs, vu):
+    p = os.path.join(MESSAGES, f"{account_id_value}.tsv")
+    former = {r["conversation"]: r for r in C.read_tsv(p)} if os.path.exists(p) else {}
+    new_ones = []
     for c in convs:
-        a = ancien.get(c["conversation"])
+        a = former.get(c["conversation"])
         if a and a.get("apercu") == c["apercu"] and a.get("heure") == c["heure"]:
             continue
-        statut = "à lire"
+        status = "à lire"
         if a and a.get("statut") in ("réponse envoyée",) and a.get("reponse", "")[:60] == c["apercu"][:60]:
-            statut = "répondu"
-        ancien[c["conversation"]] = {**(a or {}), **c, "vu_le": vu, "statut": statut, "change_le": vu}
-        nouveaux.append(c["conversation"])
-    return sorted(ancien.values(), key=lambda r: r.get("change_le", ""), reverse=True), nouveaux
+            status = "répondu"
+        former[c["conversation"]] = {**(a or {}), **c, "vu_le": vu, "statut": status, "change_le": vu}
+        new_ones.append(c["conversation"])
+    return sorted(former.values(), key=lambda r: r.get("change_le", ""), reverse=True), new_ones
 
 
-def ecrire_messages(compte_id, lignes):
+def write_messages(account_id_value, rows_list):
     os.makedirs(MESSAGES, exist_ok=True)
-    p = os.path.join(MESSAGES, f"{compte_id}.tsv")
+    p = os.path.join(MESSAGES, f"{account_id_value}.tsv")
     tmp = p + f".{os.getpid()}.tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        f.write("\t".join(storage.header_for(p, CHAMPS_M)) + "\n")
-        for r in lignes:
-            f.write("\t".join(" ".join(str(r.get(k, "")).split()) for k in CHAMPS_M) + "\n")
+        f.write("\t".join(storage.header_for(p, MESSAGE_FIELDS)) + "\n")
+        for r in rows_list:
+            f.write("\t".join(" ".join(str(r.get(k, "")).split()) for k in MESSAGE_FIELDS) + "\n")
     os.replace(tmp, p)
 
 
 MESSAGES_URL = "https://www.tiktok.com/messages?lang=" + config.get("BOARD_TIKTOK_LANG", "fr")
-OUVERTURES_MAX = 10
-AGE_OUVERTURE_JOURS = 14
-DEMANDES_MAX = 5
-FILS_GARDES = 30
-LISTE_JS = r"""(()=>{const t=e=>((e&&e.innerText)||'').trim();
+MAX_OPENINGS = 10
+OPENING_AGE_DAYS = 14
+MAX_REQUESTS = 5
+KEPT_THREADS = 30
+LIST_JS = r"""(()=>{const t=e=>((e&&e.innerText)||'').trim();
   const items=[...document.querySelectorAll('[data-e2e="dm-new-conversation-item"]')].map(e=>({
     nom:t(e.querySelector('[data-e2e="dm-new-conversation-nickname"]')),
     lignes:(e.innerText||'').split('\n').map(x=>x.trim()).filter(Boolean),
@@ -507,7 +508,7 @@ LISTE_JS = r"""(()=>{const t=e=>((e&&e.innerText)||'').trim();
   const l=document.querySelector('[data-e2e="dm-new-conversation-list"]');
   const m=/(?:Tu as reçu|You have) (\d+) (?:demandes?|message requests?)/.exec((l&&l.innerText)||'');
   return JSON.stringify({items,demandes:m?+m[1]:0,url:location.href})})()"""
-OUVRIR_JS = r"""(async (nom)=>{const pause=ms=>new Promise(r=>setTimeout(r,ms)),plat=t=>(t||'').replace(/\s+/g,' ').trim();
+OPEN_JS = r"""(async (nom)=>{const pause=ms=>new Promise(r=>setTimeout(r,ms)),plat=t=>(t||'').replace(/\s+/g,' ').trim();
   nom=plat(nom);
   const trouver=()=>[...document.querySelectorAll('[data-e2e="dm-new-conversation-item"]')].find(e=>{
     const n=e.querySelector('[data-e2e="dm-new-conversation-nickname"]');return n&&plat(n.innerText)===nom});
@@ -540,37 +541,37 @@ CONV_JS = r"""(()=>{const t=e=>((e&&e.innerText)||'').trim();
     out.items.push({k:'message',qui:(r.left+r.width/2)<milieu?'eux':'nous',type:txt?'texte':(vid?'video':'autre'),
       texte:t(txt||vid||corps),couverture:vid?(vid.style.backgroundImage||''):''})}
   return JSON.stringify(out)})()"""
-DEFILER_LISTE_JS = r"""((haut)=>{const it=document.querySelector('[data-e2e="dm-new-conversation-item"]');if(!it)return 'vide';
+SCROLL_LIST_JS = r"""((haut)=>{const it=document.querySelector('[data-e2e="dm-new-conversation-item"]');if(!it)return 'vide';
   let e=it.parentElement;while(e&&!(e.scrollHeight>e.clientHeight+20&&/(auto|scroll)/.test(getComputedStyle(e).overflowY)))e=e.parentElement;
   if(!e)return 'fin';if(haut){e.scrollTop=0;return 'haut'}
   if(e.scrollTop+e.clientHeight>=e.scrollHeight-5)return 'fin';e.scrollTop+=Math.max(150,e.clientHeight*0.8);return 'ok'})"""
-DEMANDES_JS = r"""(async ()=>{const pause=ms=>new Promise(r=>setTimeout(r,ms));
+REQUESTS_JS = r"""(async ()=>{const pause=ms=>new Promise(r=>setTimeout(r,ms));
   const cherche=()=>{const l=document.querySelector('[data-e2e="dm-new-conversation-list"]')||document.body;
     return [...l.querySelectorAll('*')].find(x=>!x.children.length&&['Demandes de messages','Message requests'].includes((x.innerText||'').trim()))};
   let e=cherche();for(let k=0;k<30&&!e;k++){await pause(500);e=cherche()}
   if(!e)return 'absent';(e.closest('a,button,[role=button]')||e.parentElement||e).click();return 'ouvert'})()"""
 DATE_FR_LISTE = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})$")
-MOIS = {m: i for i, m in enumerate(("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
+MONTHS = {m: i for i, m in enumerate(("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
                                     "octobre", "novembre", "décembre"), 1)}
-MOIS.update({m: i for i, m in enumerate(("january", "february", "march", "april", "may", "june", "july", "august",
+MONTHS.update({m: i for i, m in enumerate(("january", "february", "march", "april", "may", "june", "july", "august",
                                         "september", "october", "november", "december"), 1)})
-JOURS = {"lundi": 0, "mardi": 1, "mercredi": 2, "jeudi": 3, "vendredi": 4, "samedi": 5, "dimanche": 6, "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4,
+DAYS = {"lundi": 0, "mardi": 1, "mercredi": 2, "jeudi": 3, "vendredi": 4, "samedi": 5, "dimanche": 6, "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4,
          "saturday": 5, "sunday": 6, "mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
 
 
-def date_fr(texte, vu):
-    t = " ".join((texte or "").replace("\xa0", " ").lower().split())
+def french_date(text_value, vu):
+    t = " ".join((text_value or "").replace("\xa0", " ").lower().split())
     h = re.search(r"(\d{1,2}):(\d\d)", t)
     hh, mm = (int(h.group(1)), int(h.group(2))) if h else (0, 0)
     m = re.match(r"(\d{1,2}) (\w+) (\d{4})", t)
     try:
-        if m and m.group(2) in MOIS:
-            d = datetime(int(m.group(3)), MOIS[m.group(2)], int(m.group(1)), hh, mm)
+        if m and m.group(2) in MONTHS:
+            d = datetime(int(m.group(3)), MONTHS[m.group(2)], int(m.group(1)), hh, mm)
         elif t.startswith(("hier", "yesterday")):
             d = (vu - timedelta(days=1)).replace(hour=hh, minute=mm)
-        elif t.split()[0].rstrip(".") in JOURS:
-            ecart = (vu.weekday() - JOURS[t.split()[0].rstrip(".")]) % 7 or 7
-            d = (vu - timedelta(days=ecart)).replace(hour=hh, minute=mm)
+        elif t.split()[0].rstrip(".") in DAYS:
+            gap = (vu.weekday() - DAYS[t.split()[0].rstrip(".")]) % 7 or 7
+            d = (vu - timedelta(days=gap)).replace(hour=hh, minute=mm)
         elif h and re.fullmatch(r"\d{1,2}:\d\d", t):
             d = vu.replace(hour=hh, minute=mm)
         else:
@@ -580,31 +581,31 @@ def date_fr(texte, vu):
     return d.strftime("%Y-%m-%d %H:%M")
 
 
-def ancienne(heure, vu=None):
-    m = DATE_FR_LISTE.match(heure or "")
+def previous(time_of_day, vu=None):
+    m = DATE_FR_LISTE.match(time_of_day or "")
     if not m:
         return False
     try:
-        return datetime(int(m.group(3)), int(m.group(2)), int(m.group(1))) < (vu or datetime.now()) - timedelta(days=AGE_OUVERTURE_JOURS)
+        return datetime(int(m.group(3)), int(m.group(2)), int(m.group(1))) < (vu or datetime.now()) - timedelta(days=OPENING_AGE_DAYS)
     except ValueError:
         return False
 
 
-def capter_messages(tache, a_ouvrir, journal=print):
+def capture_messages(task_item, to_open, journal=print):
     import random
     import websockets
 
     async def session():
         n, res = 0, {}
-        async with websockets.connect(_ws_page(tache, MESSAGES_URL), max_size=None) as ws:
-            async def ev(js, attente=0.0, promesse=False):
+        async with websockets.connect(_ws_page(task_item, MESSAGES_URL), max_size=None) as ws:
+            async def ev(js, waiting=0.0, promesse=False):
                 nonlocal n
                 n += 1
                 i = n
                 await ws.send(json.dumps({"id": i, "method": "Runtime.evaluate",
                                           "params": {"expression": js, "returnByValue": True, "awaitPromise": promesse}}))
-                fin = time.time() + 90
-                while time.time() < fin and i not in res:
+                end_value = time.time() + 90
+                while time.time() < end_value and i not in res:
                     try:
                         m = json.loads(await asyncio.wait_for(ws.recv(), timeout=1))
                     except asyncio.TimeoutError:
@@ -614,481 +615,481 @@ def capter_messages(tache, a_ouvrir, journal=print):
                         exc = r.get("exceptionDetails") or m.get("error")
                         res[m["id"]] = (f"erreur JS : {json.dumps(exc, ensure_ascii=False)[:200]}" if exc
                                         else r.get("result", {}).get("value"))
-                if attente:
-                    await asyncio.sleep(attente)
+                if waiting:
+                    await asyncio.sleep(waiting)
                 return res.get(i)
 
-            async def liste(attente_max=15):
-                fin = time.time() + attente_max
+            async def items_list(attente_max=15):
+                end_value = time.time() + attente_max
                 while True:
-                    l = json.loads(await ev(LISTE_JS) or "{}")
-                    if l.get("items") or time.time() > fin:
+                    l = json.loads(await ev(LIST_JS) or "{}")
+                    if l.get("items") or time.time() > end_value:
                         break
                     await asyncio.sleep(1)
-                vus = {i["nom"]: i for i in l.get("items") or [] if i.get("nom")}
-                demandes = l.get("demandes", 0)
-                fins = 0
+                seen = {i["nom"]: i for i in l.get("items") or [] if i.get("nom")}
+                requests = l.get("demandes", 0)
+                ends = 0
                 for _ in range(30):
-                    etat = await ev(f"{DEFILER_LISTE_JS}(false)", 1.2)
-                    lu = json.loads(await ev(LISTE_JS) or "{}")
-                    demandes = max(demandes, lu.get("demandes", 0))
-                    for i in lu.get("items") or []:
-                        if i.get("nom") and i["nom"] not in vus:
-                            vus[i["nom"]] = i
-                    fins = fins + 1 if etat in ("fin", "vide") else 0
-                    if fins >= 3:
+                    state = await ev(f"{SCROLL_LIST_JS}(false)", 1.2)
+                    read_value = json.loads(await ev(LIST_JS) or "{}")
+                    requests = max(requests, read_value.get("demandes", 0))
+                    for i in read_value.get("items") or []:
+                        if i.get("nom") and i["nom"] not in seen:
+                            seen[i["nom"]] = i
+                    ends = ends + 1 if state in ("fin", "vide") else 0
+                    if ends >= 3:
                         break
-                    if fins:
+                    if ends:
                         await asyncio.sleep(1.5)
-                await ev(f"{DEFILER_LISTE_JS}(true)", 1)
-                l["items"], l["demandes"] = list(vus.values()), max(demandes, json.loads(await ev(LISTE_JS) or "{}").get("demandes", 0))
+                await ev(f"{SCROLL_LIST_JS}(true)", 1)
+                l["items"], l["demandes"] = list(seen.values()), max(requests, json.loads(await ev(LIST_JS) or "{}").get("demandes", 0))
                 return l
 
-            async def lire(nom):
-                vu = await ev(f"{OUVRIR_JS}({json.dumps(nom, ensure_ascii=False)})", promesse=True)
+            async def read_it(name_value):
+                vu = await ev(f"{OPEN_JS}({json.dumps(name_value, ensure_ascii=False)})", promesse=True)
                 if vu != "ouvert":
-                    return {"nom": nom, "erreur": f"pas ouverte : {vu}"}
+                    return {"nom": name_value, "erreur": f"pas ouverte : {vu}"}
                 for _ in range(12):
                     await asyncio.sleep(0.7)
                     c = json.loads(await ev(CONV_JS) or "{}")
-                    if c.get("nom") == nom and c.get("items"):
+                    if c.get("nom") == name_value and c.get("items"):
                         await asyncio.sleep(0.8)
                         return json.loads(await ev(CONV_JS) or "{}")
-                return {"nom": nom, "erreur": "conversation pas affichée"}
+                return {"nom": name_value, "erreur": "conversation pas affichée"}
 
             n += 1
             await ws.send(json.dumps({"id": n, "method": "Page.navigate", "params": {"url": MESSAGES_URL}}))
             await asyncio.sleep(4)
-            brut = {"liste": await liste(), "ouvertes": [], "demandes_liste": None, "demandes": []}
-            for nom in a_ouvrir(brut["liste"].get("items") or [], False)[:OUVERTURES_MAX]:
-                brut["ouvertes"].append(await lire(nom))
+            raw_value = {"liste": await items_list(), "ouvertes": [], "demandes_liste": None, "demandes": []}
+            for name_value in to_open(raw_value["liste"].get("items") or [], False)[:MAX_OPENINGS]:
+                raw_value["ouvertes"].append(await read_it(name_value))
                 await asyncio.sleep(random.uniform(2.5, 5.5))
-            await ev(f"{DEFILER_LISTE_JS}(true)", 1.5)
-            if await ev(DEMANDES_JS, 3, True) == "ouvert":
-                brut["demandes_liste"] = await liste(10)
-                for nom in a_ouvrir(brut["demandes_liste"].get("items") or [], True)[:DEMANDES_MAX]:
-                    brut["demandes"].append(await lire(nom))
+            await ev(f"{SCROLL_LIST_JS}(true)", 1.5)
+            if await ev(REQUESTS_JS, 3, True) == "ouvert":
+                raw_value["demandes_liste"] = await items_list(10)
+                for name_value in to_open(raw_value["demandes_liste"].get("items") or [], True)[:MAX_REQUESTS]:
+                    raw_value["demandes"].append(await read_it(name_value))
                     await asyncio.sleep(random.uniform(2.5, 5.5))
-            elif brut["liste"].get("demandes"):
+            elif raw_value["liste"].get("demandes"):
                 journal("message requests announced but the \"Demandes de messages\" entry was not found")
-        return brut
+        return raw_value
 
     return asyncio.run(session())
 
 
-def _item_liste(it):
-    lignes = [l for l in it.get("lignes") or [] if l != it.get("nom") and l != it.get("non_lu")]
-    heure = lignes[-1] if lignes and HEURE.match(lignes[-1]) else ""
-    apercu = (lignes[:-1] if heure else lignes)
-    return {"conversation": it.get("nom", ""), "apercu": " ".join(" ".join(apercu).split())[:300].strip(), "heure": heure,
+def _list_item(it):
+    rows_list = [l for l in it.get("lignes") or [] if l != it.get("nom") and l != it.get("non_lu")]
+    time_of_day = rows_list[-1] if rows_list and TIME_RE.match(rows_list[-1]) else ""
+    preview = (rows_list[:-1] if time_of_day else rows_list)
+    return {"conversation": it.get("nom", ""), "apercu": " ".join(" ".join(preview).split())[:300].strip(), "heure": time_of_day,
             "non_lu": bool(it.get("non_lu"))}
 
 
-def lire_messages_dom(brut, vu):
-    convs = [_item_liste(i) for i in (brut.get("liste") or {}).get("items") or [] if i.get("nom")]
-    dem = [_item_liste(i) | {"demande": "oui"} for i in (brut.get("demandes_liste") or {}).get("items") or [] if i.get("nom")]
-    fils = {"_echecs": {}}
-    for c in (brut.get("ouvertes") or []) + (brut.get("demandes") or []):
+def read_dom_messages(raw_value, vu):
+    convs = [_list_item(i) for i in (raw_value.get("liste") or {}).get("items") or [] if i.get("nom")]
+    request_item = [_list_item(i) | {"demande": "oui"} for i in (raw_value.get("demandes_liste") or {}).get("items") or [] if i.get("nom")]
+    threads = {"_echecs": {}}
+    for c in (raw_value.get("ouvertes") or []) + (raw_value.get("demandes") or []):
         if c.get("erreur") and c.get("nom"):
-            fils["_echecs"][c["nom"]] = c["erreur"]
+            threads["_echecs"][c["nom"]] = c["erreur"]
         if c.get("erreur") or not c.get("nom"):
             continue
-        items, quand = [], ""
+        items, when_at = [], ""
         for x in c.get("items") or []:
             if x.get("k") == "date":
-                quand = date_fr(x.get("texte"), vu)
+                when_at = french_date(x.get("texte"), vu)
                 continue
             items.append({"qui": x.get("qui") or "systeme", "type": x.get("type") or x.get("k"),
-                          "texte": " ".join((x.get("texte") or "").split())[:1500], "date": quand})
+                          "texte": " ".join((x.get("texte") or "").split())[:1500], "date": when_at})
             if x.get("couverture"):
-                items[-1]["couverture"] = cle_couverture(x["couverture"])
-        fils[c["nom"]] = {"handle": c.get("handle", ""), "demande": bool(c.get("demande")), "messages": items[-FILS_GARDES:],
+                items[-1]["couverture"] = cover_key(x["couverture"])
+        threads[c["nom"]] = {"handle": c.get("handle", ""), "demande": bool(c.get("demande")), "messages": items[-KEPT_THREADS:],
                           "lu_le": vu.strftime("%Y-%m-%d %H:%M")}
-    return convs + dem, len(dem) or (brut.get("liste") or {}).get("demandes", 0), fils
+    return convs + request_item, len(request_item) or (raw_value.get("liste") or {}).get("demandes", 0), threads
 
 
-def chemin_fils(compte_id):
-    return os.path.join(MESSAGES, f"{compte_id}.fils.json")
+def threads_path(account_id_value):
+    return os.path.join(MESSAGES, f"{account_id_value}.fils.json")
 
 
-def lire_fils(compte_id):
+def read_threads(account_id_value):
     try:
-        return json.load(open(chemin_fils(compte_id), encoding="utf-8"))
+        return json.load(open(threads_path(account_id_value), encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
 
-def signature(fil):
-    m = next((x for x in reversed(fil.get("messages") or []) if x["qui"] in ("eux", "nous")), None)
+def signature(thread):
+    m = next((x for x in reversed(thread.get("messages") or []) if x["qui"] in ("eux", "nous")), None)
     return " ".join(f"{m['qui']}|{m['date']}|{m['texte']}".split())[:100].strip() if m else ""
 
 
-def fusionner_messages_dom(compte_id, convs, fils, vu):
-    p = os.path.join(MESSAGES, f"{compte_id}.tsv")
-    ancien = {}
-    for r in C.lire_tsv(p) if os.path.exists(p) else []:
-        ancien.setdefault(cle_conversation(r), r)
-    nouveaux = []
+def merge_dom_messages(account_id_value, convs, threads, vu):
+    p = os.path.join(MESSAGES, f"{account_id_value}.tsv")
+    former = {}
+    for r in C.read_tsv(p) if os.path.exists(p) else []:
+        former.setdefault(conversation_key(r), r)
+    new_ones = []
     for c in convs:
-        nom = c["conversation"]
-        if nom == "_echecs":
+        name_value = c["conversation"]
+        if name_value == "_echecs":
             continue
-        f = fils.get(nom)
-        if f and f.get("handle") and any(r.get("conversation") == nom and r.get("apercu") == c["apercu"]
+        f = threads.get(name_value)
+        if f and f.get("handle") and any(r.get("conversation") == name_value and r.get("apercu") == c["apercu"]
                                          and r.get("heure") == c["heure"] and r.get("handle") and r["handle"] != f["handle"]
-                                         for r in ancien.values()):
+                                         for r in former.values()):
             f = None
-        cle = cle_conversation(f) if f else nom
-        a = ancien.get(cle)
-        if a is None and cle != nom:
-            a = ancien.pop(nom, None)
+        key_name = conversation_key(f) if f else name_value
+        a = former.get(key_name)
+        if a is None and key_name != name_value:
+            a = former.pop(name_value, None)
         if a is None:
-            a = next((r for r in ancien.values() if r.get("conversation") == nom
+            a = next((r for r in former.values() if r.get("conversation") == name_value
                       and r.get("apercu") == c["apercu"] and r.get("heure") == c["heure"]), None)
             if a is not None:
-                cle = cle_conversation(a)
-        base = {**(a or {}), "conversation": nom, "apercu": c["apercu"], "heure": c["heure"],
+                key_name = conversation_key(a)
+        base = {**(a or {}), "conversation": name_value, "apercu": c["apercu"], "heure": c["heure"],
                 "demande": c.get("demande") or (a or {}).get("demande", "")}
         if f:
             sig = signature(f)
             base["handle"], base["demande"] = f["handle"], "oui" if f["demande"] else ""
             if a and a.get("dernier") == sig:
-                ancien[cle] = base
+                former[key_name] = base
                 continue
-            dernier = sig.split("|", 1)[0]
-            base.update({"statut": "à lire" if dernier == "eux" else "répondu", "dernier": sig, "vu_le": vu, "change_le": vu})
+            last = sig.split("|", 1)[0]
+            base.update({"statut": "à lire" if last == "eux" else "répondu", "dernier": sig, "vu_le": vu, "change_le": vu})
         elif a and a.get("apercu") == c["apercu"] and a.get("heure") == c["heure"] and not c.get("non_lu"):
-            ancien[cle] = base
+            former[key_name] = base
             continue
-        elif not c.get("non_lu") and ancienne(c["heure"], datetime.strptime(vu, "%Y-%m-%d %H:%M")):
+        elif not c.get("non_lu") and previous(c["heure"], datetime.strptime(vu, "%Y-%m-%d %H:%M")):
             base.update({"statut": "ancienne", "vu_le": vu, "change_le": (a or {}).get("change_le") or vu})
-            ancien[cle] = base
+            former[key_name] = base
             continue
         else:
             base.update({"statut": "à lire", "vu_le": vu, "change_le": vu})
-        ancien[cle] = base
-        nouveaux.append(nom)
-    return sorted(ancien.values(), key=lambda r: r.get("change_le", ""), reverse=True), nouveaux
+        former[key_name] = base
+        new_ones.append(name_value)
+    return sorted(former.values(), key=lambda r: r.get("change_le", ""), reverse=True), new_ones
 
 
-def a_ouvrir_messages(compte_id, arretees=()):
-    p = os.path.join(MESSAGES, f"{compte_id}.tsv")
-    lignes = C.lire_tsv(p) if os.path.exists(p) else []
-    fils = lire_fils(compte_id)
-    echecs = fils.get("_echecs", {})
+def messages_to_open(account_id_value, stopped_ones=()):
+    p = os.path.join(MESSAGES, f"{account_id_value}.tsv")
+    rows_list = C.read_tsv(p) if os.path.exists(p) else []
+    threads = read_threads(account_id_value)
+    failures = threads.get("_echecs", {})
 
-    def choisir(items, demandes):
+    def choose(items, requests):
         out = []
         for it in items:
-            c = _item_liste(it)
-            if not c["conversation"] or c["conversation"] in arretees:
+            c = _list_item(it)
+            if not c["conversation"] or c["conversation"] in stopped_ones:
                 continue
-            if not c["non_lu"] and not demandes and ancienne(c["heure"]):
+            if not c["non_lu"] and not requests and previous(c["heure"]):
                 continue
-            if int((echecs.get(c["conversation"]) or {}).get("n", 0)) >= 3 and not c["non_lu"]:
+            if int((failures.get(c["conversation"]) or {}).get("n", 0)) >= 3 and not c["non_lu"]:
                 continue
-            a = next((r for r in lignes if r.get("conversation") == c["conversation"]
+            a = next((r for r in rows_list if r.get("conversation") == c["conversation"]
                       and r.get("apercu") == c["apercu"] and r.get("heure") == c["heure"]), None)
-            f = fils.get(cle_conversation(a) if a else c["conversation"]) or fils.get(c["conversation"]) or {}
-            if a is None or c["non_lu"] or (demandes and not a.get("dernier")) \
+            f = threads.get(conversation_key(a) if a else c["conversation"]) or threads.get(c["conversation"]) or {}
+            if a is None or c["non_lu"] or (requests and not a.get("dernier")) \
                     or (a.get("statut") == "à lire" and f.get("lu_le", "") < a.get("change_le", "")):
                 out.append(c["conversation"])
         return out
-    return choisir
+    return choose
 
 
-def _registre(compte_id):
-    return C.lire_tsv(Y.chemin(compte_id)) if os.path.exists(Y.chemin(compte_id)) else []
+def _register(account_id_value):
+    return C.read_tsv(Y.file_path(account_id_value)) if os.path.exists(Y.file_path(account_id_value)) else []
 
 
-def analyser(compte, brut):
+def analyze(account, raw_value):
     meta = {}
     try:
-        meta = json.load(open(os.path.join(brut, "meta.json"), encoding="utf-8"))
+        meta = json.load(open(os.path.join(raw_value, "meta.json"), encoding="utf-8"))
     except (OSError, ValueError):
         pass
     vu = datetime.strptime(meta.get("moment") or datetime.now().strftime("%Y-%m-%d %H:%M"), "%Y-%m-%d %H:%M")
-    pm = next(iter(T.lire_jsonl(os.path.join(brut, "messages.jsonl"))), {})
-    if os.path.exists(os.path.join(brut, "studio.jsonl")):
-        pages = T.lire_jsonl(os.path.join(brut, "studio.jsonl"))
-        com = lire_studio(pages, vu, (compte.get("identifiant") or "").lstrip("@"), _registre(compte["id"])) \
+    pm = next(iter(T.read_jsonl(os.path.join(raw_value, "messages.jsonl"))), {})
+    if os.path.exists(os.path.join(raw_value, "studio.jsonl")):
+        pages = T.read_jsonl(os.path.join(raw_value, "studio.jsonl"))
+        com = read_studio(pages, vu, (account.get("identifiant") or "").lstrip("@"), _register(account["id"])) \
             if any("commentsV2" in p.get("url", "") for p in pages) else None
     else:
-        pc = next(iter(T.lire_jsonl(os.path.join(brut, "commentaires.jsonl"))), {})
-        com = lire_commentaires(pc.get("text") or "", vu) if pc else None
-    fils = {}
-    if os.path.exists(os.path.join(brut, "messages-dom.json")):
-        bm = json.load(open(os.path.join(brut, "messages-dom.json"), encoding="utf-8"))
-        msg, demandes, fils = lire_messages_dom(bm, vu) if (bm.get("liste") or {}).get("items") is not None else (None, 0, {})
+        pc = next(iter(T.read_jsonl(os.path.join(raw_value, "commentaires.jsonl"))), {})
+        com = read_comments(pc.get("text") or "", vu) if pc else None
+    threads = {}
+    if os.path.exists(os.path.join(raw_value, "messages-dom.json")):
+        bm = json.load(open(os.path.join(raw_value, "messages-dom.json"), encoding="utf-8"))
+        msg, requests, threads = read_dom_messages(bm, vu) if (bm.get("liste") or {}).get("items") is not None else (None, 0, {})
         if msg == [] and not (bm.get("liste") or {}).get("url", "").startswith("https://www.tiktok.com/messages"):
             msg = None
     else:
-        msg, demandes = lire_messages(pm.get("text") or "") if pm else (None, 0)
-    urls = [p.get("final_url") or "" for p in T.lire_jsonl(os.path.join(brut, "ouverture.jsonl"))] \
-        if os.path.exists(os.path.join(brut, "ouverture.jsonl")) else []
-    if os.path.exists(os.path.join(brut, "messages-dom.json")):
-        urls.append(((json.load(open(os.path.join(brut, "messages-dom.json"), encoding="utf-8")).get("liste") or {}).get("url") or ""))
+        msg, requests = read_messages(pm.get("text") or "") if pm else (None, 0)
+    urls = [p.get("final_url") or "" for p in T.read_jsonl(os.path.join(raw_value, "ouverture.jsonl"))] \
+        if os.path.exists(os.path.join(raw_value, "ouverture.jsonl")) else []
+    if os.path.exists(os.path.join(raw_value, "messages-dom.json")):
+        urls.append(((json.load(open(os.path.join(raw_value, "messages-dom.json"), encoding="utf-8")).get("liste") or {}).get("url") or ""))
     deconnecte = any("tiktok.com/login" in u for u in urls)
-    return {"vu": vu.strftime("%Y-%m-%d %H:%M"), "commentaires": com, "messages": msg, "demandes": demandes, "fils": fils,
+    return {"vu": vu.strftime("%Y-%m-%d %H:%M"), "commentaires": com, "messages": msg, "demandes": requests, "fils": threads,
             "deconnecte": deconnecte}
 
 
-STATUT_DISPARU = "disparu"
-PROTEGES_DISPARU = Y.MANUELS - {"réponse proposée"}
+GONE_STATUS = "disparu"
+GONE_PROTECTED = Y.MANUAL - {"réponse proposée"}
 
 
-def reponses_disparues(commentaires, registre, vu, debut_json):
+def gone_replies(comments_list, register, vu, debut_json):
     if not debut_json:
         return set()
-    lues = {}
-    for c in commentaires:
+    read_ones = {}
+    for c in comments_list:
         if c.get("parent"):
-            lues.setdefault(c["parent"], set()).add(c["id"])
-    complets = {c["id"] for c in commentaires if not c.get("parent") and c["id"] in lues and not c.get("_fil_incomplet")
-                and len(lues[c["id"]]) >= int(c.get("reponses") or 0)}
-    complets |= {c["id"] for c in commentaires if not c.get("parent") and c["id"] not in lues and not int(c.get("reponses") or 0)}
-    return {r["id"] for r in registre if r.get("parent") in complets and r["id"] not in lues.get(r["parent"], ())
+            read_ones.setdefault(c["parent"], set()).add(c["id"])
+    full_ones = {c["id"] for c in comments_list if not c.get("parent") and c["id"] in read_ones and not c.get("_fil_incomplet")
+                and len(read_ones[c["id"]]) >= int(c.get("reponses") or 0)}
+    full_ones |= {c["id"] for c in comments_list if not c.get("parent") and c["id"] not in read_ones and not int(c.get("reponses") or 0)}
+    return {r["id"] for r in register if r.get("parent") in full_ones and r["id"] not in read_ones.get(r["parent"], ())
             and r.get("releve", "") >= debut_json and r.get("date", "") <= vu}
 
 
-def fusionner_commentaires(compte_id, commentaires, vu, registre=None):
-    ancien = _registre(compte_id) if registre is None else registre
-    principaux = [c for c in commentaires if not c.get("parent")]
-    debut = _debut_json(compte_id)
-    partis = {x["id"] for xs in disparus(principaux, ancien, vu, debut).values() for x in xs}
-    partis |= reponses_disparues(commentaires, ancien, vu, debut)
-    revus = {r["id"] for r in ancien if (r.get("releve") or "") > vu}
-    partis -= revus
-    lignes, nouveaux = Y.fusionner(compte_id, [{k: v for k, v in c.items() if not k.startswith("_")} for c in commentaires])
+def merge_comments(account_id_value, comments_list, vu, register=None):
+    former = _register(account_id_value) if register is None else register
+    main_ones = [c for c in comments_list if not c.get("parent")]
+    debut = _json_start(account_id_value)
+    sent_items = {x["id"] for xs in gone(main_ones, former, vu, debut).values() for x in xs}
+    sent_items |= gone_replies(comments_list, former, vu, debut)
+    seen_again = {r["id"] for r in former if (r.get("releve") or "") > vu}
+    sent_items -= seen_again
+    rows_list, new_ones = Y.merge_in(account_id_value, [{k: v for k, v in c.items() if not k.startswith("_")} for c in comments_list])
     n = 0
-    for r in lignes:
-        if r["id"] in partis and r.get("statut") not in PROTEGES_DISPARU and r.get("statut") != STATUT_DISPARU:
-            r["statut"] = STATUT_DISPARU
+    for r in rows_list:
+        if r["id"] in sent_items and r.get("statut") not in GONE_PROTECTED and r.get("statut") != GONE_STATUS:
+            r["statut"] = GONE_STATUS
             n += 1
-    return lignes, nouveaux, n
+    return rows_list, new_ones, n
 
 
-PRIORITE_STATUT = ("réponse envoyée", "réponse proposée", "ignoré")
+STATUS_PRIORITY = ("réponse envoyée", "réponse proposée", "ignoré")
 
 
-def migrer_cid(compte, essai=True, journal=print, attente=()):
-    handle = (compte.get("identifiant") or "").lstrip("@")
-    id_cid, cid_ids = {}, {}
-    archives = []
-    for s in glob.glob(os.path.join(RACINE, "comptes", "releves-bruts", compte["id"], "*-interactions-t*", "studio.jsonl")):
+def migrate_cid(account, trial=True, journal=print, waiting=()):
+    handle = (account.get("identifiant") or "").lstrip("@")
+    cid_id, cid_ids = {}, {}
+    archive_list = []
+    for s in glob.glob(os.path.join(ROOT, "comptes", "releves-bruts", account["id"], "*-interactions-t*", "studio.jsonl")):
         try:
-            archives.append((json.load(open(os.path.join(os.path.dirname(s), "meta.json"), encoding="utf-8"))["moment"], s))
+            archive_list.append((json.load(open(os.path.join(os.path.dirname(s), "meta.json"), encoding="utf-8"))["moment"], s))
         except (OSError, ValueError, KeyError):
             pass
-    for moment, s in sorted(archives):
-        pages = T.lire_jsonl(s)
+    for moment, s in sorted(archive_list):
+        pages = T.read_jsonl(s)
         if any("commentsV2" in p.get("url", "") for p in pages):
-            for l in lire_studio(pages, datetime.strptime(moment, "%Y-%m-%d %H:%M"), handle):
+            for l in read_studio(pages, datetime.strptime(moment, "%Y-%m-%d %H:%M"), handle):
                 if l.get("cid"):
-                    id_cid.setdefault(l["id"], set()).add(l["cid"])
+                    cid_id.setdefault(l["id"], set()).add(l["cid"])
                     cid_ids.setdefault(l["cid"], set()).add(l["id"])
-    avant = _registre(compte["id"])
-    lignes = [dict(r) for r in avant]
-    rapport = []
-    for r in lignes:
-        cs = id_cid.get(r["id"], set())
+    before = _register(account["id"])
+    rows_list = [dict(r) for r in before]
+    report = []
+    for r in rows_list:
+        cs = cid_id.get(r["id"], set())
         if len(cs) == 1 and not r.get("cid"):
             r["cid"] = next(iter(cs))
         elif len(cs) > 1:
-            rapport.append(f"{r['id']} ({r.get('auteur')}): same fingerprint for {len(cs)} comments, no cid written")
-    envoyes = {e["ref"].split("|", 2)[2] for e in T.lire_jsonl(os.path.join(Y.DOSSIER, "envois.jsonl"))
-               if e.get("ref", "").startswith(f"{compte['id']}|ttc|")}
-    groupes = {}
-    for r in lignes:
+            report.append(f"{r['id']} ({r.get('auteur')}): same fingerprint for {len(cs)} comments, no cid written")
+    sent_ones = {e["ref"].split("|", 2)[2] for e in T.read_jsonl(os.path.join(Y.FOLDER, "envois.jsonl"))
+               if e.get("ref", "").startswith(f"{account['id']}|ttc|")}
+    groups = {}
+    for r in rows_list:
         if r.get("cid"):
-            groupes.setdefault(r["cid"], []).append(r)
-    partis, parent_de = set(), {}
-    for cid, g in groupes.items():
+            groups.setdefault(r["cid"], []).append(r)
+    sent_items, parent_of = set(), {}
+    for cid, g in groups.items():
         if len(g) < 2:
             continue
-        refs = [r["id"] for r in g if r["id"] in envoyes or r["id"] in attente]
+        refs = [r["id"] for r in g if r["id"] in sent_ones or r["id"] in waiting]
         if len(refs) > 1:
-            rapport.append(f"cid {cid}: {len(refs)} rows referenced by a sent reply (envois.jsonl) or a pending draft "
+            report.append(f"cid {cid}: {len(refs)} rows referenced by a sent reply (envois.jsonl) or a pending draft "
                            f"(Routines) ({', '.join(refs)}): NOT merged")
             continue
         g.sort(key=lambda r: (r.get("releve", ""), r.get("date", "")))
         recent = g[-1]
-        garde = next((r for r in g if r["id"] in envoyes), None) or next(
-            (r for r in g if r["id"] in attente), None) or next(
-            (r for r in reversed(g) if r.get("statut") in Y.MANUELS), None) or recent
-        statut = next((x for x in PRIORITE_STATUT if any(r.get("statut") == x for r in g)), recent.get("statut"))
-        rapport.append(f"cid {cid}: " + " + ".join(f"{r['id']} {r.get('auteur')} [{r.get('statut')}]" for r in g)
-                       + f" -> {garde['id']} {recent.get('auteur')} [{statut}]")
-        for k in Y.CHAMPS:
+        keep_it = next((r for r in g if r["id"] in sent_ones), None) or next(
+            (r for r in g if r["id"] in waiting), None) or next(
+            (r for r in reversed(g) if r.get("statut") in Y.MANUAL), None) or recent
+        status = next((x for x in STATUS_PRIORITY if any(r.get("statut") == x for r in g)), recent.get("statut"))
+        report.append(f"cid {cid}: " + " + ".join(f"{r['id']} {r.get('auteur')} [{r.get('statut')}]" for r in g)
+                       + f" -> {keep_it['id']} {recent.get('auteur')} [{status}]")
+        for k in Y.FIELDS:
             if k != "id":
-                garde[k] = recent.get(k, "")
-        garde["statut"] = statut
+                keep_it[k] = recent.get(k, "")
+        keep_it["statut"] = status
         for r in g:
-            if r is not garde:
-                partis.add(r["id"])
-                parent_de[r["id"]] = garde["id"]
-    for r in lignes:
-        if r.get("parent") in parent_de:
-            rapport.append(f"reply {r['id']}: parent {r['parent']} -> {parent_de[r['parent']]}")
-            r["parent"] = parent_de[r["parent"]]
-    apres = sorted((r for r in lignes if r["id"] not in partis), key=lambda r: (r["date"], r["id"]), reverse=True)
-    if not essai and (apres != avant):
-        sauve = os.path.join(Y.DOSSIER, "sauvegardes", f"{compte['id']}-{datetime.now().strftime('%Y%m%d-%H%M')}-avant-cid.tsv")
-        os.makedirs(os.path.dirname(sauve), exist_ok=True)
-        shutil.copy2(Y.chemin(compte["id"]), sauve)
-        journal(f"{compte['id']}: backup {sauve}")
-        Y.ecrire(compte["id"], apres)
-    return avant, apres, rapport
+            if r is not keep_it:
+                sent_items.add(r["id"])
+                parent_of[r["id"]] = keep_it["id"]
+    for r in rows_list:
+        if r.get("parent") in parent_of:
+            report.append(f"reply {r['id']}: parent {r['parent']} -> {parent_of[r['parent']]}")
+            r["parent"] = parent_of[r["parent"]]
+    after_item = sorted((r for r in rows_list if r["id"] not in sent_items), key=lambda r: (r["date"], r["id"]), reverse=True)
+    if not trial and (after_item != before):
+        saved = os.path.join(Y.FOLDER, "sauvegardes", f"{account['id']}-{datetime.now().strftime('%Y%m%d-%H%M')}-avant-cid.tsv")
+        os.makedirs(os.path.dirname(saved), exist_ok=True)
+        shutil.copy2(Y.file_path(account["id"]), saved)
+        journal(f"{account['id']}: backup {saved}")
+        Y.write(account["id"], after_item)
+    return before, after_item, report
 
 
-def ecrire(compte, res, essai):
-    bilan = [f"{compte['id']}:"]
+def write(account, res, trial):
+    summary = [f"{account['id']}:"]
     if res.get("deconnecte"):
-        bilan.append(f"logged out of TikTok in browser-agents profile {compte.get('profil_agents') or '?'}"
+        summary.append(f"logged out of TikTok in browser-agents profile {account.get('profil_agents') or '?'}"
                      " (pages redirected to the login): reconnect it (« Se reconnecter », you type the password);")
     if res["commentaires"] is None:
-        bilan.append("Comments page unreadable (login? language?)")
+        summary.append("Comments page unreadable (login? language?)")
     else:
-        with Y.verrou():
-            lignes, nouveaux, partis = fusionner_commentaires(compte["id"], res["commentaires"], res["vu"])
-            if not essai:
-                Y.ecrire(compte["id"], lignes)
-        att = [r for r in lignes if r["statut"] == "à répondre"]
-        n_rep = sum(1 for c in res["commentaires"] if c.get("parent"))
-        bilan.append(f"{C.pl(len(res['commentaires']) - n_rep, 'comment')} read"
-                     + (f" and {C.pl(n_rep, 'reply', 'replies')} in the threads" if n_rep else "")
-                     + f", {nouveaux} new, {len(att)} to answer"
-                     + (f", {partis} gone from Studio" if partis else "") + ";")
+        with Y.lock_path():
+            rows_list, new_ones, sent_items = merge_comments(account["id"], res["commentaires"], res["vu"])
+            if not trial:
+                Y.write(account["id"], rows_list)
+        att = [r for r in rows_list if r["statut"] == "à répondre"]
+        n_replies = sum(1 for c in res["commentaires"] if c.get("parent"))
+        summary.append(f"{C.pl(len(res['commentaires']) - n_replies, 'comment')} read"
+                     + (f" and {C.pl(n_replies, 'reply', 'replies')} in the threads" if n_replies else "")
+                     + f", {new_ones} new, {len(att)} to answer"
+                     + (f", {sent_items} gone from Studio" if sent_items else "") + ";")
         if res.get("controle"):
-            bilan.append(res["controle"] + ";")
+            summary.append(res["controle"] + ";")
     if res["messages"] is None:
-        bilan.append("message inbox unreadable")
+        summary.append("message inbox unreadable")
     else:
-        with Y.verrou():
+        with Y.lock_path():
             if res.get("fils") is not None and (res["fils"] or any("non_lu" in m for m in res["messages"])):
-                lignes, nouveaux = fusionner_messages_dom(compte["id"], res["messages"], res["fils"], res["vu"])
-                if not essai:
-                    tous = lire_fils(compte["id"])
-                    ech = tous.get("_echecs", {})
-                    for nom, err in res["fils"].get("_echecs", {}).items():
-                        ech[nom] = {"n": int((ech.get(nom) or {}).get("n", 0)) + 1, "erreur": err, "le": res["vu"]}
-                    for nom, f in res["fils"].items():
-                        if nom == "_echecs":
+                rows_list, new_ones = merge_dom_messages(account["id"], res["messages"], res["fils"], res["vu"])
+                if not trial:
+                    all_of = read_threads(account["id"])
+                    failure_map = all_of.get("_echecs", {})
+                    for name_value, err in res["fils"].get("_echecs", {}).items():
+                        failure_map[name_value] = {"n": int((failure_map.get(name_value) or {}).get("n", 0)) + 1, "erreur": err, "le": res["vu"]}
+                    for name_value, f in res["fils"].items():
+                        if name_value == "_echecs":
                             continue
-                        cle = cle_conversation(f)
-                        if f.get("lu_le", "") >= (tous.get(cle) or {}).get("lu_le", ""):
-                            tous[cle] = f
-                            vieux = tous.get(nom)
-                            if cle != nom and vieux is not None and cle_conversation(vieux) == cle:
-                                del tous[nom]
-                            ech.pop(nom, None)
-                    tous["_echecs"] = ech
-                    tmp = chemin_fils(compte["id"]) + f".{os.getpid()}.tmp"
+                        key_name = conversation_key(f)
+                        if f.get("lu_le", "") >= (all_of.get(key_name) or {}).get("lu_le", ""):
+                            all_of[key_name] = f
+                            stale = all_of.get(name_value)
+                            if key_name != name_value and stale is not None and conversation_key(stale) == key_name:
+                                del all_of[name_value]
+                            failure_map.pop(name_value, None)
+                    all_of["_echecs"] = failure_map
+                    tmp = threads_path(account["id"]) + f".{os.getpid()}.tmp"
                     with open(tmp, "w", encoding="utf-8") as f:
-                        json.dump(tous, f, ensure_ascii=False, indent=1)
-                    os.replace(tmp, chemin_fils(compte["id"]))
+                        json.dump(all_of, f, ensure_ascii=False, indent=1)
+                    os.replace(tmp, threads_path(account["id"]))
             else:
-                lignes, nouveaux = fusionner_messages(compte["id"], res["messages"], res["vu"])
-            if not essai:
-                ecrire_messages(compte["id"], lignes)
-        n_dem = sum(1 for m in res["messages"] if m.get("demande"))
-        lues = [n for n in (res.get("fils") or {}) if n != "_echecs"]
-        rates = list(((res.get("fils") or {}).get("_echecs") or {}))
-        bilan.append((f"{C.pl(len(lues), 'conversation')} opened and read, " if lues else "")
-                     + (f"{len(rates)} could not be opened ({', '.join(rates[:4])}), " if rates else "")
-                     + f"{C.pl(len(res['messages']) - n_dem, 'conversation')}, {len(nouveaux)} with news"
-                     + (f" ({', '.join(nouveaux[:6])})" if nouveaux else "")
+                rows_list, new_ones = merge_messages(account["id"], res["messages"], res["vu"])
+            if not trial:
+                write_messages(account["id"], rows_list)
+        n_requests = sum(1 for m in res["messages"] if m.get("demande"))
+        read_ones = [n for n in (res.get("fils") or {}) if n != "_echecs"]
+        failed_names = list(((res.get("fils") or {}).get("_echecs") or {}))
+        summary.append((f"{C.pl(len(read_ones), 'conversation')} opened and read, " if read_ones else "")
+                     + (f"{len(failed_names)} could not be opened ({', '.join(failed_names[:4])}), " if failed_names else "")
+                     + f"{C.pl(len(res['messages']) - n_requests, 'conversation')}, {len(new_ones)} with news"
+                     + (f" ({', '.join(new_ones[:6])})" if new_ones else "")
                      + (f", {C.pl(res['demandes'], 'message request')} pending" if res["demandes"] else ""))
-    print(" ".join(bilan) + (" (dry run: nothing written)" if essai else ""))
+    print(" ".join(summary) + (" (dry run: nothing written)" if trial else ""))
     return res["commentaires"] is not None and res["messages"] is not None
 
 
-COUPURE = None
+CUT = None
 
 
-def _coupure(e):
+def _cut(e):
     return isinstance(e, (ConnectionError, TimeoutError)) or type(e).__name__.startswith("ConnectionClosed")
 
 
-def relever(compte, essai=False):
-    global COUPURE
-    COUPURE = None
-    if not compte.get("profil_agents"):
-        print(f"{compte['id']}: no browser-agents profile")
+def take_reading(account, trial=False):
+    global CUT
+    CUT = None
+    if not account.get("profil_agents"):
+        print(f"{account['id']}: no browser-agents profile")
         return False
-    if essai:
-        print(f"{compte['id']}: dry run: a browser-agents task (profile {compte['profil_agents']}, TikTok Studio comments and messages) "
-              f"would read {compte.get('identifiant')}; none created, nothing read")
+    if trial:
+        print(f"{account['id']}: dry run: a browser-agents task (profile {account['profil_agents']}, TikTok Studio comments and messages) "
+              f"would read {account.get('identifiant')}; none created, nothing read")
         return True
     try:
-        tache = T.admin("task", "add", compte["profil_agents"],
-                        f"[relevé auto] {compte.get('identifiant')} : commentaires et messages, lecture seule (tableau du contenu)",
+        task_item = T.admin("task", "add", account["profil_agents"],
+                        f"[relevé auto] {account.get('identifiant')} : commentaires et messages, lecture seule (tableau du contenu)",
                         "--sites", "tiktok.com", "--egress", "home", "--quiet").strip().splitlines()[-1].strip()
     except Exception as e:
-        print(f"{compte['id']}: browser-agents task could not be created ({str(e)[-200:]})")
+        print(f"{account['id']}: browser-agents task could not be created ({str(e)[-200:]})")
         return False
     moment = datetime.now().strftime("%Y-%m-%d %H:%M")
-    brut = tempfile.mkdtemp(prefix=f"interactions-{compte['id']}-") if essai else os.path.join(
-        RACINE, "comptes", "releves-bruts", compte["id"], f"{moment[:10]}-interactions-t{tache}")
-    os.makedirs(brut, exist_ok=True)
+    raw_value = tempfile.mkdtemp(prefix=f"interactions-{account['id']}-") if trial else os.path.join(
+        ROOT, "comptes", "releves-bruts", account["id"], f"{moment[:10]}-interactions-t{task_item}")
+    os.makedirs(raw_value, exist_ok=True)
     try:
-        with open(os.path.join(brut, "meta.json"), "w", encoding="utf-8") as f:
-            json.dump({"compte": compte["id"], "tache": tache, "moment": moment}, f)
-        lu = T.lire(tache, [STUDIO], os.path.join(brut, "ouverture.jsonl"), "--text-chars", "300")
-        if not lu or lu[0].get("needs") or "tiktokstudio" not in (lu[0].get("final_url") or ""):
-            raise RuntimeError(f"TikTok Studio pas ouvert (connexion ?) : {(lu[0] if lu else {}).get('final_url', 'aucune page')}")
-        ancien = {l["id"]: l for l in C.lire_tsv(Y.chemin(compte["id"]))} if os.path.exists(Y.chemin(compte["id"])) else {}
-        handle = (compte.get("identifiant") or "").lstrip("@")
+        with open(os.path.join(raw_value, "meta.json"), "w", encoding="utf-8") as f:
+            json.dump({"compte": account["id"], "tache": task_item, "moment": moment}, f)
+        read_value = T.read_it(task_item, [STUDIO], os.path.join(raw_value, "ouverture.jsonl"), "--text-chars", "300")
+        if not read_value or read_value[0].get("needs") or "tiktokstudio" not in (read_value[0].get("final_url") or ""):
+            raise RuntimeError(f"TikTok Studio pas ouvert (connexion ?) : {(read_value[0] if read_value else {}).get('final_url', 'aucune page')}")
+        former = {l["id"]: l for l in C.read_tsv(Y.file_path(account["id"]))} if os.path.exists(Y.file_path(account["id"])) else {}
+        handle = (account.get("identifiant") or "").lstrip("@")
 
-        racine = lambda i: (ancien.get(i) or {}).get("parent") or i
-        suivis = {racine(e["ref"].split("|", 2)[2]) for e in T.lire_jsonl(os.path.join(Y.DOSSIER, "envois.jsonl"))
-                  if e.get("etat") == "envoye" and e.get("ref", "").startswith(f"{compte['id']}|ttc|")}
-        for l in ancien.values():
+        root_dir = lambda i: (former.get(i) or {}).get("parent") or i
+        tracked = {root_dir(e["ref"].split("|", 2)[2]) for e in T.read_jsonl(os.path.join(Y.FOLDER, "envois.jsonl"))
+                  if e.get("etat") == "envoye" and e.get("ref", "").startswith(f"{account['id']}|ttc|")}
+        for l in former.values():
             if l.get("parent") and l.get("statut") == "de la chaîne":
-                suivis.add(l["parent"])
+                tracked.add(l["parent"])
         try:
-            suivis -= Y.suivis_arretes(compte["id"])["fils"]
+            tracked -= Y.stopped_tracking(account["id"])["fils"]
         except Exception as e:
-            print(f"{compte['id']}: list of stopped conversations unreadable ({str(e)[-120:]}): no thread expanded")
-            suivis = set()
+            print(f"{account['id']}: list of stopped conversations unreadable ({str(e)[-120:]}): no thread expanded")
+            tracked = set()
 
-        gardees = capter_studio(tache, lambda principaux: fils_a_deplier(principaux, ancien, suivis),
-                                lambda m: print(f"{compte['id']}: {m}"))
-        with open(os.path.join(brut, "studio.jsonl"), "w", encoding="utf-8") as f:
-            for g in gardees:
+        kept_ones = capture_studio(task_item, lambda main_ones: threads_to_expand(main_ones, former, tracked),
+                                lambda m: print(f"{account['id']}: {m}"))
+        with open(os.path.join(raw_value, "studio.jsonl"), "w", encoding="utf-8") as f:
+            for g in kept_ones:
                 f.write(json.dumps(g, ensure_ascii=False) + "\n")
         try:
-            arretees = Y.suivis_arretes(compte["id"])["conversations"]
+            stopped_ones = Y.stopped_tracking(account["id"])["conversations"]
         except Exception as e:
-            print(f"{compte['id']}: list of stopped conversations unreadable ({str(e)[-120:]}): no conversation opened")
-            arretees = None
-        choix = a_ouvrir_messages(compte["id"], arretees or ())
-        bm = capter_messages(tache, (lambda items, dem: []) if arretees is None else choix,
-                             lambda m: print(f"{compte['id']}: {m}"))
-        with open(os.path.join(brut, "messages-dom.json"), "w", encoding="utf-8") as f:
+            print(f"{account['id']}: list of stopped conversations unreadable ({str(e)[-120:]}): no conversation opened")
+            stopped_ones = None
+        choice = messages_to_open(account["id"], stopped_ones or ())
+        bm = capture_messages(task_item, (lambda items, request_item: []) if stopped_ones is None else choice,
+                             lambda m: print(f"{account['id']}: {m}"))
+        with open(os.path.join(raw_value, "messages-dom.json"), "w", encoding="utf-8") as f:
             json.dump(bm, f, ensure_ascii=False, indent=1)
-        res = analyser(compte, brut)
-        ecart = 0
+        res = analyze(account, raw_value)
+        gap = 0
         if res["commentaires"] is not None:
-            res["controle"], ecart = controle(compte, [c for c in res["commentaires"] if not c["parent"]], brut)
-        ok = ecrire(compte, res, essai)
-        if ecart:
-            print(f"{compte['id']}: {C.pl(ecart, 'comment')} reported by the TikTok API on one video and missing from Studio: "
+            res["controle"], gap = control_item(account, [c for c in res["commentaires"] if not c["parent"]], raw_value)
+        ok = write(account, res, trial)
+        if gap:
+            print(f"{account['id']}: {C.pl(gap, 'comment')} reported by the TikTok API on one video and missing from Studio: "
                   "reading to check (comptes/releves-bruts/…/controle.json)")
             ok = False
-        T.admin("task", "set", tache, "termine" if ok else "echec")
+        T.admin("task", "set", task_item, "termine" if ok else "echec")
         return ok
     except Exception as e:
-        COUPURE = e if _coupure(e) else None
-        print(f"{compte['id']}: update interrupted: {type(e).__name__} {str(e)[-300:]}")
+        CUT = e if _cut(e) else None
+        print(f"{account['id']}: update interrupted: {type(e).__name__} {str(e)[-300:]}")
         try:
-            T.admin("task", "set", tache, "echec", "--detail", str(e)[-300:])
+            T.admin("task", "set", task_item, "echec", "--detail", str(e)[-300:])
         except Exception:
             pass
         return False
     finally:
-        if essai:
-            shutil.rmtree(brut, ignore_errors=True)
+        if trial:
+            shutil.rmtree(raw_value, ignore_errors=True)
 
 
 def main():
@@ -1101,45 +1102,47 @@ def main():
                     help="one-off: add TikTok comment ids to an older registry and merge duplicates (backup first)")
     a = ap.parse_args(cli.translate(None, {"--tous": "--all", "--essai": "--dry-run", "--rejouer": "--replay",
                                            "--migrer-cid": "--migrate-cid"}))
-    T.A_BLANC = a.essai
+    T.DRY_RUN = a.essai
     if a.migrer_cid:
         try:
-            attente = [b["ref"] for b in Y.brouillons_en_attente()]
+            waiting = [b["ref"] for b in Y.pending_drafts()]
         except Exception as e:
             sys.exit(f"pending drafts unreadable in Routines ({str(e)[-160:]}): nothing migrated")
-        for c in T.comptes_vises(a.comptes, a.tous):
-            ids = {r.split("|", 2)[2] for r in attente if r.startswith(f"{c['id']}|ttc|")}
-            with Y.verrou():
-                avant, apres, rapport = migrer_cid(c, a.essai, attente=ids)
-            print(f"{c['id']}: {len(avant)} rows -> {len(apres)}, {sum(1 for r in apres if r.get('cid'))} with cid"
+        for c in T.targeted_accounts(a.comptes, a.tous):
+            ids = {r.split("|", 2)[2] for r in waiting if r.startswith(f"{c['id']}|ttc|")}
+            with Y.lock_path():
+                before, after_item, report = migrate_cid(c, a.essai, waiting=ids)
+            print(f"{c['id']}: {len(before)} rows -> {len(after_item)}, {sum(1 for r in after_item if r.get('cid'))} with cid"
                   + (" (dry run: nothing written)" if a.essai else ""))
-            for l in rapport:
+            for l in report:
                 print("  " + l)
         return
     if a.rejouer:
-        (c,) = T.comptes_vises(a.comptes, False)
-        ecrire(c, analyser(c, a.rejouer), a.essai)
+        (c,) = T.targeted_accounts(a.comptes, False)
+        write(c, analyze(c, a.rejouer), a.essai)
         return
-    vises = T.comptes_vises(a.comptes, a.tous)
-    coupes_ids = {c["id"] for c in vises} - {c["id"] for c in Y.sans_coupes(vises)}
-    cs = [c for c in vises if not c.get("hors_service") and c["id"] not in coupes_ids]
-    for c in vises:
+    aimed_ones = T.targeted_accounts(a.comptes, a.tous)
+    cut_ids = {c["id"] for c in aimed_ones} - {c["id"] for c in Y.without_cuts(aimed_ones)}
+    cs = [c for c in aimed_ones if not c.get("hors_service") and c["id"] not in cut_ids]
+    for c in aimed_ones:
         if c.get("hors_service"):
             print(f"{c['id']}: down, skipped ({c['hors_service']})")
-    if vises and not cs:
+    if aimed_ones and not cs:
         return
     if not cs:
         sys.exit("No TikTok account to check.")
     ok = 0
     for c in cs:
-        bon = relever(c, a.essai)
-        if not bon and COUPURE is not None:
+        good_one = take_reading(c, a.essai)
+        if not good_one and CUT is not None:
             print(f"{c['id']}: connection lost, retrying in 30 s")
             time.sleep(30)
-            bon = relever(c, a.essai)
-        ok += bool(bon)
+            good_one = take_reading(c, a.essai)
+        ok += bool(good_one)
     sys.exit(0 if ok == len(cs) else 1)
 
+
+former_names.install(__name__)
 
 if __name__ == "__main__":
     main()

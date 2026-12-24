@@ -18,7 +18,7 @@ class Reply(io.BytesIO):
 
 class Graph(unittest.TestCase):
     def setUp(self):
-        root = collect.RACINE
+        root = collect.ROOT
         registry = os.path.join(root, "lantern-stories", "publications.tsv")
         accounts = os.path.join(root, "comptes", "comptes.tsv")
         for path in (registry, accounts):
@@ -35,12 +35,12 @@ class Graph(unittest.TestCase):
             f.write(b"0123456789")
         with open(self.caption, "w") as f:
             f.write("A lantern story. #night")
-        for patch in (mock.patch.dict(meta_api.CLES, ACCOUNTS, clear=True), mock.patch.object(meta_api, "ENV", env),
+        for patch in (mock.patch.dict(meta_api.KEYS, ACCOUNTS, clear=True), mock.patch.object(meta_api, "ENV", env),
                       mock.patch.object(urllib.request, "urlopen", self.fake), mock.patch.object(meta_api.time, "sleep"),
                       mock.patch.object(P, "duree_s", lambda path: 20.0)):
             patch.start()
             self.addCleanup(patch.stop)
-        P.ecrire_file([])
+        P.write_queue([])
         self.sent, self.fail = [], None
 
     def restore(self, path, text):
@@ -84,14 +84,14 @@ class Graph(unittest.TestCase):
         for i in (1, 2):
             images.append(os.path.join(test_board.TMP, f"slide-{i}.jpg"))
             Image.new("RGB", (1080, 1350)).save(images[-1])
-        self.assertIsNone(P.refus_images(images))
+        self.assertIsNone(P.image_refusal(images))
         with mock.patch.object(P.time, "sleep"):
-            state, link, difference = P.envoyer_carrousel({"id": "fb-lantern"}, images, "Two slides.")
+            state, link, difference = P.send_carousel({"id": "fb-lantern"}, images, "Two slides.")
             self.assertEqual((state, link, difference), ("publiée", "https://www.facebook.com/1/posts/2", None))
             self.assertEqual([s[2] for s in self.sent], ["PAGE/photos", "PAGE/photos", "PAGE/feed", "1_2"])
             self.sent.clear()
             self.fail = None
-            state, container, _ = P.envoyer_carrousel({"id": "ig-lantern"}, images, "Two slides.", publier=False)
+            state, container, _ = P.send_carousel({"id": "ig-lantern"}, images, "Two slides.", publish_it=False)
         self.assertEqual((state, container), ("ready", "container"))
         self.assertEqual([s[2] for s in self.sent],
                          ["PAGE/photos", "PAGE/photos", "ph1", "ph2", "IG/media", "IG/media", "IG/media", "container"])
@@ -134,27 +134,27 @@ class Graph(unittest.TestCase):
     def test_instagram_is_queued_then_published(self):
         code, out = self.reel("ig-lantern", "--when", LATER)
         self.assertEqual((code, self.sent), (0, []), out)
-        entry = P.lire_file()[0]
+        entry = P.read_queue()[0]
         self.assertEqual((entry["compte"], entry["quand"], entry["fait"], entry["ia"]), ("ig-lantern", LATER, False, True))
         entry["quand"] = time.strftime("%Y-%m-%d %H:%M", time.gmtime(time.time() - 300))
-        P.ecrire_file([entry])
+        P.write_queue([entry])
         code, out = self.run_cli("--file-echue")
         self.assertEqual(code, 0, out)
-        self.assertIs(P.lire_file()[0]["fait"], True)
+        self.assertIs(P.read_queue()[0]["fait"], True)
         self.assertEqual(self.sent[-2][2], "IG/media_publish")
 
     def test_refused_token_keeps_the_entry_without_counting(self):
         entry = {"compte": "ig-lantern", "projet": "lantern-stories", "contenu": "ep06-salt-and-lantern-light", "legende": "x",
                  "fichier": self.video, "quand": time.strftime("%Y-%m-%d %H:%M", time.gmtime(time.time() - 300)), "fait": False}
-        P.ecrire_file([entry])
+        P.write_queue([entry])
         self.fail = (401, {"code": 190, "message": "session invalidated"})
         code, _out = self.run_cli("--queue-due")
-        kept = P.lire_file()[0]
+        kept = P.read_queue()[0]
         self.assertEqual((code, kept["fait"], kept["attente"], kept.get("essais")), (1, False, "jetons refusés", None))
 
     def test_tiktok_reader_pages_through_public_posts(self):
-        os.makedirs(tiktok_api.SECRETS, exist_ok=True)
-        with open(tiktok_api.chemin("tt-lantern"), "w") as f:
+        os.makedirs(tiktok_api.SECRET_DIR, exist_ok=True)
+        with open(tiktok_api.file_path("tt-lantern"), "w") as f:
             json.dump({"access_token": "a", "access_expire": time.time() + 600}, f)
         calls = []
 
@@ -164,7 +164,7 @@ class Graph(unittest.TestCase):
             return Reply({"data": {"videos": [{"id": str(len(calls))}], "has_more": more, "cursor": 5}})
 
         with mock.patch.object(urllib.request, "urlopen", fake):
-            self.assertEqual(len(tiktok_api.lire({"id": "tt-lantern"})["videos"]), 2)
+            self.assertEqual(len(tiktok_api.read_it({"id": "tt-lantern"})["videos"]), 2)
         self.assertEqual(calls, [("GET", "user/info/", None), ("POST", "video/list/", {"max_count": 20}),
                                  ("POST", "video/list/", {"max_count": 20, "cursor": 5})])
 

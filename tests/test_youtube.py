@@ -16,11 +16,11 @@ class Reply(io.BytesIO):
 
 class Publisher(unittest.TestCase):
     def setUp(self):
-        registry = os.path.join(collect.RACINE, "orbit-facts", "publications.tsv")
+        registry = os.path.join(collect.ROOT, "orbit-facts", "publications.tsv")
         with open(registry) as f:
             before = f.read()
         self.addCleanup(lambda: open(registry, "w").write(before))
-        os.makedirs(youtube_api.SECRETS, exist_ok=True)
+        os.makedirs(youtube_api.SECRET_DIR, exist_ok=True)
         with open(youtube_api.token_path("yt-orbit"), "w") as f:
             json.dump({"client_id": "i", "client_secret": "s", "refresh_token": "r"}, f)
         self.video = os.path.join(test_board.TMP, "v.mp4")
@@ -59,7 +59,7 @@ class Publisher(unittest.TestCase):
         self.assertEqual(self.sent, [])
 
     def test_unrecordable_upload_is_refused_before_sending(self):
-        path = os.path.join(collect.RACINE, "orbit-facts", "publications.tsv")
+        path = os.path.join(collect.ROOT, "orbit-facts", "publications.tsv")
         with open(path) as f:
             before = f.read()
         with open(path, "w") as f:
@@ -78,27 +78,27 @@ class Publisher(unittest.TestCase):
     def test_limit_queues_the_upload(self):
         self.limit = True
         self.assertIn("queued", self.run_publish("--quand", "2035-01-01 10:00"))
-        self.assertEqual(P.lire_file()[0]["compte"], "yt-orbit")
-        P.ecrire_file([])
+        self.assertEqual(P.read_queue()[0]["compte"], "yt-orbit")
+        P.write_queue([])
 
     def test_retry_drops_what_is_not_a_limit(self):
         entry = {"compte": "yt-orbit", "projet": "orbit-facts", "contenu": "ep01-why-the-moon-drifts-away",
                  "fichier": self.video, "legende": self.caption, "titre": None, "quand": "2035-01-01 10:00"}
-        P.ecrire_file([entry])
+        P.write_queue([entry])
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertFalse(P.retry_queue())     # already posted: never kept for another try
-        self.assertEqual(P.lire_file(), [])
+        self.assertEqual(P.read_queue(), [])
 
     def test_schedule_then_release(self):
         self.assertIs(self.run_publish("--quand", "2035-01-01 10:00"), True)
-        self.assertEqual(P.lire_file(P.SORTIES)[0]["id"], "abcdefghijk")
-        posted = [p for p in collect.collecter()["publications"] if "abcdefghijk" in p["url"]]
+        self.assertEqual(P.read_queue(P.OUTPUTS)[0]["id"], "abcdefghijk")
+        posted = [p for p in collect.collect_all()["publications"] if "abcdefghijk" in p["url"]]
         self.assertEqual(posted[0]["etat"], "programmée")
         calls = []
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertTrue(P.release_due(now=P.instant("2035-01-01 10:01").timestamp(), change=lambda *a: calls.append(a) or ("private", "public")))
         self.assertEqual(calls, [("yt-orbit", "abcdefghijk", True)])
-        self.assertEqual(P.lire_file(P.SORTIES), [])
+        self.assertEqual(P.read_queue(P.OUTPUTS), [])
 
 
 if __name__ == "__main__":

@@ -52,7 +52,7 @@ class Plugins(unittest.TestCase):
                        lambda cs: {"niveau": "info", "regle": "marked", "titre": "marked", "comptes": [c["id"] for c in cs]})
         with mock.patch.object(plugins, "ACCOUNT_ENRICHERS", [lambda out, row: out.update(marked=True)]), \
                 mock.patch.object(plugins, "ACCOUNT_RULES", [rule]):
-            registry = accounts.Registre(self.tmp.name, lambda v: int(v) if v else None)
-            out, alerts, _ = accounts.calculer(registry, [])
+            registry = accounts.Register(self.tmp.name, lambda v: int(v) if v else None)
+            out, alerts, _ = accounts.compute(registry, [])
         self.assertIn("marked", [a["regle"] for a in alerts])
         self.assertIn("marked", out[0]["alertes"])

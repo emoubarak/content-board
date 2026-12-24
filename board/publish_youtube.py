@@ -24,8 +24,8 @@ import argparse, json, os, re, shlex, subprocess, sys, tempfile, time, urllib.er
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-ICI = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, ICI)
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 import cli  # noqa: E402
 import config  # noqa: E402
 import accounts  # noqa: E402
@@ -34,13 +34,14 @@ import offline  # noqa: E402
 import posting  # noqa: E402
 import youtube_api  # noqa: E402
 import storage  # noqa: E402
+import former_names  # noqa: E402
 
 ZONE = ZoneInfo(config.get("BOARD_TIMEZONE", "UTC"))
 LEAD_S = 15 * 60
 UPLOAD = "https://www.googleapis.com/upload/youtube/v3/videos"
 STATE = config.get("BOARD_YOUTUBE_STATE", os.path.join(config.STATE, "youtube"))
 FILE = os.path.join(STATE, "file.jsonl")          # queued uploads
-SORTIES = os.path.join(STATE, "sorties.jsonl")    # private videos waiting for their release time
+OUTPUTS = os.path.join(STATE, "sorties.jsonl")    # private videos waiting for their release time
 YT_AI = re.compile(r"YouTube\s+(?:IA|AI)\s*[:=]\s*(oui|non|yes|no)\b", re.I)
 LIMITS = ("uploadLimitExceeded", "quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded")
 
@@ -53,7 +54,7 @@ class Refused(Exception):
     pass
 
 
-def lire_file(path=None):
+def read_queue(path=None):
     try:
         with open(path or FILE, encoding="utf-8") as f:
             return [json.loads(line) for line in f if line.strip()]
@@ -61,7 +62,7 @@ def lire_file(path=None):
         return []
 
 
-def ecrire_file(rows, path=None):
+def write_queue(rows, path=None):
     path = path or FILE
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".tmp", "w", encoding="utf-8") as f:
@@ -95,8 +96,8 @@ def description_of(caption, link):
 
 
 def stopped_accounts():
-    registry = accounts.Registre(collect.RACINE, collect.nombre)
-    return {c["id"] for c in registry.comptes if c.get("statut") in offline.ARRETES} | set(offline.lire())
+    registry = accounts.Register(collect.ROOT, collect.number)
+    return {c["id"] for c in registry.accounts_list if c.get("statut") in offline.STOPPED_SET} | set(offline.read_it())
 
 
 def set_visibility(account_id, video_id, public):
@@ -121,7 +122,7 @@ def release_due(now=None, change=set_visibility):
     """Make the due videos public. True if none failed; failures stay in the queue."""
     now = time.time() if now is None else now
     left, ok, stopped = [], True, stopped_accounts()
-    for x in lire_file(SORTIES):
+    for x in read_queue(OUTPUTS):
         if instant(x["quand"]).timestamp() > now or x["compte"] in stopped:
             left.append(x)
             continue
@@ -136,7 +137,7 @@ def release_due(now=None, change=set_visibility):
             print(f"{x['compte']} {x['contenu']} {x['id']}: FAILED {e}")
             left.append(x)
             ok = False
-    ecrire_file(left, SORTIES)
+    write_queue(left, OUTPUTS)
     return ok
 
 
@@ -178,7 +179,7 @@ def set_thumbnail(account_id, video_id, image):
 
 
 def record(project, content, account, state, url, when, note):
-    cmd = [sys.executable, "-I", os.path.join(ICI, "ledger.py"), "publication", project, content, "--account", account["id"],
+    cmd = [sys.executable, "-I", os.path.join(HERE, "ledger.py"), "publication", project, content, "--account", account["id"],
            "--platform", "youtube", "--state", state, "--source", "publish_youtube.py", "--note", note, "--url", url, "--published", when]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode:
@@ -195,7 +196,7 @@ def duration_s(path):
 
 def check_registry(project):
     """Refuse before uploading when the upload could not be recorded: a rerun would then upload it twice."""
-    path = os.path.join(collect.RACINE, project, "publications.tsv")
+    path = os.path.join(collect.ROOT, project, "publications.tsv")
     if not os.path.exists(path):
         raise Refused(f"no registry file: {path}")
     if not os.access(path, os.W_OK):
@@ -219,29 +220,29 @@ def check_hook(account_id, project, content, caption):
         raise Refused((r.stdout + r.stderr).strip() or "refused by BOARD_PUBLISH_CHECK")
 
 
-def synthetic_of(notes):
+def synthetic_of(note_list):
     """containsSyntheticMedia from the publishing notes ("YouTube AI: yes|no", else "AI label: yes|no"), else False."""
-    pub = posting.rubrique_publication(notes or "")
+    pub = posting.post_section(note_list or "")
     m = YT_AI.search(pub)
     answer = m.group(1).lower() if m else None
     if not answer:
-        m = posting.IA_Ligne.search(pub)
+        m = posting.AI_LINE.search(pub)
         answer = posting.ai_label(m) if m else ""
     return answer in ("oui", "yes")
 
 
 def prepare(a):
     """(account, video path, caption, API metadata), or Refused."""
-    registry = accounts.Registre(collect.RACINE, collect.nombre)
-    account = registry.par_id.get(a.compte)
+    registry = accounts.Register(collect.ROOT, collect.number)
+    account = registry.per_id.get(a.compte)
     if not account or account.get("plateforme") != "youtube":
         raise Refused(f"{a.compte}: not a YouTube account of comptes/comptes.tsv")
-    kind, files = posting.medias_de(posting.contenu_de(a.projet, a.contenu), a.fichier)
+    kind, files = posting.medias_de(posting.content_of(a.projet, a.contenu), a.fichier)
     if kind != "video":
         raise Refused("only videos are published here")
     video = files[0]
     folder = posting.content_folder(video)
-    caption, found_title, notes, _src = posting.demande_de(folder, a.legende)
+    caption, found_title, note_list, _src = posting.request_of(folder, a.legende)
     if not caption:
         raise Refused(f"no caption for {a.contenu} (legende.txt or --caption)")
     why = posting.refusal(account, folder, caption)
@@ -249,14 +250,14 @@ def prepare(a):
         raise Refused(why)
     if not youtube_api.available(account["id"]):
         raise Refused(f"no API authorization for {account['id']} (youtube_api.py authorize {account['id']})")
-    if not a.essai and posting.deja_publie(a.projet, a.contenu, account["id"]):
+    if not a.essai and posting.already_posted(a.projet, a.contenu, account["id"]):
         raise Refused(f"{a.contenu} is already posted on {account['id']}: nothing sent")
     if a.quand and instant(a.quand).timestamp() < time.time() + LEAD_S:
         raise Refused(f"--when {a.quand} is less than 15 minutes away")
     check_registry(a.projet)
     check_hook(account["id"], a.projet, a.contenu, caption)
     status = {"privacyStatus": "public", "selfDeclaredMadeForKids": False,
-              "containsSyntheticMedia": bool(a.synthetic) or synthetic_of(notes)}
+              "containsSyntheticMedia": bool(a.synthetic) or synthetic_of(note_list)}
     if a.quand:
         status["privacyStatus"] = "private"
         if a.natif:
@@ -284,10 +285,10 @@ def publish(a, queue=True):
         video_id = upload(account["id"], video, meta)
     except Limit as e:
         if queue and a.quand:
-            rows = [x for x in lire_file() if (x["compte"], x["contenu"]) != (account["id"], a.contenu)]
+            rows = [x for x in read_queue() if (x["compte"], x["contenu"]) != (account["id"], a.contenu)]
             rows.append({"compte": account["id"], "projet": a.projet, "contenu": a.contenu, "fichier": video,
                          "legende": a.legende, "titre": a.titre, "quand": a.quand, "synthetic": a.synthetic})
-            ecrire_file(rows)
+            write_queue(rows)
         a.limited = True
         return f"{account['id']}: YouTube limit reached{', queued' if queue and a.quand else ''}: {e}"
     except (youtube_api.ApiUnavailable, RuntimeError) as e:
@@ -297,9 +298,9 @@ def publish(a, queue=True):
         print(f"{account['id']}: thumbnail {set_thumbnail(account['id'], video_id, a.miniature)}")
     state = "programmée" if a.quand else "publiée"
     if a.quand and not a.natif:
-        rows = [x for x in lire_file(SORTIES) if x["id"] != video_id]
+        rows = [x for x in read_queue(OUTPUTS) if x["id"] != video_id]
         rows.append({"compte": account["id"], "id": video_id, "contenu": a.contenu, "quand": a.quand})
-        ecrire_file(sorted(rows, key=lambda x: x["quand"]), SORTIES)
+        write_queue(sorted(rows, key=lambda x: x["quand"]), OUTPUTS)
     record(a.projet, a.contenu, account, state, url, a.quand or datetime.now(ZONE).strftime("%Y-%m-%d %H:%M"),
            f"YouTube Data API, {os.path.basename(video)}")
     print(f"{account['id']}: {'scheduled' if a.quand else 'published'} {url}")
@@ -310,7 +311,7 @@ def retry_queue():
     """Send the queue again; a time that passed moves day by day. An entry stays only for a YouTube limit: any other
     failure drops it (the video may exist already, sending it again could post it twice). True if nothing failed."""
     left, ok, stopped = [], True, stopped_accounts()
-    for x in lire_file():
+    for x in read_queue():
         if x["compte"] in stopped:
             left.append(x)
             continue
@@ -328,7 +329,7 @@ def retry_queue():
             left.append(dict(x, quand=a.quand))
         else:
             ok = False
-    ecrire_file(left)
+    write_queue(left)
     return ok
 
 
@@ -358,9 +359,9 @@ def convert(account_id, video_id, when, content="", change=set_visibility):
     if instant(when).timestamp() < time.time() + 60:
         sys.exit(f"{when} has already passed")
     before, after = change(account_id, video_id, False)
-    rows = [x for x in lire_file(SORTIES) if x["id"] != video_id]
+    rows = [x for x in read_queue(OUTPUTS) if x["id"] != video_id]
     rows.append({"compte": account_id, "id": video_id, "contenu": content, "quand": when})
-    ecrire_file(sorted(rows, key=lambda x: x["quand"]), SORTIES)
+    write_queue(sorted(rows, key=lambda x: x["quand"]), OUTPUTS)
     print(f"{account_id} {video_id}: {before} -> {after}, public on {when} by --releases-due")
 
 
@@ -368,7 +369,7 @@ def main(argv=None):
     ap = parser()
     a = ap.parse_args(cli.translate(argv, FLAGS))
     if a.sorties or a.file:
-        for x in lire_file(SORTIES if a.sorties else FILE):
+        for x in read_queue(OUTPUTS if a.sorties else FILE):
             print(x["quand"], x["compte"], x["contenu"], x.get("id") or os.path.basename(x.get("fichier") or ""))
         return
     if a.sorties_echues:
@@ -384,6 +385,8 @@ def main(argv=None):
     if result is not True:
         sys.exit(result)
 
+
+former_names.install(__name__)
 
 if __name__ == "__main__":
     main()

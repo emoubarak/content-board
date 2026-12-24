@@ -14,8 +14,9 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config  # noqa: E402
+import former_names  # noqa: E402
 
-SECRETS = os.path.join(config.get("BOARD_SECRETS", os.path.join(config.ROOT, "contenu-secrets")), "youtube")
+SECRET_DIR = os.path.join(config.get("BOARD_SECRETS", os.path.join(config.ROOT, "contenu-secrets")), "youtube")
 SCOPES = ["https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/youtube.force-ssl",
           *config.names("BOARD_YOUTUBE_EXTRA_SCOPES")]   # e.g. a scope your own reader needs
 AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -28,7 +29,7 @@ class ApiUnavailable(Exception):
 
 
 def token_path(account_id):
-    return os.path.join(SECRETS, f"{os.path.basename(account_id)}.json")
+    return os.path.join(SECRET_DIR, f"{os.path.basename(account_id)}.json")
 
 
 def available(account_id):
@@ -124,7 +125,7 @@ def authorize(account, client_file=None, wait=600, google_account=None):
     ids = [c["id"] for c in call(f"{DATA}/channels", {"part": "id", "mine": "true"}, r["access_token"]).get("items") or []]
     if expected not in ids:
         sys.exit(f"Wrong channel: signed in to {ids or 'no channel'}, expected {expected}")
-    os.makedirs(SECRETS, mode=0o700, exist_ok=True)
+    os.makedirs(SECRET_DIR, mode=0o700, exist_ok=True)
     fd = os.open(token_path(account["id"]), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump({"client_id": cid, "client_secret": secret, "refresh_token": r["refresh_token"], "chaine": expected,
@@ -134,13 +135,13 @@ def authorize(account, client_file=None, wait=600, google_account=None):
 
 def main():
     import accounts, collect  # noqa: E401
-    registry = accounts.Registre(collect.RACINE, collect.nombre)
+    registry = accounts.Register(collect.ROOT, collect.number)
     args = sys.argv[1:]
     args = [{"autoriser": "authorize", "etat": "status"}.get(args[0], args[0]), *args[1:]] if args else args
     if args[:1] in (["-h"], ["--help"]):
         print(__doc__)
         return
-    channels = [c for c in registry.comptes if c.get("plateforme") == "youtube"]
+    channels = [c for c in registry.accounts_list if c.get("plateforme") == "youtube"]
     if args[:1] == ["status"]:
         for c in channels:
             print(f"{c['id']:40} {'authorized' if available(c['id']) else '-'}")
@@ -153,6 +154,8 @@ def main():
     option = lambda name: args[args.index(name) + 1] if name in args[:-1] else None  # noqa: E731
     authorize(account, option("--client"), google_account=option("--google"))
 
+
+former_names.install(__name__)
 
 if __name__ == "__main__":
     main()

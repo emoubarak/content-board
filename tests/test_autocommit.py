@@ -17,9 +17,9 @@ class Switches(unittest.TestCase):
     def test_no_issue_without_the_switch(self):
         os.makedirs(os.path.join(test_board.collect.RACINE, "comptes"), exist_ok=True)
         with mock.patch.object(autocommit, "gh", side_effect=AssertionError("gh called")), mock.patch.object(autocommit, "ECART_PASSAGES", 0), mock.patch("builtins.print"):
-            for _ in range(autocommit.PASSAGES_AVANT_TICKET + 1):
-                autocommit.suivre({"push": "refused"})
-            autocommit.suivre({})
+            for _ in range(autocommit.PASSES_BEFORE_TICKET + 1):
+                autocommit.follow({"push": "refused"})
+            autocommit.follow({})
 
     def test_commit_with_the_switch(self):
         root = test_board.collect.RACINE
@@ -30,13 +30,13 @@ class Switches(unittest.TestCase):
         with open(os.path.join(root, "comptes", "releves.tsv"), "a") as f:
             f.write("2030-01-01\ttt-orbit\t1\t1\t1\t1\tok\ttest\t\n")
         with mock.patch.dict(os.environ, {"BOARD_AUTOCOMMIT": "1"}):
-            autocommit.commit(pousse=False)
+            autocommit.commit(pushed=False)
         self.assertIn("Board readings", git("log", "-1", "--format=%s"))
 
     def test_login_check_is_for_chosen_platforms(self):
         with mock.patch.object(accounts, "DOMAINE_MAIL", "example.com"):
-            self.assertTrue(accounts.mail_a_changer("tiktok", "a@example.org"))
-            self.assertFalse(accounts.mail_a_changer("youtube", "a@example.org"))
+            self.assertTrue(accounts.mail_to_change("tiktok", "a@example.org"))
+            self.assertFalse(accounts.mail_to_change("youtube", "a@example.org"))
 
 
 if __name__ == "__main__":

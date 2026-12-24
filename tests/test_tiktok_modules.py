@@ -22,12 +22,12 @@ class OffByDefault(unittest.TestCase):
 
 class FinalClick(unittest.TestCase):
     def test_refused_before_reaching_the_browser(self):
-        task = tiktok_prepare.Tache("1", "/tmp", [])
+        task = tiktok_prepare.Task("1", "/tmp", [])
         with mock.patch.object(tiktok_prepare, "admin") as admin:
             for label in ("Programmer", "Publier", "Poster", "Post", "Schedule", "Publish", "Partager", "Supprimer",
                           "Abandonner", "Brouillons", "Enregistrer"):
-                with self.subTest(label=label), self.assertRaises(tiktok_prepare.Refus):
-                    task.cliquer(label)
+                with self.subTest(label=label), self.assertRaises(tiktok_prepare.Refusal):
+                    task.click(label)
             admin.assert_not_called()
 
     def test_reader_dry_run_creates_nothing(self):
@@ -50,4 +50,4 @@ class Comments(unittest.TestCase):
         api = comments_youtube.A
         with mock.patch.object(api, "access_token", return_value="t"), mock.patch.object(api, "token_path", return_value=f.name), \
                 mock.patch.object(api, "call", return_value={"items": []}):
-            self.assertEqual(comments_youtube.lire_api(account), {"threads": [], "replies": {}})
+            self.assertEqual(comments_youtube.read_api(account), {"threads": [], "replies": {}})

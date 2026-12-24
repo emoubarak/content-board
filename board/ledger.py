@@ -7,8 +7,8 @@ Lines are never edited: each reading adds a dated line and the latest wins. No s
 import argparse, contextlib, csv, fcntl, json, os, re, shutil, sys
 from datetime import date
 
-ICI = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, ICI)
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 import cli
 import config
 import plugins
@@ -16,20 +16,21 @@ import collect as collecte  # noqa: E402
 import offline as hors_service  # noqa: E402
 import accounts as C  # noqa: E402
 import storage  # noqa: E402
+import former_names  # noqa: E402
 
-RACINE = collecte.RACINE
-COLS_PUB = ["contenu", "plateforme", "compte", "url", "date_pub", "etat", "vues", "likes", "commentaires", "favoris",
+ROOT = collecte.ROOT
+POST_COLS = ["contenu", "plateforme", "compte", "url", "date_pub", "etat", "vues", "likes", "commentaires", "favoris",
             "partages", "abonnes", "date_releve", "source", "note"]
 
 
-SEPARATEURS = re.compile(r"[\t\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]+")
+SEPARATORS = re.compile(r"[\t\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]+")
 
 
 @contextlib.contextmanager
-def verrou():
+def lock_path():
     """One writer at a time on the registries."""
-    os.makedirs(os.path.join(RACINE, "comptes"), exist_ok=True)
-    with open(os.path.join(RACINE, "comptes", ".verrou"), "w") as f:
+    os.makedirs(os.path.join(ROOT, "comptes"), exist_ok=True)
+    with open(os.path.join(ROOT, "comptes", ".verrou"), "w") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         try:
             yield
@@ -37,321 +38,321 @@ def verrou():
             fcntl.flock(f, fcntl.LOCK_UN)
 
 
-def propre(v):
-    return SEPARATEURS.sub(" ", "" if v is None else str(v)).strip()
+def clean_one(v):
+    return SEPARATORS.sub(" ", "" if v is None else str(v)).strip()
 
 
-def ajouter(chemin, colonnes, ligne, verrouiller=True):
+def add(file_path, columns, row, lock_it=True):
     """Append a line following the header of the file (columns by name, never by position)."""
-    with (verrou() if verrouiller else contextlib.nullcontext()):
-        neuf = not os.path.exists(chemin) or os.path.getsize(chemin) == 0
-        entete, fin_ok = storage.stored(colonnes), True
-        if not neuf:
-            with open(chemin, encoding="utf-8-sig", newline="") as f:
-                entete = next(csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE), entete)
-            manquantes = [k for k, v in ligne.items() if propre(v) and k not in storage.internal(entete)]
-            if manquantes:
-                sys.exit(f"{os.path.relpath(chemin, RACINE)} has no column {', '.join(manquantes)}: add it to the "
+    with (lock_path() if lock_it else contextlib.nullcontext()):
+        fresh_one = not os.path.exists(file_path) or os.path.getsize(file_path) == 0
+        header, end_ok = storage.stored(columns), True
+        if not fresh_one:
+            with open(file_path, encoding="utf-8-sig", newline="") as f:
+                header = next(csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE), header)
+            missing_list = [k for k, v in row.items() if clean_one(v) and k not in storage.internal(header)]
+            if missing_list:
+                sys.exit(f"{os.path.relpath(file_path, ROOT)} has no column {', '.join(missing_list)}: add it to the "
                          "header before writing (nothing was written).")
-            with open(chemin, "rb") as f:
+            with open(file_path, "rb") as f:
                 f.seek(-1, 2)
-                fin_ok = f.read(1) == b"\n"
-        os.makedirs(os.path.dirname(chemin), exist_ok=True)
-        with open(chemin, "a", encoding="utf-8", newline="") as f:
-            if not fin_ok:
+                end_ok = f.read(1) == b"\n"
+        os.makedirs(os.path.dirname(file_path), exist_ok=True)
+        with open(file_path, "a", encoding="utf-8", newline="") as f:
+            if not end_ok:
                 f.write("\n")
-            if neuf:
-                f.write(ligne_tsv(entete))
-            f.write(ligne_tsv([propre(ligne.get(c)) for c in storage.internal(entete)]))
+            if fresh_one:
+                f.write(tsv_row(header))
+            f.write(tsv_row([clean_one(row.get(c)) for c in storage.internal(header)]))
 
 
-def completer(chemin, cle, champs):
+def fill_in(file_path, key_name, field_list):
     """Update in place the latest posting of (content, platform, account). False if no line matches."""
-    with verrou():
-        if not os.path.exists(chemin):
+    with lock_path():
+        if not os.path.exists(file_path):
             return False
-        with open(chemin, encoding="utf-8-sig", newline="") as f:
-            lignes = f.read().split("\n")
-        entete = storage.internal(lignes[0].split("\t"))
-        if any(k not in entete for k in ("contenu", "plateforme", "compte")) or any(
-                propre(v) and k not in entete for k, v in champs.items()):
+        with open(file_path, encoding="utf-8-sig", newline="") as f:
+            rows_list = f.read().split("\n")
+        header = storage.internal(rows_list[0].split("\t"))
+        if any(k not in header for k in ("contenu", "plateforme", "compte")) or any(
+                clean_one(v) and k not in header for k, v in field_list.items()):
             return False
-        pos = [entete.index(k) for k in ("contenu", "plateforme", "compte")]
-        trouve = None
-        pub = [entete.index(k) for k in ("url", "date_pub") if k in entete]
-        for i, l in enumerate(lignes[1:], 1):
+        pos = [header.index(k) for k in ("contenu", "plateforme", "compte")]
+        found = None
+        pub = [header.index(k) for k in ("url", "date_pub") if k in header]
+        for i, l in enumerate(rows_list[1:], 1):
             v = l.split("\t")
-            if len(v) >= len(entete) and tuple(v[j] for j in pos) == tuple(cle) and any(v[j] for j in pub):
-                trouve = i  # the posting (URL or date), not a line of figures
-        if trouve is None:
+            if len(v) >= len(header) and tuple(v[j] for j in pos) == tuple(key_name) and any(v[j] for j in pub):
+                found = i  # the posting (URL or date), not a line of figures
+        if found is None:
             return False
-        v = lignes[trouve].split("\t")
-        for k, x in champs.items():
-            if propre(x) and (k == "etat" or not v[entete.index(k)]):  # the origin already noted is kept
-                v[entete.index(k)] = propre(x)
-        lignes[trouve] = "\t".join(v)
-        with open(chemin, "w", encoding="utf-8", newline="") as f:
-            f.write("\n".join(lignes))
+        v = rows_list[found].split("\t")
+        for k, x in field_list.items():
+            if clean_one(x) and (k == "etat" or not v[header.index(k)]):  # the origin already noted is kept
+                v[header.index(k)] = clean_one(x)
+        rows_list[found] = "\t".join(v)
+        with open(file_path, "w", encoding="utf-8", newline="") as f:
+            f.write("\n".join(rows_list))
         return True
 
 
-def ligne_tsv(valeurs):
+def tsv_row(values_list):
     """One raw TSV line."""
-    return "\t".join(valeurs) + "\n"
+    return "\t".join(values_list) + "\n"
 
 
-def registre():
-    return C.Registre(RACINE, collecte.nombre)
+def register():
+    return C.Register(ROOT, collecte.number)
 
 
-def trouver_compte(reg, nom, plateforme=""):
-    ids = reg.candidats(plateforme or "", nom)
+def find_account(reg, name_value, platform=""):
+    ids = reg.candidates(platform or "", name_value)
     if len(ids) == 1:
-        return reg.par_id[ids[0]]
+        return reg.per_id[ids[0]]
     if len(ids) > 1:
-        sys.exit(f"\"{nom}\" matches several accounts: " + ", ".join(f"{i} ({reg.par_id[i]['plateforme']})" for i in ids)
+        sys.exit(f"\"{name_value}\" matches several accounts: " + ", ".join(f"{i} ({reg.per_id[i]['plateforme']})" for i in ids)
                  + ". Give the account id or --platform.")
-    sys.exit(f"Unknown account: \"{nom}\"{f' on {plateforme}' if plateforme else ''}. Known accounts: "
-             + ", ".join(f"{c['id']} ({c['identifiant']})" for c in reg.comptes[:20])
-             + (" …" if len(reg.comptes) > 20 else "") + "\nTo add one: ledger.py new-account …")
+    sys.exit(f"Unknown account: \"{name_value}\"{f' on {platform}' if platform else ''}. Known accounts: "
+             + ", ".join(f"{c['id']} ({c['identifiant']})" for c in reg.accounts_list[:20])
+             + (" …" if len(reg.accounts_list) > 20 else "") + "\nTo add one: ledger.py new-account …")
 
 
-def date_ok(d, avec_heure=False):
+def date_ok(d, with_time=False):
     if not d:
         return d
-    jour, heure = collecte.date_heure(d)
-    attendu = jour + (f" {heure}" if heure else "")
-    if not jour or (" " in d.strip() and not avec_heure) or (" " in d.strip() and not heure) or d.strip() != attendu:
-        sys.exit(f"Invalid date: \"{d}\" (expected a real date, YYYY-MM-DD{' [HH:MM]' if avec_heure else ''})")
-    return attendu
+    day_value, time_of_day = collecte.date_time(d)
+    expected_one = day_value + (f" {time_of_day}" if time_of_day else "")
+    if not day_value or (" " in d.strip() and not with_time) or (" " in d.strip() and not time_of_day) or d.strip() != expected_one:
+        sys.exit(f"Invalid date: \"{d}\" (expected a real date, YYYY-MM-DD{' [HH:MM]' if with_time else ''})")
+    return expected_one
 
 
-def pris(reg, plateforme, identifiant, sauf=None):
+def taken(reg, platform, identifier, except_items=None):
     """Is the handle already the current or a former handle of another account on the platform?"""
-    k = C.cle(identifiant)
-    return sorted(i for niv in (0, 2) for i in reg.niveaux[niv].get(k, {}).get(plateforme, set()) if i != sauf)
+    k = C.key_name(identifier)
+    return sorted(i for niv in (0, 2) for i in reg.niveaux[niv].get(k, {}).get(platform, set()) if i != except_items)
 
 
-def cmd_compte(a):
-    reg = registre()
-    c = trouver_compte(reg, a.compte, a.plateforme or "")
+def cmd_reading(a):
+    reg = register()
+    c = find_account(reg, a.compte, a.plateforme or "")
     if all(v is None for v in (a.abonnes, a.likes, a.vues_28j, a.posts)) and not a.sante:
         sys.exit("Nothing to record: give at least --followers, --likes, --views-28d, --posts or --health.")
-    ligne = {"date": date_ok(a.date, True) or date.today().isoformat(), "compte": c["id"], "abonnes": a.abonnes, "likes": a.likes,
+    row = {"date": date_ok(a.date, True) or date.today().isoformat(), "compte": c["id"], "abonnes": a.abonnes, "likes": a.likes,
              "vues_28j": a.vues_28j, "nb_posts": a.posts, "sante": a.sante or "", "source": a.source, "note": a.note or ""}
-    ajouter(os.path.join(RACINE, "comptes", "releves.tsv"), C.COLS_RELEVE, ligne)
-    print(f"Reading added: {c['id']} ({c['identifiant']}) on {ligne['date']}")
+    add(os.path.join(ROOT, "comptes", "releves.tsv"), C.READING_COLS, row)
+    print(f"Reading added: {c['id']} ({c['identifiant']}) on {row['date']}")
 
 
-def cmd_publication(a):
-    projet_dir = os.path.join(RACINE, a.projet)
-    if not os.path.exists(os.path.join(projet_dir, "projet.json")):
+def cmd_post(a):
+    project_dir = os.path.join(ROOT, a.projet)
+    if not os.path.exists(os.path.join(project_dir, "projet.json")):
         sys.exit(f"Unknown project: {a.projet}")
-    reg = registre()
-    c = trouver_compte(reg, a.compte, a.plateforme or "")
-    fiche = storage.keys(collecte.lire_json(os.path.join(projet_dir, "projet.json")) or {})
-    connus = {x["id"] for x in collecte.contenus(a.projet, projet_dir, fiche)}
-    if a.contenu not in connus:
-        sys.exit(f"Unknown content in {a.projet}: \"{a.contenu}\". Examples: " + ", ".join(sorted(connus)[:8]))
-    if not any(r.get("fichier") == "publications.tsv" for r in fiche.get("registres", [])):
-        fiche.setdefault("registres", []).append({"fichier": "publications.tsv"})
-        if storage.is_english_project(collecte.lire_json(os.path.join(projet_dir, "projet.json"))):
-            fiche = storage.english_keys(fiche)
-        with open(os.path.join(projet_dir, "projet.json"), "w", encoding="utf-8") as f:
-            json.dump(fiche, f, ensure_ascii=False, indent=2)
+    reg = register()
+    c = find_account(reg, a.compte, a.plateforme or "")
+    sheet = storage.keys(collecte.read_json(os.path.join(project_dir, "projet.json")) or {})
+    known_ones = {x["id"] for x in collecte.content_list(a.projet, project_dir, sheet)}
+    if a.contenu not in known_ones:
+        sys.exit(f"Unknown content in {a.projet}: \"{a.contenu}\". Examples: " + ", ".join(sorted(known_ones)[:8]))
+    if not any(r.get("fichier") == "publications.tsv" for r in sheet.get("registres", [])):
+        sheet.setdefault("registres", []).append({"fichier": "publications.tsv"})
+        if storage.is_english_project(collecte.read_json(os.path.join(project_dir, "projet.json"))):
+            sheet = storage.english_keys(sheet)
+        with open(os.path.join(project_dir, "projet.json"), "w", encoding="utf-8") as f:
+            json.dump(sheet, f, ensure_ascii=False, indent=2)
             f.write("\n")
     # stable account id: a handle change never splits a post in two
-    ligne = {"contenu": a.contenu, "plateforme": c["plateforme"], "compte": c["id"], "url": a.url or "",
+    row = {"contenu": a.contenu, "plateforme": c["plateforme"], "compte": c["id"], "url": a.url or "",
              "date_pub": date_ok(a.date_pub, True) or "", "etat": a.etat or "", "vues": a.vues, "likes": a.likes,
              "commentaires": a.commentaires, "favoris": a.favoris, "partages": a.partages, "abonnes": a.abonnes,
              "date_releve": date_ok(a.date_releve) or (date.today().isoformat() if any(
                  getattr(a, k) is not None for k in ("vues", "likes", "commentaires", "favoris", "partages", "abonnes")) else ""),
              "source": a.source, "note": a.note or ""}
-    seul_etat = a.etat and not (a.url or a.date_pub or ligne["date_releve"])
-    if seul_etat and completer(os.path.join(projet_dir, "publications.tsv"), (a.contenu, c["plateforme"], c["id"]),
+    state_only = a.etat and not (a.url or a.date_pub or row["date_releve"])
+    if state_only and fill_in(os.path.join(project_dir, "publications.tsv"), (a.contenu, c["plateforme"], c["id"]),
                                {"etat": a.etat, "source": a.source, "note": a.note}):
         print(f"Publication updated: {a.projet}/{a.contenu} on {c['identifiant']} ({c['plateforme']}) -> {a.etat}")
         if a.etat in ("publiée", "programmée") and not os.environ.get("RELEVE_SANS_TICKETS"):
-            tickets_du_contenu(a.contenu, a.etat, "", "", c["identifiant"])
+            content_tickets(a.contenu, a.etat, "", "", c["identifiant"])
         return
-    ajouter(os.path.join(projet_dir, "publications.tsv"), COLS_PUB, ligne)
+    add(os.path.join(project_dir, "publications.tsv"), POST_COLS, row)
     print(f"Publication added: {a.projet}/{a.contenu} on {c['identifiant']} ({c['plateforme']})")
     if (a.etat or "") in ("publiée", "programmée") and not os.environ.get("RELEVE_SANS_TICKETS"):
-        tickets_du_contenu(a.contenu, a.etat, a.url or "", ligne["date_pub"], c["identifiant"])
+        content_tickets(a.contenu, a.etat, a.url or "", row["date_pub"], c["identifiant"])
 
 
-CASE_OUVERTE = re.compile(r"^\s*- \[ \] (.+)$", re.M)
+OPEN_CELL = re.compile(r"^\s*- \[ \] (.+)$", re.M)
 
 
-def tickets_du_contenu(contenu, etat, url, date_pub, compte):
+def content_tickets(content_item, state, url, date_pub, account):
     """Optional (BOARD_TICKETS): publishing a content item closes its follow-up issues with `gh` and comments on the others."""
     if not config.flag("BOARD_TICKETS"):
         return
     import subprocess
     try:
-        r = subprocess.run(["gh", "issue", "list", "--state", "open", "--search", f'"{contenu}"', "--limit", "30",
-                            "--json", "number,title,body,labels"], cwd=RACINE, capture_output=True, text=True, timeout=60)
+        r = subprocess.run(["gh", "issue", "list", "--state", "open", "--search", f'"{content_item}"', "--limit", "30",
+                            "--json", "number,title,body,labels"], cwd=ROOT, capture_output=True, text=True, timeout=60)
         tickets = json.loads(r.stdout or "[]") if r.returncode == 0 else None
     except (OSError, ValueError, subprocess.SubprocessError):
         tickets = None
     if tickets is None:
-        print(f"ALERT: open tickets about {contenu} could not be read (gh): check them by hand")
+        print(f"ALERT: open tickets about {content_item} could not be read (gh): check them by hand")
         return
-    quoi = f"{'Published' if etat == 'publiée' else 'Scheduled'} on {date_pub or '?'} on {compte}" + (f" : {url}" if url else "")
+    what = f"{'Published' if state == 'publiée' else 'Scheduled'} on {date_pub or '?'} on {account}" + (f" : {url}" if url else "")
     for t in tickets:
-        if contenu not in (t.get("title", "") + "\n" + (t.get("body") or "")):
+        if content_item not in (t.get("title", "") + "\n" + (t.get("body") or "")):
             continue
-        reste = CASE_OUVERTE.findall(t.get("body") or "")
+        rest_of = OPEN_CELL.findall(t.get("body") or "")
         # a follow-up with open boxes also tracks other items: comment, do not close
         # a bug report that quotes the content as an example stays open
         bug = any(l.get("name") == "bug" for l in t.get("labels") or [])
-        suivi = t["title"].lower().startswith(("follow-up", "suivi")) and not reste and not bug
-        corps = (f"{quoi}.\n\n" + ("This follow-up is closed by the publication (`ledger.py publication`)." if suivi
+        tracking = t["title"].lower().startswith(("follow-up", "suivi")) and not rest_of and not bug
+        body = (f"{what}.\n\n" + ("This follow-up is closed by the publication (`ledger.py publication`)." if tracking
                  else "This issue mentions this content: close it if it is no longer needed.")
-                 + ("\n\nBoxes still open at publication time:\n" + "\n".join(f"- {x}" for x in reste) if reste else ""))
-        cmd = (["gh", "issue", "close", str(t["number"]), "--reason", "completed", "--comment", corps] if suivi
-               else ["gh", "issue", "comment", str(t["number"]), "--body", corps])
-        ok = subprocess.run(cmd, cwd=RACINE, capture_output=True, text=True, timeout=60).returncode == 0
-        print(f"Ticket #{t['number']} ({t['title'][:60]}) : {'closed' if suivi else 'commented'}" + ("" if ok else ": FAILED, do it by hand"))
+                 + ("\n\nBoxes still open at publication time:\n" + "\n".join(f"- {x}" for x in rest_of) if rest_of else ""))
+        cmd = (["gh", "issue", "close", str(t["number"]), "--reason", "completed", "--comment", body] if tracking
+               else ["gh", "issue", "comment", str(t["number"]), "--body", body])
+        ok = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=60).returncode == 0
+        print(f"Ticket #{t['number']} ({t['title'][:60]}) : {'closed' if tracking else 'commented'}" + ("" if ok else ": FAILED, do it by hand"))
 
 
-def cmd_nouveau(a):
-    reg = registre()
-    if pris(reg, a.plateforme, a.identifiant):
-        sys.exit(f"{a.identifiant} is already taken on {a.plateforme} (current or former handle): {', '.join(pris(reg, a.plateforme, a.identifiant))}")
+def cmd_new_account(a):
+    reg = register()
+    if taken(reg, a.plateforme, a.identifiant):
+        sys.exit(f"{a.identifiant} is already taken on {a.plateforme} (current or former handle): {', '.join(taken(reg, a.plateforme, a.identifiant))}")
     prefixe = {"tiktok": "tt", "youtube": "yt", "instagram": "ig", "facebook": "fb", "x": "x"}.get(a.plateforme, a.plateforme[:2])
     base = f"{prefixe}-" + re.sub(r"[^a-z0-9]+", "-", a.identifiant.lstrip("@").lower()).strip("-")
     ident, n = base, 2
-    while ident in reg.par_id:
+    while ident in reg.per_id:
         ident, n = f"{base}-{n}", n + 1
-    ligne = {"id": ident, "plateforme": a.plateforme, "identifiant": a.identifiant, "nom": a.nom or "", "alias": "",
+    row = {"id": ident, "plateforme": a.plateforme, "identifiant": a.identifiant, "nom": a.nom or "", "alias": "",
              "projet": a.projet, "pays": a.pays or "", "langue": a.langue or "", "statut": a.statut,
              "cree_le": date_ok(a.cree_le) or "", "profil_agents": a.profil_agents or "", "appareil": a.appareil or "",
              "groupe": a.groupe or "", "monetisation": a.monetisation or "", "url": a.url or "", "note": a.note or ""}
-    with verrou():  # the free id is picked under the lock
-        reg = registre()
+    with lock_path():  # the free id is picked under the lock
+        reg = register()
         ident, n = base, 2
-        while ident in reg.par_id:
+        while ident in reg.per_id:
             ident, n = f"{base}-{n}", n + 1
-        ligne["id"] = ident
-        ajouter(os.path.join(RACINE, "comptes", "comptes.tsv"), C.COLS_COMPTE, ligne, verrouiller=False)
+        row["id"] = ident
+        add(os.path.join(ROOT, "comptes", "comptes.tsv"), C.ACCOUNT_COLS, row, lock_it=False)
     print(f"Account added: {ident}")
 
 
-STATUTS_COMPTE = ["en chauffe", "actif", "en pause", "non recommandable", "restreint", "banni", "suspendu", "arrêté"]
+ACCOUNT_STATUS_LIST = ["en chauffe", "actif", "en pause", "non recommandable", "restreint", "banni", "suspendu", "arrêté"]
 
 
-def cmd_importer_comptes(a):
+def cmd_import_accounts(a):
     """Add several accounts at once from a TSV with a header: plateforme, identifiant, projet are required. All or nothing."""
-    lignes = C.lire_tsv(a.fichier)
-    if not lignes:
+    rows_list = C.read_tsv(a.fichier)
+    if not rows_list:
         sys.exit(f"No line read from {a.fichier} (TSV with a header line).")
-    projets = {os.path.basename(os.path.dirname(f)) for f in collecte.glob.glob(os.path.join(RACINE, "*", "projet.json"))}
-    permises = {"plateforme", "identifiant", "projet", "nom", "pays", "langue", "statut", "cree_le", "profil_agents", "appareil",
+    projects = {os.path.basename(os.path.dirname(f)) for f in collecte.glob.glob(os.path.join(ROOT, "*", "projet.json"))}
+    allowed_ones = {"plateforme", "identifiant", "projet", "nom", "pays", "langue", "statut", "cree_le", "profil_agents", "appareil",
                 "groupe", "monetisation", "url", "note"}
-    inconnues = sorted({k for r in lignes for k in r if k and k not in permises})
-    if inconnues:
-        sys.exit(f"Unknown column(s): {', '.join(inconnues)} (allowed: {', '.join(sorted(permises))})")
-    with verrou():
-        reg = registre()
-        vus, neufs, soucis = set(), [], []
-        for k, r in enumerate(lignes, start=2):
+    unknown_names = sorted({k for r in rows_list for k in r if k and k not in allowed_ones})
+    if unknown_names:
+        sys.exit(f"Unknown column(s): {', '.join(unknown_names)} (allowed: {', '.join(sorted(allowed_ones))})")
+    with lock_path():
+        reg = register()
+        seen, fresh_ones, issues_list = set(), [], []
+        for k, r in enumerate(rows_list, start=2):
             r = {x: (v or "").strip() for x, v in r.items() if x}
             pf, ident = r.get("plateforme", "").lower(), r.get("identifiant", "")
             if not pf or not ident or not r.get("projet"):
-                soucis.append(f"line {k}: plateforme, identifiant and projet are required"); continue
-            if r["projet"] not in projets:
-                soucis.append(f"line {k}: unknown project '{r['projet']}'"); continue
-            if pf not in collecte.PLATEFORMES:
-                soucis.append(f"line {k}: unknown platform '{pf}' (known: {', '.join(collecte.PLATEFORMES)})"); continue
-            statut = r.get("statut") or "en chauffe"
-            if statut not in STATUTS_COMPTE:
-                soucis.append(f"line {k}: status '{statut}' (expected: {', '.join(STATUTS_COMPTE)})"); continue
-            if pris(reg, pf, ident) or (pf, C.cle(ident)) in vus:
-                soucis.append(f"line {k}: {ident} already exists on {pf}"); continue
-            vus.add((pf, C.cle(ident)))
+                issues_list.append(f"line {k}: plateforme, identifiant and projet are required"); continue
+            if r["projet"] not in projects:
+                issues_list.append(f"line {k}: unknown project '{r['projet']}'"); continue
+            if pf not in collecte.PLATFORMS:
+                issues_list.append(f"line {k}: unknown platform '{pf}' (known: {', '.join(collecte.PLATFORMS)})"); continue
+            status = r.get("statut") or "en chauffe"
+            if status not in ACCOUNT_STATUS_LIST:
+                issues_list.append(f"line {k}: status '{status}' (expected: {', '.join(ACCOUNT_STATUS_LIST)})"); continue
+            if taken(reg, pf, ident) or (pf, C.key_name(ident)) in seen:
+                issues_list.append(f"line {k}: {ident} already exists on {pf}"); continue
+            seen.add((pf, C.key_name(ident)))
             prefixe = {"tiktok": "tt", "youtube": "yt", "instagram": "ig", "facebook": "fb", "x": "x"}.get(pf, pf[:2])
             base = f"{prefixe}-" + re.sub(r"[^a-z0-9]+", "-", ident.lstrip("@").lower()).strip("-")
             ident_id, n = base, 2
-            while ident_id in reg.par_id or ident_id in {x["id"] for x in neufs}:
+            while ident_id in reg.per_id or ident_id in {x["id"] for x in fresh_ones}:
                 ident_id, n = f"{base}-{n}", n + 1
-            neufs.append({"id": ident_id, "plateforme": pf, "identifiant": ident, "nom": r.get("nom", ""), "alias": "",
+            fresh_ones.append({"id": ident_id, "plateforme": pf, "identifiant": ident, "nom": r.get("nom", ""), "alias": "",
                           "projet": r["projet"], "pays": r.get("pays", "").upper(), "langue": r.get("langue", ""),
-                          "statut": statut, "cree_le": date_ok(r.get("cree_le")) or "" if r.get("cree_le") else "",
+                          "statut": status, "cree_le": date_ok(r.get("cree_le")) or "" if r.get("cree_le") else "",
                           "profil_agents": r.get("profil_agents", ""), "appareil": r.get("appareil", ""), "groupe": r.get("groupe", ""),
                           "monetisation": r.get("monetisation", ""), "url": r.get("url", ""), "note": r.get("note", "")})
-        if soucis:
-            sys.exit("Nothing written:\n- " + "\n- ".join(soucis))
+        if issues_list:
+            sys.exit("Nothing written:\n- " + "\n- ".join(issues_list))
         if a.essai:
-            print(f"Dry run: {len(neufs)} account(s) would be added: " + ", ".join(x["id"] for x in neufs))
+            print(f"Dry run: {len(fresh_ones)} account(s) would be added: " + ", ".join(x["id"] for x in fresh_ones))
             return
-        for x in neufs:
-            ajouter(os.path.join(RACINE, "comptes", "comptes.tsv"), C.COLS_COMPTE, x, verrouiller=False)
-    print(f"{len(neufs)} account(s) added: " + ", ".join(x["id"] for x in neufs))
+        for x in fresh_ones:
+            add(os.path.join(ROOT, "comptes", "comptes.tsv"), C.ACCOUNT_COLS, x, lock_it=False)
+    print(f"{len(fresh_ones)} account(s) added: " + ", ".join(x["id"] for x in fresh_ones))
 
 
-def cmd_modifier(a):
-    with verrou():
-        reg = registre()
-        c = trouver_compte(reg, a.compte, a.plateforme or "")
-        if a.identifiant and pris(reg, c["plateforme"], a.identifiant, sauf=c["id"]):
-            sys.exit(f"{a.identifiant} is already taken on {c['plateforme']}: {', '.join(pris(reg, c['plateforme'], a.identifiant, sauf=c['id']))}")
-        chemin = os.path.join(RACINE, "comptes", "comptes.tsv")
-        lignes = C.lire_tsv(chemin)
-        with open(chemin, encoding="utf-8-sig", newline="") as f:
-            texte = f.read()
-        brut = [x.strip() for x in texte.split("\n", 1)[0].rstrip("\r").split("\t")]
-        langue_fichier, entete = storage.language(brut), storage.internal(brut)
-        n_lignes = sum(1 for l in texte.split("\n")[1:] if l.strip())
-        if n_lignes != len(lignes):  # doubtful read: rewriting would lose accounts
-            sys.exit(f"comptes.tsv: {n_lignes} lines in the file but {len(lignes)} accounts read; nothing was rewritten.")
-        champs = {k: getattr(a, k) for k in ("identifiant", "nom", "statut", "projet", "pays", "langue", "profil_agents",
+def cmd_edit_account(a):
+    with lock_path():
+        reg = register()
+        c = find_account(reg, a.compte, a.plateforme or "")
+        if a.identifiant and taken(reg, c["plateforme"], a.identifiant, except_items=c["id"]):
+            sys.exit(f"{a.identifiant} is already taken on {c['plateforme']}: {', '.join(taken(reg, c['plateforme'], a.identifiant, except_items=c['id']))}")
+        file_path = os.path.join(ROOT, "comptes", "comptes.tsv")
+        rows_list = C.read_tsv(file_path)
+        with open(file_path, encoding="utf-8-sig", newline="") as f:
+            text_value = f.read()
+        raw_value = [x.strip() for x in text_value.split("\n", 1)[0].rstrip("\r").split("\t")]
+        file_language, header = storage.language(raw_value), storage.internal(raw_value)
+        n_rows = sum(1 for l in text_value.split("\n")[1:] if l.strip())
+        if n_rows != len(rows_list):  # doubtful read: rewriting would lose accounts
+            sys.exit(f"comptes.tsv: {n_rows} lines in the file but {len(rows_list)} accounts read; nothing was rewritten.")
+        field_list = {k: getattr(a, k) for k in ("identifiant", "nom", "statut", "projet", "pays", "langue", "profil_agents",
                                             "appareil", "groupe", "monetisation", "url", "note") if getattr(a, k) is not None}
         if a.lien_bio is not None:
-            champs["lien_bio"] = a.lien_bio.strip()
+            field_list["lien_bio"] = a.lien_bio.strip()
         if a.masque is not None:
-            champs["masque"] = "oui" if a.masque == "oui" else ""
+            field_list["masque"] = "oui" if a.masque == "oui" else ""
         if a.commentaires is not None:
-            champs["commentaires"] = "non" if a.commentaires == "non" else ""
-        if not champs:
+            field_list["commentaires"] = "non" if a.commentaires == "non" else ""
+        if not field_list:
             sys.exit("Nothing to change.")
-        hs = hors_service.lire().get(c["id"])
-        if hs and champs.get("statut") == "suspendu":   # the page's Undo sends back the derived status: never written
-            champs["statut"] = hs.get("statut") or "actif"
-        if champs.get("projet") and not os.path.exists(os.path.join(RACINE, champs["projet"], "projet.json")):
-            sys.exit(f"Unknown project: {champs['projet']}")
+        hs = hors_service.read_it().get(c["id"])
+        if hs and field_list.get("statut") == "suspendu":   # the page's Undo sends back the derived status: never written
+            field_list["statut"] = hs.get("statut") or "actif"
+        if field_list.get("projet") and not os.path.exists(os.path.join(ROOT, field_list["projet"], "projet.json")):
+            sys.exit(f"Unknown project: {field_list['projet']}")
         # a column missing from the header is added, else the value would be lost
-        entete += [k for k in champs if k not in entete]
-        for l in lignes:
+        header += [k for k in field_list if k not in header]
+        for l in rows_list:
             if l.get("id") != c["id"]:
                 continue
             alias = [x for x in (l.get("alias") or "").split(";") if x.strip()]
             for k in ("identifiant", "nom"):
-                if k in champs and l.get(k) and l[k] != champs[k] and l[k] not in alias and not a.sans_alias:
+                if k in field_list and l.get(k) and l[k] != field_list[k] and l[k] not in alias and not a.sans_alias:
                     alias.append(l[k])
-            nouveaux = {C.cle(champs[k]) for k in ("identifiant", "nom") if champs.get(k)}
-            alias = [x for x in alias if C.cle(x) not in nouveaux]   # the current name is not a former one
-            l.update(champs)
+            new_ones = {C.key_name(field_list[k]) for k in ("identifiant", "nom") if field_list.get(k)}
+            alias = [x for x in alias if C.key_name(x) not in new_ones]   # the current name is not a former one
+            l.update(field_list)
             l["alias"] = ";".join(alias)
-        tmp = chemin + ".tmp"
+        tmp = file_path + ".tmp"
         with open(tmp, "w", encoding="utf-8", newline="") as f:
-            f.write(ligne_tsv(storage.stored(entete, langue_fichier)))
-            for l in lignes:
-                f.write(ligne_tsv([propre(l.get(k, "")) for k in entete]))
-        os.replace(tmp, chemin)
+            f.write(tsv_row(storage.stored(header, file_language)))
+            for l in rows_list:
+                f.write(tsv_row([clean_one(l.get(k, "")) for k in header]))
+        os.replace(tmp, file_path)
         # a new status is a new episode: ignored sanction alerts
         # of this account are restored
-        if champs.get("statut") and champs["statut"] != c.get("statut"):
-            ign = C.lire_ignorees(RACINE)
-            a_retablir = [("probleme", f) for f in ign.get("probleme", set()) if f.startswith(c["id"] + "|")] + \
+        if field_list.get("statut") and field_list["statut"] != c.get("statut"):
+            ign = C.read_ignored(ROOT)
+            to_restore = [("probleme", f) for f in ign.get("probleme", set()) if f.startswith(c["id"] + "|")] + \
                          [("cascade", f) for f in ign.get("cascade", set()) if f"={c['id']}:" in f or f",{c['id']}:" in f]
-            for regle, f in sorted(a_retablir):
-                ajouter(os.path.join(RACINE, "comptes", "alertes-ignorees.tsv"), C.COLS_IGNOREES,
-                        {"date": date.today().isoformat(), "regle": regle, "fait": f, "action": "rétablir",
-                         "source": f"status of {c['id']} changed"}, verrouiller=False)
-        print(f"Account changed: {c['id']} ({', '.join(f'{k} = {v}' for k, v in champs.items())})")
-    if champs.get("statut") == "arrêté" and c.get("statut") != "arrêté":
-        retirer_programmes(c["id"], "ledger.py edit-account (account stopped)")
+            for rule_item, f in sorted(to_restore):
+                add(os.path.join(ROOT, "comptes", "alertes-ignorees.tsv"), C.IGNORED_COLS,
+                        {"date": date.today().isoformat(), "regle": rule_item, "fait": f, "action": "rétablir",
+                         "source": f"status of {c['id']} changed"}, lock_it=False)
+        print(f"Account changed: {c['id']} ({', '.join(f'{k} = {v}' for k, v in field_list.items())})")
+    if field_list.get("statut") == "arrêté" and c.get("statut") != "arrêté":
+        unschedule_all(c["id"], "ledger.py edit-account (account stopped)")
 
 
 def youtube_queue():
@@ -363,16 +364,16 @@ def youtube_queue():
         return None
 
 
-def retirer_programmes(cid, source):
+def unschedule_all(cid, source):
     """Stopped account: its scheduled posts are marked deleted in the registry. Nothing is cancelled on the platform."""
     PY = youtube_queue()
-    sorties = PY.lire_file(PY.SORTIES) if PY else []
-    ids = {x["id"] for x in sorties if x["compte"] == cid}
+    outputs = PY.lire_file(PY.SORTIES) if PY else []
+    ids = {x["id"] for x in outputs if x["compte"] == cid}
     n = 0
-    for p in collecte.collecter()["publications"]:
+    for p in collecte.collect_all()["publications"]:
         m = re.search(r"(?:v=|youtu\.be/|shorts/)([\w-]{11})", p.get("url") or "")
         if p.get("compte_id") == cid and (p["etat"] == "programmée" or (p.get("auto") and m and m.group(1) in ids)):
-            ajouter(os.path.join(RACINE, p["projet"], "publications.tsv"), COLS_PUB,
+            add(os.path.join(ROOT, p["projet"], "publications.tsv"), POST_COLS,
                     {"contenu": p["contenu"], "plateforme": p["plateforme"], "compte": cid, "url": p.get("url") or "",
                      "etat": "supprimée", "source": source, "note": "account stopped: removed from the schedule"})
             print(f"  {p['contenu']} ({p['date_pub']} {p.get('heure_pub') or ''}): schedule removed")
@@ -383,45 +384,45 @@ def retirer_programmes(cid, source):
     return n
 
 
-def cmd_retirer_programmes(a):
-    c = trouver_compte(registre(), a.compte)
+def cmd_unschedule(a):
+    c = find_account(register(), a.compte)
     if c.get("statut") != "arrêté":
         sys.exit(f"{c['id']} is not stopped: nothing removed.")
-    print(f"{c['id']} : {retirer_programmes(c['id'], a.source)} scheduled post(s) removed")
+    print(f"{c['id']} : {unschedule_all(c['id'], a.source)} scheduled post(s) removed")
 
 
-def cmd_contenu(a):
-    projet_dir = os.path.join(RACINE, a.projet)
-    fiche = storage.keys(collecte.lire_json(os.path.join(projet_dir, "projet.json")))
-    if not isinstance(fiche, dict):
+def cmd_content(a):
+    project_dir = os.path.join(ROOT, a.projet)
+    sheet = storage.keys(collecte.read_json(os.path.join(project_dir, "projet.json")))
+    if not isinstance(sheet, dict):
         sys.exit(f"Unknown project: {a.projet}")
-    connus = {x["id"] for x in collecte.contenus(a.projet, projet_dir, fiche)}
-    if a.contenu not in connus:
-        sys.exit(f"Unknown content in {a.projet}: \"{a.contenu}\". Examples: " + ", ".join(sorted(connus)[:8]))
+    known_ones = {x["id"] for x in collecte.content_list(a.projet, project_dir, sheet)}
+    if a.contenu not in known_ones:
+        sys.exit(f"Unknown content in {a.projet}: \"{a.contenu}\". Examples: " + ", ".join(sorted(known_ones)[:8]))
     if a.statut == "programmée":
         sys.exit("\"programmée\" (scheduled) comes from the posts (ledger.py publication --state scheduled): it cannot be set by hand.")
-    if a.statut and a.statut not in collecte.STATUTS_CONTENU + [collecte.REMISE]:
-        sys.exit(f"Unknown status: \"{a.statut}\" (expected: {', '.join(collecte.STATUTS_CONTENU)} or {collecte.REMISE})")
+    if a.statut and a.statut not in collecte.CONTENT_STATUSES + [collecte.DELIVERY]:
+        sys.exit(f"Unknown status: \"{a.statut}\" (expected: {', '.join(collecte.CONTENT_STATUSES)} or {collecte.DELIVERY})")
     if all(v is None for v in (a.statut, a.titre, a.note)):
         sys.exit("Nothing to change: give --status, --title or --note.")
-    ligne = {"date": date.today().isoformat(), "contenu": a.contenu, "statut": a.statut or "", "titre": a.titre or "",
+    row = {"date": date.today().isoformat(), "contenu": a.contenu, "statut": a.statut or "", "titre": a.titre or "",
              "note": a.note if a.note is not None else "", "source": a.source}
     if a.note == "":
-        ligne["note"] = collecte.REMISE   # empty note: no note
-    ajouter(os.path.join(projet_dir, "contenus.tsv"), collecte.COLS_REGLAGES, ligne)
-    print(f"Content changed: {a.projet}/{a.contenu} (" + ", ".join(f"{k} = {ligne[k]}" for k in ("statut", "titre", "note") if ligne[k]) + ")")
+        row["note"] = collecte.DELIVERY   # empty note: no note
+    add(os.path.join(project_dir, "contenus.tsv"), collecte.SETTING_COLS, row)
+    print(f"Content changed: {a.projet}/{a.contenu} (" + ", ".join(f"{k} = {row[k]}" for k in ("statut", "titre", "note") if row[k]) + ")")
 
 
-def cmd_importer(a):
+def cmd_import(a):
     """Record published content that has no folder, into <project>/importes.tsv."""
-    projet_dir = os.path.join(RACINE, a.projet)
-    fiche = storage.keys(collecte.lire_json(os.path.join(projet_dir, "projet.json")))
-    if not isinstance(fiche, dict):
+    project_dir = os.path.join(ROOT, a.projet)
+    sheet = storage.keys(collecte.read_json(os.path.join(project_dir, "projet.json")))
+    if not isinstance(sheet, dict):
         sys.exit(f"Unknown project: {a.projet}")
     if not re.fullmatch(r"[\w][\w./-]*", a.contenu):
         sys.exit(f"Identifier refused: \"{a.contenu}\" (letters, digits, - _ . / only)")
-    deja = {x["id"]: x for x in collecte.contenus(a.projet, projet_dir, fiche)}
-    if a.contenu in deja and not deja[a.contenu].get("importe"):
+    already = {x["id"]: x for x in collecte.content_list(a.projet, project_dir, sheet)}
+    if a.contenu in already and not already[a.contenu].get("importe"):
         sys.exit(f"\"{a.contenu}\" is already a content item of {a.projet}: no need to import it.")
     if a.date and not date_ok(a.date):
         sys.exit(f"Unreadable date: \"{a.date}\" (expected: YYYY-MM-DD)")
@@ -432,79 +433,79 @@ def cmd_importer(a):
             sys.exit(f"Image not found: {a.image}")
         if not src.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
             sys.exit(f"Cover refused: {a.image} (.jpg, .png or .webp only)")
-        dest_dir = os.path.join(projet_dir, f"{a.projet}-importes")
+        dest_dir = os.path.join(project_dir, f"{a.projet}-importes")
         os.makedirs(dest_dir, exist_ok=True)
         dest = os.path.join(dest_dir, re.sub(r"[^\w.-]", "-", a.contenu) + os.path.splitext(src)[1].lower())
         if src != os.path.realpath(dest):
             shutil.copyfile(src, dest)
-        image = os.path.relpath(dest, projet_dir)
-    ligne = {"id": a.contenu, "titre": a.titre, "type": a.type or "", "date": date_ok(a.date) or "", "image": image,
+        image = os.path.relpath(dest, project_dir)
+    row = {"id": a.contenu, "titre": a.titre, "type": a.type or "", "date": date_ok(a.date) or "", "image": image,
              "note": a.note or "", "source": a.source}
-    ajouter(os.path.join(projet_dir, collecte.FICHIER_IMPORTES), collecte.COLS_IMPORTES, ligne)
+    add(os.path.join(project_dir, collecte.IMPORTED_FILE), collecte.IMPORTED_COLS, row)
     print(f"Content imported: {a.projet}/{a.contenu} ({a.type or 'type unchanged'}, {a.titre})")
 
 
-def cmd_alerte(a):
+def cmd_alert(a):
     plugins.load()
-    regles = C.REGLES + tuple(plugins.ACCOUNT_RULE_NAMES)
-    if a.regle not in regles:
-        sys.exit(f"Unknown rule: \"{a.regle}\" (expected: {', '.join(regles)})")
-    faits = [propre(f) for f in a.fait if propre(f)]
-    if not faits:
+    rules = C.RULES + tuple(plugins.ACCOUNT_RULE_NAMES)
+    if a.regle not in rules:
+        sys.exit(f"Unknown rule: \"{a.regle}\" (expected: {', '.join(rules)})")
+    facts = [clean_one(f) for f in a.fait if clean_one(f)]
+    if not facts:
         sys.exit("No fact: give --fact (the \"faits\" field of the alert).")
-    chemin = os.path.join(RACINE, "comptes", "alertes-ignorees.tsv")
+    file_path = os.path.join(ROOT, "comptes", "alertes-ignorees.tsv")
     action = "rétablir" if a.retablir else "ignorer"
-    with verrou():
-        for f in faits:
-            ajouter(chemin, C.COLS_IGNOREES, {"date": date.today().isoformat(), "regle": a.regle, "fait": f,
-                                              "action": action, "source": a.source}, verrouiller=False)
-    print(f"Alert {a.regle}: {len(faits)} case(s) {'restored' if a.retablir else 'ignored'}.")
+    with lock_path():
+        for f in facts:
+            add(file_path, C.IGNORED_COLS, {"date": date.today().isoformat(), "regle": a.regle, "fait": f,
+                                              "action": action, "source": a.source}, lock_it=False)
+    print(f"Alert {a.regle}: {len(facts)} case(s) {'restored' if a.retablir else 'ignored'}.")
 
 
-COLS_PROJETS_MASQUES = ["date", "projet", "masque", "source"]
+HIDDEN_PROJECT_COLS = ["date", "projet", "masque", "source"]
 
 
-def cmd_projet_masque(a):
-    if not os.path.exists(os.path.join(RACINE, a.projet, "projet.json")) or a.projet.startswith((".", "-")) or "/" in a.projet:
+def cmd_project_hidden(a):
+    if not os.path.exists(os.path.join(ROOT, a.projet, "projet.json")) or a.projet.startswith((".", "-")) or "/" in a.projet:
         sys.exit(f"Unknown project: \"{a.projet}\" (a folder with a projet.json)")
-    ajouter(os.path.join(RACINE, "comptes", "projets-masques.tsv"), COLS_PROJETS_MASQUES,
+    add(os.path.join(ROOT, "comptes", "projets-masques.tsv"), HIDDEN_PROJECT_COLS,
             {"date": date.today().isoformat(), "projet": a.projet, "masque": a.masque, "source": a.source})
     print(f"Project '{a.projet}': {'hidden' if a.masque == 'oui' else 'shown'}.")
 
 
-COLS_PROJETS_COMMENTAIRES = ["date", "projet", "commentaires", "source"]
+PROJECT_COMMENT_COLS = ["date", "projet", "commentaires", "source"]
 
 
-def cmd_projet_commentaires(a):
-    if not os.path.exists(os.path.join(RACINE, a.projet, "projet.json")) or a.projet.startswith((".", "-")) or "/" in a.projet:
+def cmd_project_comments(a):
+    if not os.path.exists(os.path.join(ROOT, a.projet, "projet.json")) or a.projet.startswith((".", "-")) or "/" in a.projet:
         sys.exit(f"Unknown project: \"{a.projet}\" (a folder with a projet.json)")
-    ajouter(os.path.join(RACINE, "comptes", "projets-commentaires.tsv"), COLS_PROJETS_COMMENTAIRES,
+    add(os.path.join(ROOT, "comptes", "projets-commentaires.tsv"), PROJECT_COMMENT_COLS,
             {"date": date.today().isoformat(), "projet": a.projet, "commentaires": a.commentaires, "source": a.source})
     print(f"Project '{a.projet}': comments and replies {'off' if a.commentaires == 'non' else 'on'}.")
 
 
-def cmd_essai(a):
+def cmd_style_test(a):
     import styles  # noqa: E402
-    if not os.path.exists(os.path.join(RACINE, a.projet, "formats.tsv")) or a.projet.startswith((".", "-")) or "/" in a.projet:
+    if not os.path.exists(os.path.join(ROOT, a.projet, "formats.tsv")) or a.projet.startswith((".", "-")) or "/" in a.projet:
         sys.exit(f"Unknown project, or without formats.tsv: \"{a.projet}\"")
-    ajouter(os.path.join(RACINE, a.projet, styles.ESSAIS), styles.COLS_ESSAIS,
+    add(os.path.join(ROOT, a.projet, styles.TESTS), styles.TEST_COLS,
             {"date": date.today().isoformat(), "format": a.format, "da": a.da, "statut": a.statut, "deja": a.deja or "0", "note": a.note or "", "source": a.source})
     print(f"Style test {a.format} x {a.da}: {a.statut}.")
 
 
-def cmd_verifier(_a):
-    d = collecte.collecter()
-    soucis = [al for al in d["alertes"] + d["alertes_ignorees"] if al["regle"] == "rattachement"]
-    for al in soucis:
+def cmd_check(_a):
+    d = collecte.collect_all()
+    issues_list = [al for al in d["alertes"] + d["alertes_ignorees"] if al["regle"] == "rattachement"]
+    for al in issues_list:
         print(f"- {al['titre']} : {al['detail']}")
     print(f"{len(d['comptes'])} accounts, {len(d['publications'])} publications, "
           f"{sum(1 for p in d['publications'] if p['compte_id'])} matched to an account.")
-    sys.exit(1 if soucis else 0)
+    sys.exit(1 if issues_list else 0)
 
 
 def cmd_commit(a):
     import autocommit as versionner
-    sys.exit(0 if versionner.commit(None, a_blanc=a.essai, pousse=not a.sans_push) else 1)
+    sys.exit(0 if versionner.commit(None, dry_run_flag=a.essai, pushed=not a.sans_push) else 1)
 
 
 # English spelling of the stored values accepted on the command line
@@ -536,7 +537,7 @@ def stored(mapping, label):
 def parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True, metavar="command")
-    n = lambda s: collecte.nombre(s) if collecte.nombre(s) is not None else sys.exit(f"Unreadable number: {s}")  # noqa: E731
+    n = lambda s: collecte.number(s) if collecte.number(s) is not None else sys.exit(f"Unreadable number: {s}")  # noqa: E731
 
     def command(name, func, help_text):
         p = sp.add_parser(name, help=help_text, description=help_text)
@@ -549,7 +550,7 @@ def parser():
     def opt(p, flag, dest, **kw):
         p.add_argument(flag, dest=dest, **kw)
 
-    c = command("reading", cmd_compte, "add a reading of an account's figures")
+    c = command("reading", cmd_reading, "add a reading of an account's figures")
     pos(c, "compte", "account")
     opt(c, "--platform", "plateforme")
     opt(c, "--date", "date")
@@ -559,7 +560,7 @@ def parser():
     opt(c, "--source", "source", required=True)
     opt(c, "--note", "note")
 
-    p = command("publication", cmd_publication, "record a post or its figures")
+    p = command("publication", cmd_post, "record a post or its figures")
     pos(p, "projet", "project")
     pos(p, "contenu", "content")
     opt(p, "--account", "compte", required=True)
@@ -577,7 +578,7 @@ def parser():
     account_fields = (("--name", "nom"), ("--country", "pays"), ("--language", "langue"), ("--agent-profile", "profil_agents"),
                       ("--device", "appareil"), ("--group", "groupe"), ("--monetization", "monetisation"), ("--url", "url"),
                       ("--note", "note"))
-    k = command("new-account", cmd_nouveau, "add an account to the registry")
+    k = command("new-account", cmd_new_account, "add an account to the registry")
     opt(k, "--platform", "plateforme", required=True, choices=["tiktok", "youtube", "instagram", "facebook", "x", "linkedin"])
     opt(k, "--handle", "identifiant", required=True)
     opt(k, "--project", "projet", required=True)
@@ -586,7 +587,7 @@ def parser():
         opt(k, flag, dest)
     opt(k, "--status", "statut", default="en chauffe", **stored(ACCOUNT_STATUSES, "STATUS"))
 
-    m = command("edit-account", cmd_modifier, "change fields of an account")
+    m = command("edit-account", cmd_edit_account, "change fields of an account")
     pos(m, "compte", "account")
     opt(m, "--platform", "plateforme")
     opt(m, "--handle", "identifiant")
@@ -599,22 +600,22 @@ def parser():
     opt(m, "--comments", "commentaires", **stored(YES_NO, "YES_NO"))
     opt(m, "--no-alias", "sans_alias", action="store_true", help="undo: the replaced handle or name is not added to alias")
 
-    rp = command("unschedule", cmd_retirer_programmes, "mark the scheduled posts of a stopped account as deleted")
+    rp = command("unschedule", cmd_unschedule, "mark the scheduled posts of a stopped account as deleted")
     pos(rp, "compte", "account")
     opt(rp, "--source", "source", required=True)
 
-    t = command("content", cmd_contenu, "set the status, title or note of a content item")
+    t = command("content", cmd_content, "set the status, title or note of a content item")
     pos(t, "projet", "project")
     pos(t, "contenu", "content")
     for flag, dest in (("--status", "statut"), ("--title", "titre"), ("--note", "note")):
         opt(t, flag, dest)
     opt(t, "--source", "source", required=True)
 
-    ic = command("import-accounts", cmd_importer_comptes, "add several accounts from a TSV file, all or nothing")
+    ic = command("import-accounts", cmd_import_accounts, "add several accounts from a TSV file, all or nothing")
     pos(ic, "fichier", "file")
     opt(ic, "--dry-run", "essai", action="store_true", help="check and show what would be added")
 
-    i = command("import-content", cmd_importer, "record published content that has no folder")
+    i = command("import-content", cmd_import, "record published content that has no folder")
     pos(i, "projet", "project")
     pos(i, "contenu", "content")
     opt(i, "--title", "titre", required=True)
@@ -623,23 +624,23 @@ def parser():
         opt(i, f"--{flag}", flag)
     opt(i, "--source", "source", required=True)
 
-    al = command("alert", cmd_alerte, "ignore or restore cases of an alert")
+    al = command("alert", cmd_alert, "ignore or restore cases of an alert")
     pos(al, "regle", "rule")
     opt(al, "--fact", "fait", action="append", default=[])
     opt(al, "--restore", "retablir", action="store_true")
     opt(al, "--source", "source", required=True)
 
-    pm = command("project-hidden", cmd_projet_masque, "hide or show a project")
+    pm = command("project-hidden", cmd_project_hidden, "hide or show a project")
     pos(pm, "projet", "project")
     pm.add_argument("masque", **stored(YES_NO, "yes|no"))
     opt(pm, "--source", "source", required=True)
 
-    pc = command("project-comments", cmd_projet_commentaires, "turn the comments of a project on or off")
+    pc = command("project-comments", cmd_project_comments, "turn the comments of a project on or off")
     pos(pc, "projet", "project")
     pc.add_argument("commentaires", **stored(YES_NO, "yes|no"))
     opt(pc, "--source", "source", required=True)
 
-    es = command("style-test", cmd_essai, "plan or remove a test of a format in an art direction")
+    es = command("style-test", cmd_style_test, "plan or remove a test of a format in an art direction")
     for dest, label in (("projet", "project"), ("format", "format"), ("da", "art_direction")):
         pos(es, dest, label)
     es.add_argument("statut", **stored(TEST_STATES, "planned|removed"))
@@ -647,7 +648,7 @@ def parser():
     opt(es, "--note", "note")
     opt(es, "--source", "source", required=True)
 
-    command("check", cmd_verifier, "check that every post is matched to an account")
+    command("check", cmd_check, "check that every post is matched to an account")
 
     cm = command("commit", cmd_commit, "commit the registries of the content repository (BOARD_AUTOCOMMIT)")
     opt(cm, "--dry-run", "essai", action="store_true", help="show what would be committed")
@@ -659,6 +660,8 @@ def main(argv=None):
     a = parser().parse_args(cli.translate(argv, FLAGS, COMMANDS))
     a.f(a)
 
+
+former_names.install(__name__)
 
 if __name__ == "__main__":
     main()

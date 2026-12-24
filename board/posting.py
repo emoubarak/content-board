@@ -6,13 +6,14 @@ import config
 import collect as collecte
 import offline as hors_service
 import storage  # noqa: E402
+import former_names  # noqa: E402
 
-RACINE = config.ROOT
+ROOT = config.ROOT
 BIO_LINK = re.compile(r"lien\s+en\s+bio|link\s+in\s+(?:my\s+|the\s+)?bio|lien\s+dans\s+(?:ma\s+|la\s+)?bio", re.I)
 # Section names of a caption file or of a script's publishing section (English and French spellings).
-ENTETE = re.compile(r"^(Titre|Title|Description|Réponse|Publication|Son|Heure|Hashtags?|Texte à l'écran|Sources?|Notes?|On-screen text|Publishing|Private reply|Caption)\b[^\n]*:\s*$", re.I)
-INTERNE = re.compile(r"^(Réponse en privé|Publication|Texte à l'écran|On-screen text|Publishing|Private reply)\b[^\n]*:\s*$", re.I | re.M)
-IA_Ligne = re.compile(r"(?:[ée]tiquette|label)\s+IA\s*[:=]\s*(oui|non|yes|no)\b|AI\s+label\s*[:=]\s*(yes|no)\b", re.I)
+HEADER = re.compile(r"^(Titre|Title|Description|Réponse|Publication|Son|Heure|Hashtags?|Texte à l'écran|Sources?|Notes?|On-screen text|Publishing|Private reply|Caption)\b[^\n]*:\s*$", re.I)
+INTERNAL = re.compile(r"^(Réponse en privé|Publication|Texte à l'écran|On-screen text|Publishing|Private reply)\b[^\n]*:\s*$", re.I | re.M)
+AI_LINE = re.compile(r"(?:[ée]tiquette|label)\s+IA\s*[:=]\s*(oui|non|yes|no)\b|AI\s+label\s*[:=]\s*(yes|no)\b", re.I)
 
 
 def ai_label(match):
@@ -20,157 +21,160 @@ def ai_label(match):
     return (match.group(1) or match.group(2)).lower()
 
 
-def section_publication(md):
+def post_section_of(md):
     """The "Publication" (or "Publishing") section of a script.md."""
     m = re.search(r"^##+[^\n]*Publi(?:cation|shing)[^\n]*\n(.*?)(?=^##+ |\Z)", md, re.M | re.S)
     return m.group(1) if m else ""
 
 
-def legende_de_script(md):
+def caption_of_script(md):
     """The code block that follows "Description" in the publishing section of a script.md."""
-    sec = section_publication(md)
+    sec = post_section_of(md)
     m = re.search(r"Description\s*:?\s*\n\s*```[^\n]*\n(.*?)\n\s*```", sec, re.S)
     if not m:
         return None, None
-    lignes = m.group(1).split("\n")
-    retrait = min((len(line) - len(line.lstrip(" ")) for line in lignes if line.strip()), default=0)
-    titre = re.search(r"Titr?l?e[^:\n]*:\s*`([^`]+)`", sec)
-    return "\n".join(line[retrait:] for line in lignes).strip("\n"), (titre.group(1).strip() if titre else None)
+    rows_list = m.group(1).split("\n")
+    removal = min((len(line) - len(line.lstrip(" ")) for line in rows_list if line.strip()), default=0)
+    title_text = re.search(r"Titr?l?e[^:\n]*:\s*`([^`]+)`", sec)
+    return "\n".join(line[removal:] for line in rows_list).strip("\n"), (title_text.group(1).strip() if title_text else None)
 
 
-def legende_de_txt(txt):
+def caption_of_text(txt):
     """caption file: either the text alone, or named sections ("Title:", "Description:", "Publication:"...), in which
     case the caption is the Description section, inner blank lines included."""
-    lignes = txt.replace("\r\n", "\n").split("\n")
-    if not any(re.match(r"^Description\b[^\n]*:\s*$", line.strip(), re.I) for line in lignes):
-        if INTERNE.search(txt):
+    rows_list = txt.replace("\r\n", "\n").split("\n")
+    if not any(re.match(r"^Description\b[^\n]*:\s*$", line.strip(), re.I) for line in rows_list):
+        if INTERNAL.search(txt):
             sys.exit("The caption file has internal sections (Publication, Private reply, On-screen text) but no "
                      "\"Description:\" section: the whole file would be posted. Add the section.")
         return txt.strip("\n").strip(), None
     rub, cur = {}, None
-    for line in lignes:
-        if ENTETE.match(line.strip()):
+    for line in rows_list:
+        if HEADER.match(line.strip()):
             cur = line.strip().split()[0].lower()
             rub.setdefault(cur, [])
         elif cur:
             rub[cur].append(line)
     desc = "\n".join(rub.get("description", [])).strip("\n")
-    titre = next((line.strip() for line in rub.get("titre", []) + rub.get("title", []) if line.strip()), None)
-    return desc, titre
+    title_text = next((line.strip() for line in rub.get("titre", []) + rub.get("title", []) if line.strip()), None)
+    return desc, title_text
 
 
-def demande_de(dossier, fichier_legende=None):
+def request_of(folder, caption_file=None):
     """(caption, title, source text, source path): the given caption file, else legende.txt, caption.txt or script.md
     of the content folder."""
-    if fichier_legende:
-        src = os.path.abspath(fichier_legende)
+    if caption_file:
+        src = os.path.abspath(caption_file)
         with open(src, encoding="utf-8") as f:
             txt = f.read()
-        leg, titre = legende_de_txt(txt)
+        caption_part, title_text = caption_of_text(txt)
         if "```" in txt and "Publi" in txt:
-            leg, titre = legende_de_script(txt)
-        return leg, titre, txt, src
-    for nom in ("legende.txt", "caption.txt", "script.md"):
-        src = os.path.join(dossier, nom)
+            caption_part, title_text = caption_of_script(txt)
+        return caption_part, title_text, txt, src
+    for name_value in ("legende.txt", "caption.txt", "script.md"):
+        src = os.path.join(folder, name_value)
         if os.path.isfile(src):
             with open(src, encoding="utf-8") as f:
                 txt = f.read()
-            leg, titre = legende_de_txt(txt) if nom in ("legende.txt", "caption.txt") else legende_de_script(txt)
-            if leg:
-                return leg, titre, txt, src
+            caption_part, title_text = caption_of_text(txt) if name_value in ("legende.txt", "caption.txt") else caption_of_script(txt)
+            if caption_part:
+                return caption_part, title_text, txt, src
     return None, None, "", None
 
 
-def rubrique_publication(texte):
+def post_section(text_value):
     """The publishing notes of a source: the publishing section of a script.md, or the "Publication:" section of a
     caption file. Never the caption itself."""
-    sec = section_publication(texte)
+    sec = post_section_of(text_value)
     if sec:
         return sec
-    out, dedans = [], False
-    for line in texte.replace("\r\n", "\n").split("\n"):
-        if ENTETE.match(line.strip()):
-            dedans = line.strip().split()[0].lower() in ("publication", "publishing")
-        elif dedans:
+    out, within = [], False
+    for line in text_value.replace("\r\n", "\n").split("\n"):
+        if HEADER.match(line.strip()):
+            within = line.strip().split()[0].lower() in ("publication", "publishing")
+        elif within:
             out.append(line)
     return "\n".join(out)
 
 
-def contenu_de(projet, ident):
-    pdir = os.path.join(RACINE, projet)
-    fiche = storage.keys(collecte.lire_json(os.path.join(pdir, "projet.json")))
-    if not isinstance(fiche, dict):
-        sys.exit(f"Unknown project: {projet}")
-    tous = {x["id"]: x for x in collecte.contenus(projet, pdir, fiche)}
-    if ident not in tous:
-        sys.exit(f"Unknown content in {projet}: \"{ident}\". Examples: " + ", ".join(sorted(tous)[:8]))
-    return tous[ident]
+def content_of(project, ident):
+    pdir = os.path.join(ROOT, project)
+    sheet = storage.keys(collecte.read_json(os.path.join(pdir, "projet.json")))
+    if not isinstance(sheet, dict):
+        sys.exit(f"Unknown project: {project}")
+    all_of = {x["id"]: x for x in collecte.content_list(project, pdir, sheet)}
+    if ident not in all_of:
+        sys.exit(f"Unknown content in {project}: \"{ident}\". Examples: " + ", ".join(sorted(all_of)[:8]))
+    return all_of[ident]
 
 
-def medias_de(contenu, fichier=None):
+def medias_de(content_item, file_name=None):
     """(kind, paths): the video, or the images of a carousel in the order of their number."""
-    if fichier:
-        chemin = os.path.realpath(fichier)
-        if not os.path.isfile(chemin):
-            sys.exit(f"File not found: {fichier}")
-        return ("video" if chemin.lower().endswith(".mp4") else "photos"), [chemin]
-    rendu = contenu.get("rendu")
-    if contenu.get("importe"):
-        sys.exit(f"{contenu['id']} is an imported post (already online, no folder): nothing to publish")
-    if not rendu:
-        sys.exit(f"{contenu['id']} has no render")
-    chemin = os.path.realpath(os.path.join(RACINE, rendu))
-    if chemin.lower().endswith(".mp4"):
-        return "video", [chemin]
+    if file_name:
+        file_path = os.path.realpath(file_name)
+        if not os.path.isfile(file_path):
+            sys.exit(f"File not found: {file_name}")
+        return ("video" if file_path.lower().endswith(".mp4") else "photos"), [file_path]
+    render_item = content_item.get("rendu")
+    if content_item.get("importe"):
+        sys.exit(f"{content_item['id']} is an imported post (already online, no folder): nothing to publish")
+    if not render_item:
+        sys.exit(f"{content_item['id']} has no render")
+    file_path = os.path.realpath(os.path.join(ROOT, render_item))
+    if file_path.lower().endswith(".mp4"):
+        return "video", [file_path]
     images = []
-    for d in (os.path.dirname(chemin), os.path.join(os.path.dirname(chemin), "tiktok")):
+    for d in (os.path.dirname(file_path), os.path.join(os.path.dirname(file_path), "tiktok")):
         images = images or [p for p in glob.glob(os.path.join(d, "*"))
                             if re.fullmatch(r"slide-?\d+\.(jpe?g|png|webp)", os.path.basename(p), re.I)]
-    cle_num = lambda p: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", os.path.basename(p))]  # noqa: E731
-    images = sorted(images, key=cle_num)
+    num_key = lambda p: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", os.path.basename(p))]  # noqa: E731
+    images = sorted(images, key=num_key)
     if not 2 <= len(images) <= 35:
-        sys.exit(f"Carousel {contenu['id']}: {len(images)} slide-N image(s) found next to {rendu} (2 to 35 expected)")
+        sys.exit(f"Carousel {content_item['id']}: {len(images)} slide-N image(s) found next to {render_item} (2 to 35 expected)")
     return "photos", [os.path.realpath(p) for p in images]
 
 
-def content_folder(fichier):
+def content_folder(file_name):
     """The content folder of a video: the parent of its rendu/ folder, else its own folder."""
-    parent = os.path.dirname(fichier)
+    parent = os.path.dirname(file_name)
     return os.path.dirname(parent) if os.path.basename(parent) == "rendu" else parent
 
 
-def deja_publie(projet, contenu_id, compte_id):
-    d = collecte.collecter()
-    return [p for p in d["publications"] if p.get("projet") == projet and p.get("contenu") == contenu_id
-            and p.get("compte_id") == compte_id and p.get("etat") != "supprimée"]
+def already_posted(project, content_id_value, account_id_value):
+    d = collecte.collect_all()
+    return [p for p in d["publications"] if p.get("projet") == project and p.get("contenu") == content_id_value
+            and p.get("compte_id") == account_id_value and p.get("etat") != "supprimée"]
 
 
-def video_has_bio_call(dossier):
+def video_has_bio_call(folder):
     """True if the video.json of the folder says `cta_lien_bio` (the video itself tells viewers to use the bio link)."""
-    chemin = os.path.join(dossier if os.path.isabs(dossier) else os.path.join(RACINE, dossier), "video.json")
+    file_path = os.path.join(folder if os.path.isabs(folder) else os.path.join(ROOT, folder), "video.json")
     try:
-        with open(chemin, encoding="utf-8") as f:
+        with open(file_path, encoding="utf-8") as f:
             return bool(json.load(f).get("cta_lien_bio"))
     except (OSError, ValueError):
         return False
 
 
-def refusal(compte, dossier=None, legende=None):
+def refusal(account, folder=None, caption=None):
     """Why nothing may be posted on this account, or None: the account is stopped or down, or the content sends viewers
     to a bio link the account does not have."""
-    statut = (compte or {}).get("statut") or ""
-    nom = (compte or {}).get("identifiant") or (compte or {}).get("id") or "this account"
-    if statut in hors_service.ARRETES:
-        if (compte or {}).get("hors_service"):
-            return f"{nom} is down ({compte['hors_service']}): nothing is posted until it is back"
-        return (f"{nom} is marked \"{statut}\" in comptes/comptes.tsv: nothing is posted on this account "
+    status = (account or {}).get("statut") or ""
+    name_value = (account or {}).get("identifiant") or (account or {}).get("id") or "this account"
+    if status in hors_service.STOPPED_SET:
+        if (account or {}).get("hors_service"):
+            return f"{name_value} is down ({account['hors_service']}): nothing is posted until it is back"
+        return (f"{name_value} is marked \"{status}\" in comptes/comptes.tsv: nothing is posted on this account "
                 "(to resume it: ledger.py edit-account <account> --status active)")
-    if str((compte or {}).get("lien_bio") or "").strip():
+    if str((account or {}).get("lien_bio") or "").strip():
         return None
-    if dossier and video_has_bio_call(dossier):
-        return (f"this video sends viewers to the bio link and {nom} has none: use a version without the call, "
+    if folder and video_has_bio_call(folder):
+        return (f"this video sends viewers to the bio link and {name_value} has none: use a version without the call, "
                 "or add the link (ledger.py edit-account <account> --bio-link URL)")
-    if legende and BIO_LINK.search(legende):
-        return (f"the caption sends viewers to the bio link and {nom} has none: remove the sentence, "
+    if caption and BIO_LINK.search(caption):
+        return (f"the caption sends viewers to the bio link and {name_value} has none: remove the sentence, "
                 "or add the link (ledger.py edit-account <account> --bio-link URL)")
     return None
+
+
+former_names.install(__name__)

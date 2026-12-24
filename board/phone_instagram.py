@@ -18,106 +18,107 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-ICI = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, ICI)
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 import cli
 import config
 import collect as collecte
 import accounts as C
 import offline as hors_service
 import storage  # noqa: E402
+import former_names  # noqa: E402
 
-RACINE = collecte.RACINE
+ROOT = collecte.ROOT
 PARIS = ZoneInfo(config.get("BOARD_TIMEZONE", "UTC"))
-DOSSIER = os.path.expanduser(config.get("BOARD_PHONE_STATE", os.path.join(config.STATE, "phone-instagram")))
-FILE = os.path.join(DOSSIER, "file.jsonl")
+FOLDER = os.path.expanduser(config.get("BOARD_PHONE_STATE", os.path.join(config.STATE, "phone-instagram")))
+FILE = os.path.join(FOLDER, "file.jsonl")
 TEL = config.get("BOARD_PHONE_ADB")   # adb serial or host:port; empty: the module is off
-MODELE = config.get("BOARD_PHONE_MODEL")   # `model:` of `adb devices -l`, to re-open adb over Wi-Fi after a reboot
-LECTEUR = os.path.expanduser(config.get("BOARD_INSTAGRAM_READER"))   # optional script printing the public posts missing from the registry
-APPLI = "com.instagram.android"
-CIBLE = config.get("BOARD_PHONE_DIR", "/sdcard/Movies/ContentBoard")
-ESSAIS_MAX = 3
-RETARD_MAX = timedelta(hours=4)
-PARTI_ESSAIS = 15
-PARTI_DELAI = 720
+MODEL = config.get("BOARD_PHONE_MODEL")   # `model:` of `adb devices -l`, to re-open adb over Wi-Fi after a reboot
+READER = os.path.expanduser(config.get("BOARD_INSTAGRAM_READER"))   # optional script printing the public posts missing from the registry
+APP_NAME = "com.instagram.android"
+TARGET = config.get("BOARD_PHONE_DIR", "/sdcard/Movies/ContentBoard")
+MAX_TRIES = 3
+MAX_DELAY = timedelta(hours=4)
+SENT_TRIES = 15
+SENT_DELAY = 720
 
 
-class Occupe(RuntimeError):
+class Busy(RuntimeError):
     pass
 
 
-class Ecran(RuntimeError):
+class Screen(RuntimeError):
     pass
 
 
 
-def lire_file(chemin=None):
+def read_queue(file_path=None):
     try:
-        with open(chemin or FILE, encoding="utf-8") as f:
+        with open(file_path or FILE, encoding="utf-8") as f:
             return [json.loads(l) for l in f if l.strip()]
     except OSError:
         return []
 
 
-def ecrire_file(lignes, chemin=None):
-    chemin = chemin or FILE
-    os.makedirs(os.path.dirname(chemin), exist_ok=True)
-    with open(chemin + ".tmp", "w", encoding="utf-8") as f:
-        f.write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in sorted(lignes, key=lambda x: x["quand"])))
-    os.replace(chemin + ".tmp", chemin)
+def write_queue(rows_list, file_path=None):
+    file_path = file_path or FILE
+    os.makedirs(os.path.dirname(file_path), exist_ok=True)
+    with open(file_path + ".tmp", "w", encoding="utf-8") as f:
+        f.write("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in sorted(rows_list, key=lambda x: x["quand"])))
+    os.replace(file_path + ".tmp", file_path)
 
 
-def modifier(entree, **champs):
-    lignes = lire_file()
-    i = next((i for i, x in enumerate(lignes) if (x["contenu"], x["compte"]) == (entree["contenu"], entree["compte"])
-              and x["quand"] == entree["quand"]), None)
+def modifier(entry_item, **field_list):
+    rows_list = read_queue()
+    i = next((i for i, x in enumerate(rows_list) if (x["contenu"], x["compte"]) == (entry_item["contenu"], entry_item["compte"])
+              and x["quand"] == entry_item["quand"]), None)
     if i is None:
-        raise Ecran("entrée retirée ou déplacée pendant le passage : rien n'est partagé")
-    entree.update(champs)
-    lignes[i] = entree
-    ecrire_file(lignes)
+        raise Screen("entrée retirée ou déplacée pendant le passage : rien n'est partagé")
+    entry_item.update(field_list)
+    rows_list[i] = entry_item
+    write_queue(rows_list)
 
 
-def instant(quand):
-    return datetime.strptime(quand, "%Y-%m-%d %H:%M").replace(tzinfo=PARIS)
+def instant(when_at):
+    return datetime.strptime(when_at, "%Y-%m-%d %H:%M").replace(tzinfo=PARIS)
 
 
-def a_faire(lignes, maintenant):
-    for x in sorted(lignes, key=lambda x: x["quand"]):
-        if x.get("etat", "attente") != "attente" or instant(x["quand"]) > maintenant:
+def to_do(rows_list, now_time):
+    for x in sorted(rows_list, key=lambda x: x["quand"]):
+        if x.get("etat", "attente") != "attente" or instant(x["quand"]) > now_time:
             continue
-        if maintenant - instant(x["quand"]) > RETARD_MAX:
-            return x, f"plus de {RETARD_MAX.seconds // 3600} h de retard"
+        if now_time - instant(x["quand"]) > MAX_DELAY:
+            return x, f"plus de {MAX_DELAY.seconds // 3600} h de retard"
         return x, None
     return None, None
 
 
 
-def exiger_telephone():
+def require_phone():
     if not TEL:
         sys.exit("The phone module is off: set BOARD_PHONE_ADB (adb serial or host:port) in instance.env. See docs/modules.md.")
 
 
-def adb(*args, binaire=False, delai=90):
-    exiger_telephone()
+def adb(*args, binary=False, delai=90):
+    require_phone()
     try:
         r = subprocess.run(["adb", "-s", TEL, *args], capture_output=True, timeout=delai)
     except subprocess.TimeoutExpired:
-        raise Occupe("téléphone injoignable par adb (délai dépassé)") from None
+        raise Busy("téléphone injoignable par adb (délai dépassé)") from None
     if r.returncode and re.search(rb"not found|offline|unauthorized|no devices|failed to connect|closed", r.stderr):
-        raise Occupe("téléphone injoignable par adb")
+        raise Busy("téléphone injoignable par adb")
     if r.returncode and args[0] != "shell":
         raise RuntimeError(f"adb {args[0]} : {r.stderr.decode(errors='replace').strip()[:200]}")
-    return r.stdout if binaire else r.stdout.decode(errors="replace")
+    return r.stdout if binary else r.stdout.decode(errors="replace")
 
 
-def sh(commande, attente=0.0):
-    s = adb("shell", commande)
-    time.sleep(attente)
+def sh(command_line, waiting=0.0):
+    s = adb("shell", command_line)
+    time.sleep(waiting)
     return s
 
 
-def noeuds_de(xml):
+def nodes_of(xml):
     i = xml.find("<?xml")
     if i < 0:
         return []
@@ -132,53 +133,53 @@ def noeuds_de(xml):
     return out
 
 
-def ecran():
+def screen():
     for _ in range(4):
         s = adb("shell", "uiautomator dump /sdcard/u.xml 2>&1; cat /sdcard/u.xml 2>/dev/null; rm -f /sdcard/u.xml")
-        n = noeuds_de(s)
+        n = nodes_of(s)
         if n:
             return n
         time.sleep(2)
-    raise Ecran(f"écran illisible (uiautomator : {s.strip()[:120] or 'aucune réponse'})")
+    raise Screen(f"écran illisible (uiautomator : {s.strip()[:120] or 'aucune réponse'})")
 
 
-def trouver(noeuds, id=None, texte=None, desc=None):
-    for n in noeuds:
+def find(nodes, id=None, texte=None, desc=None):
+    for n in nodes:
         if (id is None or n["id"] == id) and (texte is None or n["texte"] == texte) and (desc is None or re.search(desc, n["desc"])):
             return n
     return None
 
 
-def attendre(quoi, delai=40, **repere):
-    fin = time.monotonic() + delai
+def wait_for(what, delai=40, **repere):
+    end_value = time.monotonic() + delai
     while True:
-        n = ecran()
-        t = trouver(n, **repere)
+        n = screen()
+        t = find(n, **repere)
         if t:
             return t, n
-        brouillon = trouver(n, id="auxiliary_button", texte="Start new video")
-        if brouillon:
-            toucher(brouillon, 4)
-        if time.monotonic() > fin:
-            vus = ", ".join(x["texte"] or x["desc"] for x in n if x["texte"] or x["desc"])[:300]
-            raise Ecran(f"{quoi} introuvable ; à l'écran : {vus}")
+        draft = find(n, id="auxiliary_button", texte="Start new video")
+        if draft:
+            touch_it(draft, 4)
+        if time.monotonic() > end_value:
+            seen = ", ".join(x["texte"] or x["desc"] for x in n if x["texte"] or x["desc"])[:300]
+            raise Screen(f"{what} introuvable ; à l'écran : {seen}")
         time.sleep(1.5)
 
 
-def toucher(n, attente=2.0):
-    sh(f"input tap {n['x']} {n['y']}", attente)
+def touch_it(n, waiting=2.0):
+    sh(f"input tap {n['x']} {n['y']}", waiting)
 
 
-def capture(nom):
-    d = os.environ.get("ROUTINES_PASSAGE") or DOSSIER
+def capture(name_value):
+    d = os.environ.get("ROUTINES_PASSAGE") or FOLDER
     os.makedirs(d, exist_ok=True)
-    p = os.path.join(d, f"{nom}.png")
+    p = os.path.join(d, f"{name_value}.png")
     with open(p, "wb") as f:
-        f.write(adb("exec-out", "screencap", "-p", binaire=True))
+        f.write(adb("exec-out", "screencap", "-p", binary=True))
     return p
 
 
-def mots(image):
+def words(image):
     r = subprocess.run(["tesseract", image, "-", "--psm", "11", "tsv"], capture_output=True, text=True, timeout=90)
     out = []
     for l in r.stdout.splitlines()[1:]:
@@ -188,39 +189,39 @@ def mots(image):
     return out
 
 
-def lire_bloc(image, haut=235, bas=1100):
+def read_block(image, upper=235, bottom=1100):
     from PIL import Image, ImageOps
-    z = ImageOps.invert(Image.open(image).convert("L").crop((0, haut, 1080, bas)))
+    z = ImageOps.invert(Image.open(image).convert("L").crop((0, upper, 1080, bottom)))
     z.resize((z.width * 2, z.height * 2)).save(image + ".bloc.png")
     r = subprocess.run(["tesseract", image + ".bloc.png", "-", "--psm", "6"], capture_output=True, text=True, timeout=90)
     os.remove(image + ".bloc.png")
     return r.stdout
 
 
-def mots_manquants(legende, lu):
-    lu, i, out = norme(lu.split("Poll")[0]), 0, []
-    for m in legende.split():
-        j = lu.find(norme(m), i)
+def missing_words(caption, read_value):
+    read_value, i, out = norm_value(read_value.split("Poll")[0]), 0, []
+    for m in caption.split():
+        j = read_value.find(norm_value(m), i)
         if j < 0:
             out.append(m)
         else:
-            i = j + len(norme(m))
-    if not out and len(lu) > len(norme(legende)) + 8:
+            i = j + len(norm_value(m))
+    if not out and len(read_value) > len(norm_value(caption)) + 8:
         out.append("(texte en trop)")
     return out
 
 
-def allume(image, y, x0=905, x1=1035):
+def switched_on(image, y, x0=905, x1=1035):
     from PIL import Image
     z = Image.open(image).convert("L").crop((x0, y - 25, x1, y + 25))
     px = list(z.tobytes())
     return sum(p > 200 for p in px) / len(px) > 0.35
 
 
-def _reveiller_tcpip():
+def _wake_tcpip():
     r = subprocess.run(["adb", "devices", "-l"], capture_output=True, text=True, timeout=15)
     for l in r.stdout.splitlines():
-        m = re.match(r"^(\S+)\s+device\b.*\bmodel:" + re.escape(MODELE) + r"\b", l) if MODELE else None
+        m = re.match(r"^(\S+)\s+device\b.*\bmodel:" + re.escape(MODEL) + r"\b", l) if MODEL else None
         if m and m.group(1) != TEL:
             subprocess.run(["adb", "-s", m.group(1), "tcpip", "5555"], capture_output=True, timeout=30)
             time.sleep(3)
@@ -228,34 +229,34 @@ def _reveiller_tcpip():
     return False
 
 
-def brancher():
+def plug_in():
     try:
         subprocess.run(["adb", "connect", TEL], capture_output=True, timeout=30)
         r = subprocess.run(["adb", "-s", TEL, "get-state"], capture_output=True, text=True, timeout=30)
-        if r.stdout.strip() != "device" and _reveiller_tcpip():
+        if r.stdout.strip() != "device" and _wake_tcpip():
             subprocess.run(["adb", "connect", TEL], capture_output=True, timeout=30)
             r = subprocess.run(["adb", "-s", TEL, "get-state"], capture_output=True, text=True, timeout=30)
     except subprocess.TimeoutExpired:
-        raise Occupe("téléphone injoignable par adb (délai dépassé)") from None
+        raise Busy("téléphone injoignable par adb (délai dépassé)") from None
     if r.stdout.strip() != "device":
-        raise Occupe("téléphone injoignable par adb")
+        raise Busy("téléphone injoignable par adb")
 
 
-def premier_plan():
+def foreground():
     s = sh("dumpsys window | grep -E 'mCurrentFocus'")
     m = re.search(r"u\d+ ([\w.]+)/", s)
     return m.group(1) if m else ""
 
 
-def libre(paquet):
-    return paquet in ("", APPLI) or "launcher" in paquet or paquet.startswith("com.android.systemui")
+def free(bundle):
+    return bundle in ("", APP_NAME) or "launcher" in bundle or bundle.startswith("com.android.systemui")
 
 
-def norme(s):
+def norm_value(s):
     return re.sub(r"[^a-z0-9#]", "", s.lower())
 
 
-def date_vignette(desc):
+def thumbnail_date(desc):
     m = re.search(r"created on (\w+ \d+, \d{4} \d+(?::\d+)? [AP]M)", desc.replace("\u202f", " "))
     if not m:
         return None
@@ -263,8 +264,8 @@ def date_vignette(desc):
     return datetime.strptime(s, "%B %d, %Y %I:%M %p" if ":" in s else "%B %d, %Y %I %p")
 
 
-def legende_de(dossier):
-    s = open(os.path.join(dossier, "legende.txt"), encoding="utf-8").read()
+def caption_of(folder):
+    s = open(os.path.join(folder, "legende.txt"), encoding="utf-8").read()
     s = re.search(r"Description\s*:\s*\n(.+?)(?:\n\s*\n|\Z)", s, re.S).group(1)
     s = " ".join(s.split())
     if not s.isascii() or "'" in s or '"' in s:
@@ -273,206 +274,206 @@ def legende_de(dossier):
 
 
 
-def ouvrir_profil(handle):
-    sh(f"input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; am force-stop {APPLI}; "
-       f"monkey -p {APPLI} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1", 6)
-    onglet, _ = attendre("onglet Profile", id="profile_tab")
-    toucher(onglet, 4)
-    return lire_posts(handle)
+def open_profile(handle):
+    sh(f"input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; am force-stop {APP_NAME}; "
+       f"monkey -p {APP_NAME} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1", 6)
+    tab_name, _ = wait_for("onglet Profile", id="profile_tab")
+    touch_it(tab_name, 4)
+    return read_posts(handle)
 
 
-def lire_posts(handle):
-    fin = time.monotonic() + 30
+def read_posts(handle):
+    end_value = time.monotonic() + 30
     while True:
-        n = ecran()
-        compte = any(x["texte"].lstrip("@").lower() == handle.lower() for x in n)
+        n = screen()
+        account = any(x["texte"].lstrip("@").lower() == handle.lower() for x in n)
         posts = next((m for x in n for m in [re.match(r"^([\d,]+)\s*posts?$", x["desc"])] if m), None)
-        if compte and posts:
+        if account and posts:
             return int(posts.group(1).replace(",", ""))
-        if time.monotonic() > fin:
-            raise Ecran(f"profil @{handle} illisible ou autre compte : " + ", ".join(x["texte"] or x["desc"] for x in n if x["texte"] or x["desc"])[:200])
+        if time.monotonic() > end_value:
+            raise Screen(f"profil @{handle} illisible ou autre compte : " + ", ".join(x["texte"] or x["desc"] for x in n if x["texte"] or x["desc"])[:200])
         time.sleep(2)
 
 
-def preparer(video, legende, handle):
-    avant = ouvrir_profil(handle)
-    distant = f"{CIBLE}/{os.path.basename(video)}"
-    sh(f"mkdir -p {CIBLE}")
-    adb("push", video, distant, delai=300)
-    sh(f"touch {distant}; content call --method scan_volume --uri content://media --arg external_primary >/dev/null", 3)
-    toucher(attendre("onglet Home", id="feed_tab")[0], 3)
-    titre, _ = attendre("titre du fil", id="title_text")
-    sh(f"input tap 66 {titre['y'] + 22}", 4)
-    attendre("galerie « New reel »", id="gallery_title_text", texte="New reel")
-    vignette, _ = attendre("vignette", id="gallery_grid_item_thumbnail", desc="Video")
-    d = date_vignette(vignette["desc"])
+def prepare_it(video, caption, handle):
+    before = open_profile(handle)
+    remote = f"{TARGET}/{os.path.basename(video)}"
+    sh(f"mkdir -p {TARGET}")
+    adb("push", video, remote, delai=300)
+    sh(f"touch {remote}; content call --method scan_volume --uri content://media --arg external_primary >/dev/null", 3)
+    touch_it(wait_for("onglet Home", id="feed_tab")[0], 3)
+    title_text, _ = wait_for("titre du fil", id="title_text")
+    sh(f"input tap 66 {title_text['y'] + 22}", 4)
+    wait_for("galerie « New reel »", id="gallery_title_text", texte="New reel")
+    thumbnail, _ = wait_for("vignette", id="gallery_grid_item_thumbnail", desc="Video")
+    d = thumbnail_date(thumbnail["desc"])
     ici = datetime.strptime(sh("date '+%Y-%m-%d %H:%M'").strip(), "%Y-%m-%d %H:%M")
     if not d or abs(d - ici) > timedelta(minutes=10):
-        raise Ecran(f"la première vidéo de la galerie n'est pas celle envoyée : {vignette['desc']}")
-    toucher(vignette, 6)
-    toucher(attendre("bouton Next", id="clips_right_action_button")[0], 6)
-    attendre("bouton Share", id="share_button")
-    champ = next((m for m in mots(capture("1-partage")) if m[0].lower().startswith("caption")), None)
-    if not champ:
-        raise Ecran("champ de légende introuvable sur la capture")
-    sh(f"input tap {champ[1]} {champ[2]}", 3)
-    sh(f"input text '{legende.replace(' ', '%s')}%s'", 3)
-    ia, n = attendre("étiquette IA", texte="Add AI label")
-    interrupteur = min((x for x in n if x["coche"] is not None), key=lambda x: abs(x["haut"] - ia["haut"]), default=None)
-    if not interrupteur or abs(interrupteur["haut"] - ia["haut"]) > 60:
-        raise Ecran("interrupteur de l'étiquette IA introuvable")
-    if not interrupteur["coche"]:
-        toucher(interrupteur, 2)
-    toucher(attendre("bouton OK", id="action_bar_button_text")[0], 2)
-    ia, n = attendre("étiquette IA", texte="Add AI label")
-    if not any(x["coche"] and abs(x["haut"] - ia["haut"]) <= 60 for x in n):
-        raise Ecran("l'étiquette IA ne s'est pas cochée")
+        raise Screen(f"la première vidéo de la galerie n'est pas celle envoyée : {thumbnail['desc']}")
+    touch_it(thumbnail, 6)
+    touch_it(wait_for("bouton Next", id="clips_right_action_button")[0], 6)
+    wait_for("bouton Share", id="share_button")
+    field_name = next((m for m in words(capture("1-partage")) if m[0].lower().startswith("caption")), None)
+    if not field_name:
+        raise Screen("champ de légende introuvable sur la capture")
+    sh(f"input tap {field_name[1]} {field_name[2]}", 3)
+    sh(f"input text '{caption.replace(' ', '%s')}%s'", 3)
+    ai_flag, n = wait_for("étiquette IA", texte="Add AI label")
+    switch = min((x for x in n if x["coche"] is not None), key=lambda x: abs(x["haut"] - ai_flag["haut"]), default=None)
+    if not switch or abs(switch["haut"] - ai_flag["haut"]) > 60:
+        raise Screen("interrupteur de l'étiquette IA introuvable")
+    if not switch["coche"]:
+        touch_it(switch, 2)
+    touch_it(wait_for("bouton OK", id="action_bar_button_text")[0], 2)
+    ai_flag, n = wait_for("étiquette IA", texte="Add AI label")
+    if not any(x["coche"] and abs(x["haut"] - ai_flag["haut"]) <= 60 for x in n):
+        raise Screen("l'étiquette IA ne s'est pas cochée")
     p = capture("2-legende")
-    manquants = mots_manquants(legende, lire_bloc(p))
-    if manquants:
-        raise Ecran("légende mal tapée, mots pas relus : " + " ".join(manquants))
+    missing_names = missing_words(caption, read_block(p))
+    if missing_names:
+        raise Screen("légende mal tapée, mots pas relus : " + " ".join(missing_names))
     sh("input swipe 540 1700 540 700 400", 3)
     p = capture("3-partages-croises")
-    vus = mots(p)
-    for nom in ("Facebook", "WhatsApp", "story"):
-        l = next((m for m in vus if m[0] == nom), None)
+    seen = words(p)
+    for name_value in ("Facebook", "WhatsApp", "story"):
+        l = next((m for m in seen if m[0] == name_value), None)
         if not l:
-            raise Ecran(f"ligne « {nom} » introuvable")
-        if allume(p, l[2]):
-            raise Ecran(f"partage vers « {nom} » allumé")
-    return avant, attendre("bouton Share", id="share_button")[0], p
+            raise Screen(f"ligne « {name_value} » introuvable")
+        if switched_on(p, l[2]):
+            raise Screen(f"partage vers « {name_value} » allumé")
+    return before, wait_for("bouton Share", id="share_button")[0], p
 
 
-def abandonner():
+def abandon():
     for _ in range(6):
-        n = ecran()
-        b = trouver(n, id="igds_alert_dialog_primary_button", texte="Start over")
+        n = screen()
+        b = find(n, id="igds_alert_dialog_primary_button", texte="Start over")
         if b:
-            toucher(b, 3)
+            touch_it(b, 3)
             continue
-        if trouver(n, id="feed_tab"):
+        if find(n, id="feed_tab"):
             return
         sh("input keyevent 4", 2)
 
 
-def ranger(video):
-    sh(f"rm -f {CIBLE}/{os.path.basename(video)}; content call --method scan_volume --uri content://media --arg external_primary "
+def file_away(video):
+    sh(f"rm -f {TARGET}/{os.path.basename(video)}; content call --method scan_volume --uri content://media --arg external_primary "
        ">/dev/null; input keyevent KEYCODE_HOME")
 
 
-def publier(entree, video, legende, handle, partager):
-    brancher()
-    p = premier_plan()
-    if not libre(p):
-        raise Occupe(p)
-    absents = liens_absents(entree["compte"]) if partager else None
+def publish_it(entry_item, video, caption, handle, share_out):
+    plug_in()
+    p = foreground()
+    if not free(p):
+        raise Busy(p)
+    missing_ones = missing_links(entry_item["compte"]) if share_out else None
     try:
-        avant, bouton, _ = preparer(video, legende, handle)
-    except Occupe:
+        before, button, _ = prepare_it(video, caption, handle)
+    except Busy:
         raise
     except Exception:
         try:
             capture("erreur")
-            abandonner()
-            ranger(video)
+            abandon()
+            file_away(video)
         except Exception as e:
             print(f"  nettoyage du téléphone incomplet : {e}")
         raise
-    if not partager:
-        abandonner()
-        ranger(video)
+    if not share_out:
+        abandon()
+        file_away(video)
         return False
     try:
-        modifier(entree, etat="partage", posts_avant=avant, absents=sorted(absents or []))
-    except Ecran:
-        abandonner()
-        ranger(video)
+        modifier(entry_item, etat="partage", posts_avant=before, absents=sorted(missing_ones or []))
+    except Screen:
+        abandon()
+        file_away(video)
         raise
-    toucher(bouton, 45)
-    return parti(avant, handle)
+    touch_it(button, 45)
+    return gone_flag(before, handle)
 
 
-def parti(avant, handle, essais=PARTI_ESSAIS, delai=PARTI_DELAI):
-    illisible = None
-    fin = time.monotonic() + delai
-    for i in range(essais):
-        sh(f"am start -a android.intent.action.VIEW -d https://www.instagram.com/{handle}/ -p {APPLI} >/dev/null 2>&1", 6)
+def gone_flag(before, handle, trials=SENT_TRIES, delai=SENT_DELAY):
+    unreadable = None
+    end_value = time.monotonic() + delai
+    for i in range(trials):
+        sh(f"am start -a android.intent.action.VIEW -d https://www.instagram.com/{handle}/ -p {APP_NAME} >/dev/null 2>&1", 6)
         try:
-            if lire_posts(handle) > avant:
+            if read_posts(handle) > before:
                 capture("4-profil")
                 return True
             sh("input swipe 540 700 540 1700 300", 5)
-            illisible = None
-            if lire_posts(handle) > avant:
+            unreadable = None
+            if read_posts(handle) > before:
                 capture("4-profil")
                 return True
-        except Ecran as e:
-            illisible = e
-        if i + 1 >= essais or time.monotonic() >= fin:
+        except Screen as e:
+            unreadable = e
+        if i + 1 >= trials or time.monotonic() >= end_value:
             break
         time.sleep(30)
     capture("4-profil")
-    if illisible:
-        raise illisible
+    if unreadable:
+        raise unreadable
     return False
 
 
 
-def releve(*args):
-    r = subprocess.run([sys.executable, "-I", os.path.join(ICI, "ledger.py"), "publication", *args], capture_output=True, text=True)
+def reading(*args):
+    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "ledger.py"), "publication", *args], capture_output=True, text=True)
     if r.returncode:
         print(f"  ! registre non écrit : {(r.stderr or r.stdout).strip()[:200]}")
     return r.returncode == 0
 
 
-def liens_de(sortie):
-    m = re.search(r"missing from the records: (.+)", sortie)
+def links_of(output):
+    m = re.search(r"missing from the records: (.+)", output)
     return set(re.findall(r"https://www\.instagram\.com/(?:reel|p)/[\w-]+/", m.group(1))) if m else set()
 
 
-def liens_absents(compte_id):
-    if not LECTEUR:
+def missing_links(account_id_value):
+    if not READER:
         return set()
-    r = subprocess.run([sys.executable, "-I", LECTEUR, compte_id, "--essai"], capture_output=True, text=True)
-    return liens_de(r.stdout)
+    r = subprocess.run([sys.executable, "-I", READER, account_id_value, "--essai"], capture_output=True, text=True)
+    return links_of(r.stdout)
 
 
-def lien_nouveau(compte_id, avant):
-    for attente in (30, 120, 240):
-        time.sleep(attente)
-        neufs = liens_absents(compte_id) - set(avant)
-        if len(neufs) == 1:
-            return neufs.pop()
+def new_link(account_id_value, before):
+    for waiting in (30, 120, 240):
+        time.sleep(waiting)
+        fresh_ones = missing_links(account_id_value) - set(before)
+        if len(fresh_ones) == 1:
+            return fresh_ones.pop()
     return ""
 
 
-def compte_de(compte_id):
-    c = next((c for c in C.Registre(RACINE, collecte.nombre).comptes if c["id"] == compte_id), None)
+def account_of(account_id_value):
+    c = next((c for c in C.Register(ROOT, collecte.number).accounts_list if c["id"] == account_id_value), None)
     if not c or c["plateforme"] != "instagram":
-        sys.exit(f"Compte Instagram inconnu : {compte_id}")
-    if c.get("statut") in hors_service.ARRETES or compte_id in hors_service.lire():
-        sys.exit(f"{compte_id} est arrêté ou hors service : rien n'est publié")
+        sys.exit(f"Compte Instagram inconnu : {account_id_value}")
+    if c.get("statut") in hors_service.STOPPED_SET or account_id_value in hors_service.read_it():
+        sys.exit(f"{account_id_value} est arrêté ou hors service : rien n'est publié")
     return c
 
 
-def fichiers(projet, contenu):
-    d = os.path.join(RACINE, projet, contenu)
+def files_list(project, content_item):
+    d = os.path.join(ROOT, project, content_item)
     v = [os.path.join(d, "rendu", f) for f in sorted(os.listdir(os.path.join(d, "rendu"))) if f.endswith(".mp4")] if os.path.isdir(os.path.join(d, "rendu")) else []
     if len(v) != 1:
-        sys.exit(f"{projet}/{contenu} : un seul MP4 attendu dans rendu/, {len(v)} trouvé(s)")
-    return v[0], legende_de(d)
+        sys.exit(f"{project}/{content_item} : un seul MP4 attendu dans rendu/, {len(v)} trouvé(s)")
+    return v[0], caption_of(d)
 
 
-def deja(projet, contenu, compte_id):
+def already(project, content_item, account_id_value):
     import csv
-    with open(os.path.join(RACINE, projet, "publications.tsv"), encoding="utf-8") as f:
-        return any(l["contenu"] == contenu and l["compte"] == compte_id and l.get("etat") == "publiée"
+    with open(os.path.join(ROOT, project, "publications.tsv"), encoding="utf-8") as f:
+        return any(l["contenu"] == content_item and l["compte"] == account_id_value and l.get("etat") == "publiée"
                    for l in storage.rows(csv.DictReader(f, delimiter="\t")))
 
 
-def verrouiller():
-    os.makedirs(DOSSIER, exist_ok=True)
-    v = open(os.path.join(DOSSIER, "verrou"), "w")
+def lock_it():
+    os.makedirs(FOLDER, exist_ok=True)
+    v = open(os.path.join(FOLDER, "verrou"), "w")
     try:
         fcntl.flock(v, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return v
@@ -481,75 +482,75 @@ def verrouiller():
         return None
 
 
-def bloquer(x, raison):
-    modifier(x, etat="bloquée", note=raison[:300])
-    releve(x["projet"], x["contenu"], "--compte", x["compte"], "--etat", "supprimée",
-           "--source", "phone_instagram.py (bloquée)", "--note", f"Not posted: {raison[:150]}")
+def block_it(x, reason):
+    modifier(x, etat="bloquée", note=reason[:300])
+    reading(x["projet"], x["contenu"], "--compte", x["compte"], "--etat", "supprimée",
+           "--source", "phone_instagram.py (bloquée)", "--note", f"Not posted: {reason[:150]}")
 
 
-def file_echue(maintenant=None):
-    verrou = verrouiller()
-    if not verrou:
+def due_queue(now_time=None):
+    lock_path = lock_it()
+    if not lock_path:
         print("un passage est déjà en cours")
         return True
-    with verrou:
-        coupee = next((x for x in lire_file() if x.get("etat") == "partage" and not x.get("signalee")), None)
-        if coupee:
-            modifier(coupee, signalee=True)
-            print(f"{coupee['contenu']} : passage coupé après « Share ». À regarder sur le profil, jamais renvoyé seul")
+    with lock_path:
+        was_cut = next((x for x in read_queue() if x.get("etat") == "partage" and not x.get("signalee")), None)
+        if was_cut:
+            modifier(was_cut, signalee=True)
+            print(f"{was_cut['contenu']} : passage coupé après « Share ». À regarder sur le profil, jamais renvoyé seul")
             return False
-        maintenant = maintenant or datetime.now(PARIS)
-        x, refus = a_faire(lire_file(), maintenant)
+        now_time = now_time or datetime.now(PARIS)
+        x, refusals = to_do(read_queue(), now_time)
         if not x:
             print("rien d'échu")
             return True
         print(f"{x['compte']} {x['contenu']} (prévu {x['quand']})")
-        if refus:
-            bloquer(x, refus)
-            print(f"  pas publiée : {refus}. Reprendre : --quand avec une nouvelle heure")
+        if refusals:
+            block_it(x, refusals)
+            print(f"  pas publiée : {refusals}. Reprendre : --quand avec une nouvelle heure")
             return False
-        if deja(x["projet"], x["contenu"], x["compte"]):
+        if already(x["projet"], x["contenu"], x["compte"]):
             modifier(x, etat="publiée", note="déjà publiée au registre")
             return True
         try:
-            c = compte_de(x["compte"])
-            video, legende = fichiers(x["projet"], x["contenu"])
-            ok = publier(x, video, legende, c["identifiant"].lstrip("@"), True)
+            c = account_of(x["compte"])
+            video, caption = files_list(x["projet"], x["contenu"])
+            ok = publish_it(x, video, caption, c["identifiant"].lstrip("@"), True)
         except (Exception, SystemExit) as e:
             if x.get("etat") == "partage":
                 modifier(x, signalee=True, note=str(e)[:300])
                 print(f"  « Share » touché, mais la suite n'a pas pu être lue : {e}. À regarder sur le profil, jamais renvoyé seul")
                 return False
-            if isinstance(e, Occupe):
+            if isinstance(e, Busy):
                 print(f"  téléphone pas disponible ({e}) : nouvel essai dans 5 min")
-                retard = maintenant - instant(x["quand"])
-                return retard < timedelta(minutes=30) or maintenant.minute % 30 >= 5
+                lateness = now_time - instant(x["quand"])
+                return lateness < timedelta(minutes=30) or now_time.minute % 30 >= 5
             n = x.get("essais", 0) + 1
-            print(f"  essai {n}/{ESSAIS_MAX} raté avant « Share » : {e}")
-            if n >= ESSAIS_MAX:
-                bloquer(x, str(e))
+            print(f"  essai {n}/{MAX_TRIES} raté avant « Share » : {e}")
+            if n >= MAX_TRIES:
+                block_it(x, str(e))
                 return False
-            if any((y["contenu"], y["compte"], y["quand"]) == (x["contenu"], x["compte"], x["quand"]) for y in lire_file()):
+            if any((y["contenu"], y["compte"], y["quand"]) == (x["contenu"], x["compte"], x["quand"]) for y in read_queue()):
                 modifier(x, essais=n, note=str(e)[:300])
             return True
         if not ok:
             modifier(x, signalee=True, note="aucun post en plus au profil")
-            print(f"  « Share » touché, mais le profil n'a pas de post en plus après {PARTI_DELAI // 60} min. À regarder, jamais renvoyé seul")
+            print(f"  « Share » touché, mais le profil n'a pas de post en plus après {SENT_DELAY // 60} min. À regarder, jamais renvoyé seul")
             return False
-        quand = datetime.now(PARIS).strftime("%Y-%m-%d %H:%M")
-        modifier(x, etat="publiée", sorti=quand)
-        commun = (x["projet"], x["contenu"], "--compte", x["compte"], "--etat", "publiée", "--date-pub", quand,
+        when_at = datetime.now(PARIS).strftime("%Y-%m-%d %H:%M")
+        modifier(x, etat="publiée", sorti=when_at)
+        shared_part = (x["projet"], x["contenu"], "--compte", x["compte"], "--etat", "publiée", "--date-pub", when_at,
                   "--source", "phone_instagram.py (Instagram app on the phone)", "--note", "AI label on")
-        ecrit = releve(*commun)
+        written = reading(*shared_part)
         try:
-            ranger(video)
+            file_away(video)
         except Exception as e:
             print(f"  vidéo pas retirée du téléphone : {e}")
-        url = lien_nouveau(x["compte"], x.get("absents") or []) if LECTEUR else ""
+        url = new_link(x["compte"], x.get("absents") or []) if READER else ""
         if url:
-            ecrit = releve(*commun, "--url", url) and ecrit
-        print(f"  publiée à {quand} {url or '(lien pas lu sur le profil public : à inscrire par ledger.py publication --url)'}")
-        return bool(ecrit and (url or not LECTEUR))
+            written = reading(*shared_part, "--url", url) and written
+        print(f"  publiée à {when_at} {url or '(lien pas lu sur le profil public : à inscrire par ledger.py publication --url)'}")
+        return bool(written and (url or not READER))
 
 
 def main():
@@ -566,46 +567,48 @@ def main():
     a = p.parse_args(cli.translate(None, {"--compte": "--account", "--quand": "--when", "--essai": "--dry-run",
                                           "--file": "--queue", "--file-echue": "--queue-due", "--retirer": "--remove",
                                           "--refaire": "--redo"}))
-    exiger_telephone()
+    require_phone()
     if a.file_echue:
-        sys.exit(0 if file_echue() else 1)
+        sys.exit(0 if due_queue() else 1)
     if a.file:
-        for x in lire_file():
+        for x in read_queue():
             print(x["quand"], x["compte"], x["contenu"], x.get("etat", "attente"), x.get("note", ""))
         return
     if a.retirer:
-        l = lire_file()
+        l = read_queue()
         x = next((x for x in l if x["contenu"] == a.retirer and (not a.compte or x["compte"] == a.compte) and x.get("etat", "attente") in ("attente", "bloquée")), None)
         if not x:
             sys.exit(f"{a.retirer} n'attend pas dans la file")
-        ecrire_file([y for y in l if y is not x])
-        releve(x["projet"], x["contenu"], "--compte", x["compte"], "--etat", "supprimée", "--source", "phone_instagram.py --retirer")
+        write_queue([y for y in l if y is not x])
+        reading(x["projet"], x["contenu"], "--compte", x["compte"], "--etat", "supprimée", "--source", "phone_instagram.py --retirer")
         print(f"retirée : {x['contenu']}")
         return
     if not (a.projet and a.contenu and a.compte and (a.quand or a.essai)):
         p.error("projet, contenu, --compte et --quand (ou --essai)")
-    c = compte_de(a.compte)
-    video, legende = fichiers(a.projet, a.contenu)
-    if deja(a.projet, a.contenu, a.compte):
+    c = account_of(a.compte)
+    video, caption = files_list(a.projet, a.contenu)
+    if already(a.projet, a.contenu, a.compte):
         sys.exit(f"{a.contenu} est déjà publié sur {a.compte}")
-    ancienne = next((x for x in lire_file() if (x["contenu"], x["compte"]) == (a.contenu, a.compte)), {})
-    if ancienne.get("etat") in ("partage", "publiée") and not a.refaire:
-        sys.exit(f"{a.contenu} : « Share » déjà touché (état « {ancienne['etat']} »). Regarder le profil ; --refaire s'il n'y est pas")
+    previous = next((x for x in read_queue() if (x["contenu"], x["compte"]) == (a.contenu, a.compte)), {})
+    if previous.get("etat") in ("partage", "publiée") and not a.refaire:
+        sys.exit(f"{a.contenu} : « Share » déjà touché (état « {previous['etat']} »). Regarder le profil ; --refaire s'il n'y est pas")
     if a.essai:
-        verrou = verrouiller()
-        if not verrou:
+        lock_path = lock_it()
+        if not lock_path:
             sys.exit("un passage est déjà en cours sur le téléphone")
-        publier({}, video, legende, c["identifiant"].lstrip("@"), False)
-        print(f"essai bon jusqu'à « Share », rien partagé ; captures dans {os.environ.get('ROUTINES_PASSAGE') or DOSSIER}")
+        publish_it({}, video, caption, c["identifiant"].lstrip("@"), False)
+        print(f"essai bon jusqu'à « Share », rien partagé ; captures dans {os.environ.get('ROUTINES_PASSAGE') or FOLDER}")
         return
     if instant(a.quand) <= datetime.now(PARIS):
         sys.exit("--quand est déjà passé")
-    l = [x for x in lire_file() if (x["contenu"], x["compte"]) != (a.contenu, a.compte)]
-    ecrire_file(l + [{"projet": a.projet, "contenu": a.contenu, "compte": a.compte, "quand": a.quand, "etat": "attente"}])
-    releve(a.projet, a.contenu, "--compte", a.compte, "--etat", "programmée", "--date-pub", a.quand,
+    l = [x for x in read_queue() if (x["contenu"], x["compte"]) != (a.contenu, a.compte)]
+    write_queue(l + [{"projet": a.projet, "contenu": a.contenu, "compte": a.compte, "quand": a.quand, "etat": "attente"}])
+    reading(a.projet, a.contenu, "--compte", a.compte, "--etat", "programmée", "--date-pub", a.quand,
            "--source", "phone_instagram.py (local queue, Instagram app on the phone)")
     print(f"{a.compte} : {a.contenu} en file pour le {a.quand} (BOARD_TIMEZONE)")
 
+
+former_names.install(__name__)
 
 if __name__ == "__main__":
     main()

@@ -8,73 +8,74 @@ import hashlib, json, os, subprocess, sys, threading, time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
-ICI = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, ICI)
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 import config
 import plugins
 import collect as collecte  # noqa: E402
 import api  # noqa: E402
 import writes as ecriture  # noqa: E402
-import scripts as textes  # noqa: E402
+import scripts as text_list  # noqa: E402
 import catchup as rattrapage  # noqa: E402,F401  (registers the catch-up view)
 import styles  # noqa: E402
-import media as medias  # noqa: E402
-import ideas as idees  # noqa: E402,F401  (registers the ideas view)
+import media as media_files  # noqa: E402
+import ideas as ideas  # noqa: E402,F401  (registers the ideas view)
+import former_names  # noqa: E402
 plugins.load()
 
 CACHE = os.path.join(config.CACHE, "thumbnails")
-STATIQUE = {"/": ("index.html", "text/html; charset=utf-8"), "/apple-ui.css": ("apple-ui.css", "text/css; charset=utf-8"),
+STATIC = {"/": ("index.html", "text/html; charset=utf-8"), "/apple-ui.css": ("apple-ui.css", "text/css; charset=utf-8"),
             "/app.js": ("app.js", "text/javascript; charset=utf-8"), "/style.css": ("style.css", "text/css; charset=utf-8"),
             "/fonts/Inter.woff2": ("fonts/Inter.woff2", "font/woff2"), "/favicon.svg": ("favicon.svg", "image/svg+xml"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
             "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
             "/vendor/marked.min.js": ("vendor/marked-12.0.2.min.js", "text/javascript; charset=utf-8"),
             "/icons/apple-touch-icon.png": ("icons/apple-touch-icon.png", "image/png")}
-STATIQUE.update({f"/icons/{n}-{t}.png": (f"icons/{n}-{t}.png", "image/png") for n in ("icon", "maskable") for t in (192, 512)})
+STATIC.update({f"/icons/{n}-{t}.png": (f"icons/{n}-{t}.png", "image/png") for n in ("icon", "maskable") for t in (192, 512)})
 TTL = 30
-_etat = {"t": 0, "d": None}
-_verrou = threading.Lock()
-_miniatures = threading.Semaphore(2)  # at most two ffmpeg at a time
+_state = {"t": 0, "d": None}
+_lock = threading.Lock()
+_thumbnails = threading.Semaphore(2)  # at most two ffmpeg at a time
 
 
-def hotes_permis(port=None):
+def allowed_hosts(port=None):
     """."""
     port = port or config.PORT
     h = {f"{config.HOST}:{port}", f"127.0.0.1:{port}", f"localhost:{port}"}
     return h | {x.lower() for x in config.names("BOARD_ALLOWED_HOSTS") + config.names("HOTES_PERMIS")}
 
 
-def donnees(frais=False):
-    with _verrou:
-        if frais or not _etat["d"] or time.time() - _etat["t"] > TTL:
-            _etat["d"], _etat["t"] = collecte.collecter(), time.time()
-        return _etat["d"]
+def data_set(fresh=False):
+    with _lock:
+        if fresh or not _state["d"] or time.time() - _state["t"] > TTL:
+            _state["d"], _state["t"] = collecte.collect_all(), time.time()
+        return _state["d"]
 
 
-def rendu_de(cle):
-    projet, _, ident = (cle or "").partition(":")
-    for c in donnees()["contenus"]:
-        if c["projet"] == projet and c["id"] == ident and c.get("rendu"):
-            p = os.path.join(collecte.RACINE, c["rendu"])
+def render_of(key_name):
+    project, _, ident = (key_name or "").partition(":")
+    for c in data_set()["contenus"]:
+        if c["projet"] == project and c["id"] == ident and c.get("rendu"):
+            p = os.path.join(collecte.ROOT, c["rendu"])
             return p if os.path.isfile(p) else None
     return None
 
 
-def vignette_de(cle):
+def thumbnail_of(key_name):
     """Picture standing for a content item in lists: its render, or the first slide when the render is a contact sheet."""
-    src = rendu_de(cle)
+    src = render_of(key_name)
     if not src or not os.path.basename(src).startswith("contact-sheet"):
         return src
-    dossier = os.path.dirname(src)
-    for sous in ("tiktok", "instagram", "."):
-        d = os.path.join(dossier, sous)
+    folder = os.path.dirname(src)
+    for under in ("tiktok", "instagram", "."):
+        d = os.path.join(folder, under)
         try:
-            noms = sorted(n for n in os.listdir(d) if n.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
+            names_list = sorted(n for n in os.listdir(d) if n.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
                           and not n.startswith((".", "contact-sheet")))
         except OSError:
             continue
-        if noms:
-            return os.path.join(d, noms[0])
+        if names_list:
+            return os.path.join(d, names_list[0])
     return src
 
 
@@ -90,7 +91,7 @@ def miniature(src):
         cmd = ["ffmpeg", "-v", "error", "-y", "-ss", "1.5", "-i", src, "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4", tmp]
     else:
         cmd = ["ffmpeg", "-v", "error", "-y", "-i", src, "-vf", "scale=360:-2", "-q:v", "4", tmp]
-    with _miniatures:
+    with _thumbnails:
         r = subprocess.run(cmd, capture_output=True, timeout=60)
         if r.returncode or not os.path.exists(tmp):  # video shorter than 1.5 s: first frame
             subprocess.run([c for c in cmd if c not in ("-ss", "1.5")], capture_output=True, timeout=60)
@@ -100,7 +101,7 @@ def miniature(src):
     return dst
 
 
-def duree_de(src):
+def duration_of(src):
     r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src], capture_output=True, text=True, timeout=30)
     try:
         return float(r.stdout.strip())
@@ -108,7 +109,7 @@ def duree_de(src):
         return 0.0
 
 
-def planche(src, n):
+def board_sheet(src, n):
     """n frames of the content side by side (video), first slides (carousel) or the picture itself; cached."""
     st = os.stat(src)
     h = hashlib.sha1(f"planche:{n}:{src}:{st.st_mtime_ns}:{st.st_size}".encode()).hexdigest()[:20]
@@ -118,17 +119,17 @@ def planche(src, n):
     os.makedirs(CACHE, exist_ok=True)
     tmp = f"{dst}.{threading.get_ident()}.tmp.jpg"
     if src.lower().endswith(".mp4"):
-        with _miniatures:
-            total = duree_de(src)
-        entrees = [["-ss", f"{total * (i + .5) / n:.2f}", "-i", src] for i in range(n)] if total else [["-i", src]]
+        with _thumbnails:
+            total = duration_of(src)
+        entries = [["-ss", f"{total * (i + .5) / n:.2f}", "-i", src] for i in range(n)] if total else [["-i", src]]
     else:
-        imgs = styles.images_de(src) if os.path.basename(src).startswith("contact-sheet") else []
-        entrees = [["-i", x] for x in (imgs or [src])[:n]]
-    k = len(entrees)
-    filtre = "".join(f"[{i}:v]trim=end_frame=1,scale=-2:420,setsar=1[a{i}];" for i in range(k))
-    filtre += "".join(f"[a{i}]" for i in range(k)) + (f"hstack=inputs={k}[o]" if k > 1 else "null[o]")
-    cmd = ["ffmpeg", "-v", "error", "-y"] + [x for e in entrees for x in e] + ["-filter_complex", filtre, "-map", "[o]", "-frames:v", "1", "-q:v", "4", tmp]
-    with _miniatures:
+        imgs = styles.images_of(src) if os.path.basename(src).startswith("contact-sheet") else []
+        entries = [["-i", x] for x in (imgs or [src])[:n]]
+    k = len(entries)
+    filter_by = "".join(f"[{i}:v]trim=end_frame=1,scale=-2:420,setsar=1[a{i}];" for i in range(k))
+    filter_by += "".join(f"[a{i}]" for i in range(k)) + (f"hstack=inputs={k}[o]" if k > 1 else "null[o]")
+    cmd = ["ffmpeg", "-v", "error", "-y"] + [x for e in entries for x in e] + ["-filter_complex", filter_by, "-map", "[o]", "-frames:v", "1", "-q:v", "4", tmp]
+    with _thumbnails:
         if os.path.exists(dst):   # made while waiting for the lock
             return dst
         subprocess.run(cmd, capture_output=True, timeout=90)
@@ -138,21 +139,21 @@ def planche(src, n):
     return dst
 
 
-class Gestion(BaseHTTPRequestHandler):
+class Management(BaseHTTPRequestHandler):
     server_version = "content-board"
 
     def log_message(self, *a):
         pass
 
-    def envoyer(self, code, corps, type_, entetes=None):
+    def send(self, code, body, type_, headers_list=None):
         self.send_response(code)
         self.send_header("Content-Type", type_)
-        self.send_header("Content-Length", str(len(corps)))
-        for k, v in (entetes or {}).items():
+        self.send_header("Content-Length", str(len(body)))
+        for k, v in (headers_list or {}).items():
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD":
-            self.wfile.write(corps)
+            self.wfile.write(body)
 
     def do_HEAD(self):
         self.do_GET()
@@ -162,90 +163,90 @@ class Gestion(BaseHTTPRequestHandler):
         q = parse_qs(u.query)
         try:
             if u.path == "/instance.js":   # labels (BOARD_UI_SCRIPT) and plugin scripts (BOARD_PLUGINS)
-                return self.envoyer(200, plugins.ui_script(), "text/javascript; charset=utf-8", {"Cache-Control": "no-cache"})
+                return self.send(200, plugins.ui_script(), "text/javascript; charset=utf-8", {"Cache-Control": "no-cache"})
             if u.path in plugins.ROUTES:
-                return self.envoyer(200, json.dumps(plugins.ROUTES[u.path](q), ensure_ascii=False).encode(), "application/json; charset=utf-8",
+                return self.send(200, json.dumps(plugins.ROUTES[u.path](q), ensure_ascii=False).encode(), "application/json; charset=utf-8",
                                     {"Cache-Control": "no-store"})
-            if u.path in STATIQUE:
-                nom, t = STATIQUE[u.path]
-                with open(os.path.join(ICI, nom), "rb") as f:
-                    return self.envoyer(200, f.read(), t, {"Cache-Control": "no-cache"})
+            if u.path in STATIC:
+                name_value, t = STATIC[u.path]
+                with open(os.path.join(HERE, name_value), "rb") as f:
+                    return self.send(200, f.read(), t, {"Cache-Control": "no-cache"})
             if u.path == "/api/donnees":
-                d = donnees("frais" in q)
-                return self.envoyer(200, json.dumps(d, ensure_ascii=False).encode(), "application/json; charset=utf-8",
+                d = data_set("frais" in q)
+                return self.send(200, json.dumps(d, ensure_ascii=False).encode(), "application/json; charset=utf-8",
                                     {"Cache-Control": "no-store"})
-            if u.path.startswith("/api/") and u.path[5:] in api.VUES:
-                brut = donnees("frais" in q)
-                r = api.VUES[u.path[5:]](brut if u.path[5:] in ("reglages", "styles") else api.visible(brut), q)  # hidden projects are left out of every page
+            if u.path.startswith("/api/") and u.path[5:] in api.VIEWS:
+                raw_value = data_set("frais" in q)
+                r = api.VIEWS[u.path[5:]](raw_value if u.path[5:] in ("reglages", "styles") else api.visible(raw_value), q)  # hidden projects are left out of every page
                 if r is None:
-                    return self.envoyer(404, json.dumps({"erreur": "not found"}).encode(), "application/json; charset=utf-8")
-                return self.envoyer(200, json.dumps(r, ensure_ascii=False).encode(), "application/json; charset=utf-8",
+                    return self.send(404, json.dumps({"erreur": "not found"}).encode(), "application/json; charset=utf-8")
+                return self.send(200, json.dumps(r, ensure_ascii=False).encode(), "application/json; charset=utf-8",
                                     {"Cache-Control": "no-store"})
             if u.path == "/miniature":
-                src = vignette_de(q.get("c", [""])[0])
+                src = thumbnail_of(q.get("c", [""])[0])
                 m = miniature(src) if src else None
                 if not m:
-                    return self.envoyer(404, b"", "text/plain")
+                    return self.send(404, b"", "text/plain")
                 with open(m, "rb") as f:
-                    return self.envoyer(200, f.read(), "image/jpeg", {"Cache-Control": "max-age=86400"})
+                    return self.send(200, f.read(), "image/jpeg", {"Cache-Control": "max-age=86400"})
             if u.path == "/planche":   # strip of a content item, or a pilot picture listed in da.tsv
                 try:
                     n = max(1, min(8, int(q.get("n", ["6"])[0])))
                 except ValueError:
                     n = 6
                 if q.get("v"):
-                    pid, _, reste = q["v"][0].partition(":")
-                    ident, _, i = reste.rpartition(":")
-                    src = styles.visuel(pid, ident, int(i)) if i.isascii() and i.isdigit() and len(i) < 4 else None
+                    pid, _, rest_of = q["v"][0].partition(":")
+                    ident, _, i = rest_of.rpartition(":")
+                    src = styles.visual(pid, ident, int(i)) if i.isascii() and i.isdigit() and len(i) < 4 else None
                 else:
-                    src = rendu_de(q.get("c", [""])[0])
-                m = planche(src, n) if src else None
+                    src = render_of(q.get("c", [""])[0])
+                m = board_sheet(src, n) if src else None
                 if not m:
-                    return self.envoyer(404, b"", "text/plain")
+                    return self.send(404, b"", "text/plain")
                 with open(m, "rb") as f:
-                    return self.envoyer(200, f.read(), "image/jpeg", {"Cache-Control": "max-age=86400"})
+                    return self.send(200, f.read(), "image/jpeg", {"Cache-Control": "max-age=86400"})
             if u.path == "/flip":   # 8 frames of a video for the animated preview of the Styles cards
-                src = rendu_de(q.get("c", [""])[0])
-                m = planche(src, 8) if src and src.lower().endswith(".mp4") else None
+                src = render_of(q.get("c", [""])[0])
+                m = board_sheet(src, 8) if src and src.lower().endswith(".mp4") else None
                 if not m:
-                    return self.envoyer(404, b"", "text/plain")
+                    return self.send(404, b"", "text/plain")
                 with open(m, "rb") as f:
-                    return self.envoyer(200, f.read(), "image/jpeg", {"Cache-Control": "max-age=86400"})
+                    return self.send(200, f.read(), "image/jpeg", {"Cache-Control": "max-age=86400"})
             if u.path == "/perso":   # character sheet (cast.tsv), resized and cached
                 i = q.get("i", [""])[0]
-                src = styles.planche_perso(q.get("p", [""])[0], int(i)) if i.isascii() and i.isdigit() and len(i) < 4 else None
-                m = (src if q.get("grand") else planche(src, 1)) if src else None
+                src = styles.character_sheet(q.get("p", [""])[0], int(i)) if i.isascii() and i.isdigit() and len(i) < 4 else None
+                m = (src if q.get("grand") else board_sheet(src, 1)) if src else None
                 if not m:
-                    return self.envoyer(404, b"", "text/plain")
+                    return self.send(404, b"", "text/plain")
                 if m == src:   # full size: the original file
                     with open(m, "rb") as f:
-                        return self.envoyer(200, f.read(), "image/png" if m.lower().endswith(".png") else "image/jpeg", {"Cache-Control": "max-age=86400"})
+                        return self.send(200, f.read(), "image/png" if m.lower().endswith(".png") else "image/jpeg", {"Cache-Control": "max-age=86400"})
                 with open(m, "rb") as f:
-                    return self.envoyer(200, f.read(), "image/jpeg", {"Cache-Control": "max-age=86400"})
+                    return self.send(200, f.read(), "image/jpeg", {"Cache-Control": "max-age=86400"})
             if u.path == "/audio":   # one music track of a project, streamed
-                src = medias.chemin_audio(q.get("p", [""])[0], q.get("id", [""])[0])
-                return self.flux(src) if src else self.envoyer(404, b"", "text/plain")
+                src = media_files.audio_path(q.get("p", [""])[0], q.get("id", [""])[0])
+                return self.flux(src) if src else self.send(404, b"", "text/plain")
             if u.path == "/lora-image":   # LoRA example image
-                src = medias.image_lora(q.get("p", [""])[0], q.get("n", [""])[0])
-                return self.flux(src) if src else self.envoyer(404, b"", "text/plain")
+                src = media_files.image_lora(q.get("p", [""])[0], q.get("n", [""])[0])
+                return self.flux(src) if src else self.send(404, b"", "text/plain")
             if u.path == "/media":
-                src = rendu_de(q.get("c", [""])[0])
+                src = render_of(q.get("c", [""])[0])
                 if not src:
-                    return self.envoyer(404, b"", "text/plain")
+                    return self.send(404, b"", "text/plain")
                 return self.flux(src)
-            self.envoyer(404, "Page not found".encode(), "text/plain; charset=utf-8")
+            self.send(404, "Page not found".encode(), "text/plain; charset=utf-8")
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as e:  # noqa: BLE001 : une erreur se voit dans le navigateur et le journal du service
             print(f"error {self.path} : {type(e).__name__} {e}", file=sys.stderr, flush=True)
             try:
-                self.envoyer(500, f"Server error: {type(e).__name__}".encode(), "text/plain; charset=utf-8")
+                self.send(500, f"Server error: {type(e).__name__}".encode(), "text/plain; charset=utf-8")
             except OSError:
                 pass
 
     def do_POST(self):
         u = urlparse(self.path)
-        rep = lambda code, o: self.envoyer(code, json.dumps(o, ensure_ascii=False).encode(), "application/json; charset=utf-8",  # noqa: E731
+        rep = lambda code, o: self.send(code, json.dumps(o, ensure_ascii=False).encode(), "application/json; charset=utf-8",  # noqa: E731
                                            {"Cache-Control": "no-store"})
         try:
             if u.path not in ("/api/ecrire", "/api/script-ecrire"):
@@ -255,9 +256,9 @@ class Gestion(BaseHTTPRequestHandler):
             if self.headers.get("X-Tableau") != "1" or "application/json" not in (self.headers.get("Content-Type") or ""):
                 return rep(403, {"erreur": "request refused"})
             # known host name (against DNS rebinding) and identical origin
-            hote = (self.headers.get("Host") or "").lower()
+            host_name = (self.headers.get("Host") or "").lower()
             origine = urlparse(self.headers.get("Origin") or "").netloc.lower()
-            if hote not in hotes_permis(self.server.server_port) or origine != hote:
+            if host_name not in allowed_hosts(self.server.server_port) or origine != host_name:
                 return rep(403, {"erreur": "origin refused"})
             try:
                 n = int(self.headers.get("Content-Length") or 0)
@@ -265,20 +266,20 @@ class Gestion(BaseHTTPRequestHandler):
                 n = -1
             if n < 0:
                 return rep(400, {"erreur": "invalid length"})
-            if n > (textes.TAILLE_MAX + 20000 if u.path == "/api/script-ecrire" else 50000):
+            if n > (text_list.MAX_SIZE + 20000 if u.path == "/api/script-ecrire" else 50000):
                 return rep(413, {"erreur": "too long"})
             try:
-                corps = json.loads(self.rfile.read(n) or b"{}")
+                body = json.loads(self.rfile.read(n) or b"{}")
             except ValueError:
                 return rep(400, {"erreur": "unreadable JSON"})
             if u.path == "/api/script-ecrire":                 # a video script, see scripts.py (checksum, commit)
-                code, r = textes.enregistrer(donnees(), corps)
-                print(f"script write {code} : {corps.get('id') if isinstance(corps, dict) else '?'} ({corps.get('mode') if isinstance(corps, dict) else '?'})", file=sys.stderr, flush=True)
+                code, r = text_list.record(data_set(), body)
+                print(f"script write {code} : {body.get('id') if isinstance(body, dict) else '?'} ({body.get('mode') if isinstance(body, dict) else '?'})", file=sys.stderr, flush=True)
                 return rep(code, r)
-            code, r = ecriture.ecrire(donnees(True), corps)   # checked against the files as they are now
+            code, r = ecriture.write(data_set(True), body)   # checked against the files as they are now
             if code == 200:
-                donnees(True)                                  # the page reads the new value at once
-            print(f"write {code} : {json.dumps(corps)[:300]}", file=sys.stderr, flush=True)
+                data_set(True)                                  # the page reads the new value at once
+            print(f"write {code} : {json.dumps(body)[:300]}", file=sys.stderr, flush=True)
             return rep(code, r)
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -290,75 +291,77 @@ class Gestion(BaseHTTPRequestHandler):
                 pass
 
     def flux(self, src):
-        taille = os.path.getsize(src)
-        type_ = {".mp4": "video/mp4", ".png": "image/png", ".webp": "image/webp", **medias.EXT_AUDIO}.get(os.path.splitext(src)[1].lower(), "image/jpeg")
-        debut, fin, code = 0, taille - 1, 200
+        size_of = os.path.getsize(src)
+        type_ = {".mp4": "video/mp4", ".png": "image/png", ".webp": "image/webp", **media_files.EXT_AUDIO}.get(os.path.splitext(src)[1].lower(), "image/jpeg")
+        debut, end_value, code = 0, size_of - 1, 200
         rng = self.headers.get("Range", "")
         if rng.startswith("bytes="):
             a, _, b = rng[6:].split(",")[0].partition("-")
             try:
                 if a:
-                    debut, fin = int(a), min(int(b), taille - 1) if b else taille - 1
+                    debut, end_value = int(a), min(int(b), size_of - 1) if b else size_of - 1
                 elif b:
-                    debut = max(0, taille - int(b))
+                    debut = max(0, size_of - int(b))
                 code = 206
             except ValueError:
                 pass
-            if debut > fin or debut >= taille:
+            if debut > end_value or debut >= size_of:
                 self.send_response(416)
-                self.send_header("Content-Range", f"bytes */{taille}")
+                self.send_header("Content-Range", f"bytes */{size_of}")
                 self.end_headers()
                 return
         self.send_response(code)
         self.send_header("Content-Type", type_)
         self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Content-Length", str(fin - debut + 1))
+        self.send_header("Content-Length", str(end_value - debut + 1))
         if code == 206:
-            self.send_header("Content-Range", f"bytes {debut}-{fin}/{taille}")
+            self.send_header("Content-Range", f"bytes {debut}-{end_value}/{size_of}")
         self.end_headers()
         if self.command == "HEAD":
             return
         with open(src, "rb") as f:
             f.seek(debut)
-            reste = fin - debut + 1
-            while reste > 0:
-                bloc = f.read(min(1 << 20, reste))
-                if not bloc:
+            rest_of = end_value - debut + 1
+            while rest_of > 0:
+                block = f.read(min(1 << 20, rest_of))
+                if not block:
                     break
-                self.wfile.write(bloc)
-                reste -= len(bloc)
+                self.wfile.write(block)
+                rest_of -= len(block)
 
 
-def surveiller_code(periode=3):
+def watch_code(period=3):
     """Restart in place (same PID) when a .py file of this folder changes and compiles."""
-    def etat():
-        paths = [os.path.join(ICI, f) for f in os.listdir(ICI) if f.endswith(".py")] + plugins.files(".py")
+    def state():
+        paths = [os.path.join(HERE, f) for f in os.listdir(HERE) if f.endswith(".py")] + plugins.files(".py")
         return {p: os.stat(p).st_mtime_ns for p in paths}
-    def boucle():
-        vu = etat()
+    def loop_item():
+        vu = state()
         while True:
-            time.sleep(periode)
+            time.sleep(period)
             try:
-                actuel = etat()
-                if actuel == vu:
+                current = state()
+                if current == vu:
                     continue
-                for f in actuel:
-                    if actuel[f] != vu.get(f):
+                for f in current:
+                    if current[f] != vu.get(f):
                         compile(open(f, "rb").read(), f, "exec")
                 time.sleep(1)   # let a running git pull finish writing
-                if etat() != actuel:
+                if state() != current:
                     continue
                 print("Python code changed: restarting", flush=True)
                 os.execv(sys.executable, sys.orig_argv)
             except (OSError, SyntaxError, ValueError):
                 continue   # half written or broken file: wait for the next change
-    threading.Thread(target=boucle, daemon=True).start()
+    threading.Thread(target=loop_item, daemon=True).start()
 
+
+former_names.install(__name__)
 
 if __name__ == "__main__":
-    hote, port = config.HOST, config.PORT
-    print(f"Content board: http://{hote}:{port}/", flush=True)
+    host_name, port = config.HOST, config.PORT
+    print(f"Content board: http://{host_name}:{port}/", flush=True)
     ThreadingHTTPServer.request_queue_size = 128   # a burst of requests overflowed the default backlog of 5
-    serveur = ThreadingHTTPServer((hote, port), Gestion)
-    surveiller_code()
-    serveur.serve_forever()
+    server_item = ThreadingHTTPServer((host_name, port), Management)
+    watch_code()
+    server_item.serve_forever()

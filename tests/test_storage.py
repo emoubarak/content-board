@@ -72,9 +72,9 @@ class Storage(unittest.TestCase):
         lists = {}
         for name in ("accounts", "ledger", "collect", "formats", "styles", "comments_youtube", "tiktok_inbox"):
             for key, value in vars(importlib.import_module(name)).items():
-                if key.startswith(("COLS", "CHAMPS")) and isinstance(value, list) and value[0] in ("id", "date", "conversation", "contenu"):
+                if ("COLS" in key or "FIELDS" in key) and isinstance(value, list) and value[0] in ("id", "date", "conversation", "contenu"):
                     lists[f"{name}.{key}"] = value
-        self.assertIn("tiktok_inbox.CHAMPS_M", lists)
+        self.assertIn("tiktok_inbox.MESSAGE_FIELDS", lists)
         for label, columns in lists.items():
             for language in ("en", "fr"):
                 with self.subTest(label, language=language):
