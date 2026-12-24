@@ -6,6 +6,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "board"))
 import browser  # noqa: E402
+import comments_youtube  # noqa: E402
 import tiktok_prepare  # noqa: E402
 import tiktok_read  # noqa: E402
 
@@ -36,5 +37,17 @@ class FinalClick(unittest.TestCase):
             run.assert_not_called()
 
 
-if __name__ == "__main__":
-    unittest.main()
+
+class Comments(unittest.TestCase):
+    def test_channel_of_the_token_is_checked_then_threads_are_read(self):
+        import json
+        import tempfile
+        channel = "UC" + "a" * 22
+        account = {"id": "yt-demo", "url": f"https://www.youtube.com/channel/{channel}"}
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"chaine": channel}, f)
+        self.addCleanup(os.remove, f.name)
+        api = comments_youtube.A
+        with mock.patch.object(api, "access_token", return_value="t"), mock.patch.object(api, "token_path", return_value=f.name), \
+                mock.patch.object(api, "call", return_value={"items": []}):
+            self.assertEqual(comments_youtube.lire_api(account), {"threads": [], "replies": {}})

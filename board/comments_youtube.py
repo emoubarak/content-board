@@ -60,7 +60,9 @@ def comptes_vises(noms, tous):
 
 
 def lire_api(compte, max_pages=20):
-    jeton, t = A.access_token(compte["id"])
+    jeton = A.access_token(compte["id"])
+    with open(A.token_path(compte["id"]), encoding="utf-8") as f:
+        t = json.load(f)
     cid = A.channel_id(compte)
     if t.get("chaine") != cid:
         raise A.ApiUnavailable(f"token of another channel ({t.get('chaine')}, expected {cid})")
