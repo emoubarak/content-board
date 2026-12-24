@@ -156,7 +156,7 @@ def main():
             print(f"| {c['compte']} | {nb(c['score'])} | {c['n']} | {nb(c['vues_med'])} | {nb(c['vues_min'])} – {nb(c['vues_max'])} | {nb(c['likes_pour_100'], 1)} | {nb(c['age_med'])} "
                   f"| {c['meilleur']} ({nb(c['meilleur_vues'])}) |")
     if sans or doubles:
-        print(f"\n{len(sans)} items without a format, {len(doubles)} in two formats: --verifier pour la liste", file=sys.stderr)
+        print(f"\n{len(sans)} items without a format, {len(doubles)} in two formats: --verifier lists them", file=sys.stderr)
 
 
 if __name__ == "__main__":

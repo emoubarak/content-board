@@ -368,7 +368,7 @@ def retirer_programmes(cid, source):
         if p.get("compte_id") == cid and (p["etat"] == "programmée" or (p.get("auto") and m and m.group(1) in ids)):
             ajouter(os.path.join(RACINE, p["projet"], "publications.tsv"), COLS_PUB,
                     {"contenu": p["contenu"], "plateforme": p["plateforme"], "compte": cid, "url": p.get("url") or "",
-                     "etat": "supprimée", "source": source, "note": "compte arrêté: schedule removed du registre"})
+                     "etat": "supprimée", "source": source, "note": "account stopped: removed from the schedule"})
             print(f"  {p['contenu']} ({p['date_pub']} {p.get('heure_pub') or ''}): schedule removed")
             n += 1
     if ids:
