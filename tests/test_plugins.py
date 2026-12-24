@@ -42,3 +42,17 @@ class Plugins(unittest.TestCase):
             self.assertEqual(json.dumps(plugins.ROUTES["/api/hello"]({"who": ["you"]})), '{"hello": "you"}')
             self.assertEqual(len(plugins.FILES), 1)
             self.assertIn(b"window.BOARD.setup", plugins.ui_script())
+
+    def test_account_enrichers_and_rules_reach_the_alerts(self):
+        import accounts
+        os.makedirs(os.path.join(self.tmp.name, "comptes"))
+        self.write("comptes/comptes.tsv", "id\tplateforme\tidentifiant\tstatut\na\ttiktok\ta\tactif\n")
+        def rule(ctx):
+            ctx["add"]("marked", [c for c in ctx["accounts"] if c["marked"]], lambda c: c["id"],
+                       lambda cs: {"niveau": "info", "regle": "marked", "titre": "marked", "comptes": [c["id"] for c in cs]})
+        with mock.patch.object(plugins, "ACCOUNT_ENRICHERS", [lambda out, row: out.update(marked=True)]), \
+                mock.patch.object(plugins, "ACCOUNT_RULES", [rule]):
+            registry = accounts.Registre(self.tmp.name, lambda v: int(v) if v else None)
+            out, alerts, _ = accounts.calculer(registry, [])
+        self.assertIn("marked", [a["regle"] for a in alerts])
+        self.assertIn("marked", out[0]["alertes"])
