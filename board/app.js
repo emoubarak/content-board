@@ -1365,7 +1365,8 @@ function renderMd(src, ctx) {
           if (/^https?:\/\//i.test(href)) return `<a href="${esc(href)}" target="_blank" rel="noopener">${text_value}</a>`;
           const clean_one = href.replace(/^\.\//, "").split("#")[0];
           if (MDctx.liens[clean_one]) return `<a href="#/guide/${encodeURIComponent(MDctx.liens[clean_one])}">${text_value}</a>`;
-          const base = (BOARD.docsUrl || location.origin + "/docs/") + MDctx.fichier.replace(/[^/]*$/, "");
+          if (!BOARD.docsUrl) return text_value;   // nowhere to open a local source file: plain text rather than a dead link
+          const base = BOARD.docsUrl + MDctx.fichier.replace(/[^/]*$/, "");
           return `<a href="${esc(new URL(href, base).href)}" target="_blank" rel="noopener" title="Open the source">${text_value}</a>`;
         }}});
   }
