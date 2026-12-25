@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Small client of the official YouTube Data API v3: authorization of a channel, access tokens and calls.
+"""Small client of the official YouTube Data and Analytics APIs: authorization of a channel, tokens and reads.
 
     python3 board/youtube_api.py authorize <account> --client client_secret.json [--google <address>]
     python3 board/youtube_api.py status
+    python3 board/youtube_api.py read <account>                            # what the API says of the recorded videos
+    python3 board/youtube_api.py visibility <account> <video id> public|private   # now, any publishing date removed
 
 The OAuth client is a "desktop app" client of your own Google Cloud project: --client file.json, or
 BOARD_GOOGLE_CLIENT_ID and BOARD_GOOGLE_CLIENT_SECRET. One refresh token per channel is stored in
@@ -22,6 +24,9 @@ SCOPES = ["https://www.googleapis.com/auth/youtube.readonly", "https://www.googl
 AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"
 DATA = "https://www.googleapis.com/youtube/v3"
+ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports"
+# privacy status in the words YouTube Studio shows in French, which is what the registries and their sources hold
+STUDIO_WORDS = {"private": "Privée", "public": "Publique", "unlisted": "Non répertoriée"}
 
 
 class ApiUnavailable(Exception):
@@ -63,6 +68,44 @@ def access_token(account_id):
 
 def call(url, params, token):
     return request(url + "?" + urllib.parse.urlencode(params), token=token)
+
+
+def read_channel(account, ids):
+    """Raw answers for the videos `ids` of the registry and the upload list of the channel:
+    {"videos": [videos.list items], "uploads": [playlistItems items], "analytics": {...} or {"erreur"},
+    "channel": channels.list answer}. About ten quota units."""
+    cid = channel_id(account)
+    token = access_token(account["id"])
+    with open(token_path(account["id"]), encoding="utf-8") as f:
+        authorized = json.load(f).get("chaine")
+    if authorized != cid:
+        raise ApiUnavailable(f"token of another channel ({authorized}, expected {cid})")
+    videos = []
+    for k in range(0, len(ids), 50):
+        r = call(f"{DATA}/videos", {"part": "snippet,status,statistics,contentDetails", "id": ",".join(ids[k:k + 50]),
+                                    "maxResults": 50}, token)
+        videos += r.get("items") or []
+    channel = call(f"{DATA}/channels", {"part": "statistics", "id": cid}, token)   # followers (rounded by YouTube), videos
+    uploads, page = [], None   # the owner's "uploads" playlist holds the private videos too
+    while True:
+        params = {"part": "snippet,status,contentDetails", "playlistId": "UU" + cid[2:], "maxResults": 50}
+        if page:
+            params["pageToken"] = page
+        r = call(f"{DATA}/playlistItems", params, token)
+        uploads += r.get("items") or []
+        page = r.get("nextPageToken")
+        if not page or len(uploads) >= 500:
+            break
+    analytics = {}
+    if ids:   # shares (recorded); watch time kept in the archive only; a failure here stops nothing
+        try:
+            analytics = call(ANALYTICS, {
+                "ids": "channel==MINE", "startDate": "2005-02-14", "endDate": date.today().isoformat(), "dimensions": "video",
+                "metrics": "views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,shares",
+                "filters": "video==" + ",".join(ids[:500]), "maxResults": 200}, token)
+        except ApiUnavailable as e:
+            analytics = {"erreur": str(e)}
+    return {"videos": videos, "uploads": uploads, "analytics": analytics, "channel": channel}
 
 
 def client(path=None):
@@ -146,11 +189,30 @@ def main():
         for c in channels:
             print(f"{c['id']:40} {'authorized' if available(c['id']) else '-'}")
         return
-    if len(args) < 2 or args[0] != "authorize":
+    if args[:1] == ["visibility"]:
+        args[-1] = {"privee": "private"}.get(args[-1], args[-1])
+        if len(args) != 4 or args[3] not in ("public", "private"):
+            sys.exit(__doc__)
+        import publish_youtube
+        try:
+            before, after = publish_youtube.set_visibility(args[1], args[2], args[3] == "public")
+        except LookupError as e:
+            sys.exit(str(e))
+        print(f"{args[2]}: {before} -> {after}")
+        return
+    if len(args) < 2 or args[0] not in ("authorize", "read"):
         sys.exit(__doc__)
     account = next((c for c in channels if c["id"] == args[1]), None)
     if not account:
         sys.exit(f"Unknown YouTube account: {args[1]}")
+    if args[0] == "read":
+        import tiktok_read, youtube_read  # noqa: E401
+        ids = [i for p in tiktok_read.account_posts(account["id"]) if (i := youtube_read.video_id(p.get("url")))]
+        r = read_channel(account, ids)
+        print(json.dumps({"videos": [(v["id"], v["status"]["privacyStatus"], v["statistics"]) for v in r["videos"]],
+                          "uploads": len(r["uploads"]), "analytics": r["analytics"].get("erreur") or r["analytics"].get("rows")},
+                         ensure_ascii=False, indent=1))
+        return
     option = lambda name: args[args.index(name) + 1] if name in args[:-1] else None  # noqa: E731
     authorize(account, option("--client"), google_account=option("--google"))
 
