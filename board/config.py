@@ -75,7 +75,7 @@ def names(key):
 
 
 # Folder holding the projects, the account registry and the guides.
-ROOT = os.path.abspath(_expand(get("BOARD_ROOT", os.path.join(HOME, "content"))))
+ROOT = os.path.realpath(_expand(get("BOARD_ROOT", os.path.join(HOME, "content"))))   # media are resolved: so is the root
 STATE = os.path.abspath(_expand(get("BOARD_STATE", os.path.join(HOME, "state"))))
 CACHE = os.path.join(STATE, "cache")
 HOST = get("HOST", "127.0.0.1")
