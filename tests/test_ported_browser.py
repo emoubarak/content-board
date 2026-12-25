@@ -48,6 +48,27 @@ class PhoneRules(unittest.TestCase):
                          datetime(2030, 12, 16, 22, 0))
         self.assertIsNone(phone.thumbnail_date("Unselected Video thumbnail"))
 
+    def test_thumbnail_date_with_minutes_and_narrow_space(self):
+        self.assertEqual(phone.thumbnail_date("Video thumbnail created on December 16, 2030 10:05\u202fPM"),
+                         datetime(2030, 12, 16, 22, 5))
+
+    def test_a_silent_phone_is_woken_over_usb_or_mdns(self):
+        calls, name = [], "adb-SERIAL._adb-tls-connect._tcp"
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            out = ""
+            if cmd[:2] == ["adb", "devices"]:
+                out = f"{name} device product:x model:DEMO_1\n"
+            elif cmd[-1] == "get-state" and ["adb", "-s", name, "tcpip", "5555"] in calls:
+                out = "device\n"
+            return subprocess.CompletedProcess(cmd, 0, out, "")
+
+        with mock.patch.object(phone, "TEL", "phone:5555"), mock.patch.object(phone, "MODEL", "DEMO_1"), \
+                mock.patch.object(phone.subprocess, "run", run), mock.patch.object(phone.time, "sleep"):
+            phone.plug_in()
+        self.assertIn(["adb", "-s", name, "tcpip", "5555"], calls)
+
     def test_adb_timeout_means_busy(self):
         with mock.patch.object(phone, "TEL", "serial"), \
                 mock.patch.object(phone.subprocess, "run", side_effect=subprocess.TimeoutExpired("adb", 30)):
@@ -132,6 +153,19 @@ class PhonePass(unittest.TestCase):
         for _ in range(5):
             self.assertTrue(self.run_pass(mock.Mock(side_effect=phone.Busy("adb"))))
         self.assertEqual(self.state(), "attente")
+
+    def test_a_connect_timeout_leaves_the_entry_waiting(self):
+        timeout = subprocess.TimeoutExpired("adb", 30)
+        with mock.patch.object(phone, "TEL", "phone:5555"), mock.patch.object(phone.subprocess, "run", side_effect=timeout):
+            for _ in range(4):
+                self.assertTrue(self.run_pass(phone.publish_it))
+        self.assertEqual((self.state(), self.written), ("attente", []))
+
+    def test_an_entry_removed_during_the_pass_is_not_shared(self):
+        x = phone.read_queue()[0]
+        phone.write_queue([])
+        with self.assertRaises(phone.Screen):
+            phone.update_entry(x, etat="partage")
 
     def test_three_tries_then_blocked(self):
         failing = mock.Mock(side_effect=phone.Screen("popup"))
@@ -262,6 +296,17 @@ class ContentCheck(unittest.TestCase):
             with self.assertRaises(tiktok.Refusal):
                 task.click(label)
         self.assertEqual(admin.calls, [])
+
+    def test_check_of_a_scheduled_post_names_the_open_dialog(self):
+        admin, _ = self.fake(dialog="Continuer à publier ?")
+        studio = {"needs": None, "publications": 1, "cartes": [], "texte": ""}
+        with mock.patch.object(tiktok, "read_studio", lambda *a, **k: studio), tempfile.TemporaryDirectory() as folder:
+            code, message = tiktok._check(None, {}, datetime(2030, 12, 27, 21), "a caption long enough to be recognised", "13",
+                                          folder, datetime(2030, 12, 24, 12), {"preparation": "2344"})
+        self.assertEqual(code, 2)
+        self.assertIn("Continuer à publier ?", message)
+        self.assertIn("pas encore programmé", message)
+        self.assertEqual(admin.clicks(), [])
 
     def test_open_dialog_is_reported_not_clicked(self):
         admin, _ = self.fake(dialog="Continuer à publier ?\nAnnuler\nPublier maintenant")

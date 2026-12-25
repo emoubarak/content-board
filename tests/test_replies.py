@@ -212,6 +212,47 @@ class Embeddings(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
 
+class Edges(unittest.TestCase):
+    def test_grouping_does_not_chain(self):
+        vs = [[1.0, 0.0], [0.8, 0.6], [0.0, 1.0], None]
+        self.assertEqual(E.group(vs, 0.75), [[0, 1], [2], [3]])
+        self.assertEqual(E.group(vs, 0.9), [[0], [1], [2], [3]])
+
+    def test_no_call_without_something_to_compare(self):
+        with mock.patch.object(E, "_call", side_effect=AssertionError), mock.patch.object(E, "URL", "http://test.invalid"):
+            self.assertEqual(E.vectors(["", "   "]), [None, None])
+            sentence = "a long enough sentence here"
+            for author, text, sent in (("Facebook user", sentence, {"Facebook user": [sentence]}), ("ana", "a \U0001F44D", {"ana": ["a \U0001F4AF"]}),
+                                       ("ana", sentence, {"bob": [sentence]})):
+                self.assertIsNone(R.near_duplicate({"auteur": author, "texte": text}, sent, {}))
+
+    def test_no_second_try_after_an_outage(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(E, "URL", "http://test.invalid"), \
+                mock.patch.object(E, "CACHE", os.path.join(d, "v.sqlite")), mock.patch.object(E, "_base", {}), \
+                mock.patch.object(E, "_state", {"down": True}), mock.patch.object(E, "_call") as call:
+            self.assertIsNone(E.vectors(["b two"]))
+        call.assert_not_called()
+
+    def test_keyword_is_a_whole_word_in_a_short_comment(self):
+        self.assertEqual(X.keyword("Marcher", {"marche"}), "")
+        self.assertEqual(X.keyword("Marcher", set(), ["MARCH\u00c9"]), "")
+        self.assertEqual(X.keyword("march\u00e9 " + "word " * 12, set(), ["MARCH\u00c9"]), "")
+        self.assertFalse(X.is_keyword("and about the march\u00e9 of fakes", {"marche"}))
+        self.assertTrue(X.is_keyword("and about the march\u00e9 of fakes", set(), ["MARCH\u00c9"]))
+
+    def test_no_cap_and_keyword_outside_sorting(self):
+        items = [item(n) for n in range(8)]
+        chosen, _, postponed = R.select(dict(SORTED, brouillons_max=0), items, {x["ref"]: v() for x in items}, [])
+        self.assertEqual((len(chosen), postponed), (8, []))
+        asked = item(1, mot_cle="VISA")
+        self.assertEqual(R.select(SORTED, [asked], {}, [])[0], [asked])
+
+    def test_help_number_before_a_period(self):
+        self.assertEqual(R.without_help_number("You are not alone. Call 911."), "You are not alone.")
+        kept = "After 39 years, 911,5 km further."
+        self.assertEqual(R.without_help_number(kept), kept)
+
+
 class Engine(unittest.TestCase):
     def env(self, **values):
         clean = {k: "" for k in os.environ if k.startswith("BOARD_ENGINE")}
@@ -409,6 +450,25 @@ class Run(unittest.TestCase):
         self.assertEqual([b["ref"] for b in res["drafts"]], ["a|ttm|conv"])
         self.assertIn("relevance sorting failed", res["out"])
         self.assertTrue(all("a|ttc|1" not in u for u in res["updates"]))
+
+    def test_exit_granted_but_not_written_is_not_counted(self):
+        items = [item(n, video=f"v{n}") for n in range(4)]
+        verdicts = {x["ref"]: {"relevant": True, "type": "testimony", "exit": "test", "violence": False} for x in items}
+        res = self.run_board(items, dict(BASE, **SORTED), verdicts, text="Thank you for sharing it, truly.")
+        self.assertEqual([e["sortie"] for e in res["log"]], [""] * len(res["drafts"]))
+        self.assertTrue(res["drafts"])
+        self.assertTrue(all("Exit offered" not in d["contexte"] for d in res["drafts"]))
+
+    def test_reply_emptied_by_the_filters_is_set_aside(self):
+        verdicts = {"a|ttc|1": {"relevant": True, "type": "testimony", "exit": "", "violence": False}}
+        res = self.run_board([item(1)], dict(BASE, **SORTED), verdicts, text="The test is in bio \U0001F447")
+        self.assertEqual((res["drafts"], res["updates"][-1].get("a|ttc|1")), ([], "ignoré"))
+        self.assertIn("reduced to nothing without its exit", res["out"])
+
+    def test_account_without_sorting_keeps_the_text(self):
+        res = self.run_board([item(n, video=f"v{n}") for n in range(3)], BASE)
+        self.assertEqual([c["sort"] for c in res["calls"]], [False])
+        self.assertEqual([d["texte"] for d in res["drafts"]], ["Thanks for sharing. The test is in bio."] * 3)
 
     def test_usage_limit(self):
         res = self.run_board([item(1), item(2)], BASE, mode="limit", accounts=("a", "b"))

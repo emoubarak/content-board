@@ -123,6 +123,21 @@ class Outage(unittest.TestCase):
             still = account({"ig-x": {"raison": "x", "depuis": "03/12/2026 18:32"}})
             self.assertEqual((still["statut"], state(still, "12:30")), ("suspendu", "programmée"))
 
+    def test_error_before_detection_does_not_lose_the_post(self):
+        rows = [{"compte": "ig-x", "contenu": "c", "projet": "p", "quand": "2026-12-04 15:30", "fait": False, "fichier": "f",
+                 "legende": "l"}]
+        register = mock.Mock(per_id={"ig-x": dict(ACCOUNT)})
+        with mock.patch.object(publish_meta.C, "Register", return_value=register), \
+                mock.patch.object(publish_meta, "read_queue", return_value=rows), mock.patch.object(publish_meta, "write_queue"), \
+                mock.patch.object(publish_meta, "online", return_value=False), \
+                mock.patch.object(publish_meta.T, "refusal", return_value=None), \
+                mock.patch.object(publish_meta, "send", side_effect=missing()), \
+                mock.patch.object(meta_probe, "go_past"), \
+                mock.patch.object(publish_meta.out_of_service, "read_it", return_value={"ig-x": {}}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(publish_meta._due_queue(False, datetime(2026, 12, 4, 15, 35, tzinfo=publish_meta.ZONE)))
+        self.assertEqual((rows[0]["fait"], rows[0].get("essais")), (False, None))
+
     def test_queue_keeps_the_entry(self):
         rows = [{"compte": "ig-x", "contenu": "c", "projet": "p", "quand": "2026-12-04 15:30", "fait": False}]
         register = mock.Mock(per_id={"ig-x": dict(ACCOUNT, statut="suspendu", hors_service="x")})

@@ -190,6 +190,12 @@ class Register(Folders):
             found = I.gone(read, register, READING, "2030-11-19 10:00")
             self.assertEqual(sum(len(v) for v in found.values()), marked)
 
+    def test_readings_since_a_row_was_seen(self):
+        for day, name in (("2030-11-19", "t1"), ("2030-11-21", "t2"), ("2030-11-22", "t3")):
+            self.archive(f"{day} 10:00", name=name)
+        self.assertEqual(I.json_readings_since("tt-demo", "2030-11-20 10:00"), 2)
+        self.assertEqual(I.json_readings_since("tt-demo", "2030-11-21 10:00"), 1)
+
     def thread(self):
         parent = I.fingerprint("paul", "Question", "Caption")
         return parent, [row(parent, "paul", "Question", "2030-11-12 10:00", "répondu ?", cid="p1"),
@@ -294,6 +300,14 @@ class GoneDrafts(Base):
         self.assertIn("TO CHECK", out)
         self.assertEqual(([c[3] for c in self.calls if c[0] == "publie"], [c for c in self.calls if c[0] == "rejeter"], self.sent),
                          (["2"], [], []))
+
+    def test_dry_run_announces_the_skip_and_rejects_nothing(self):
+        self.rows = {"d": {"id": "d", "statut": "disparu"}}
+        self.valid = [draft(1, "tt-x|ttc|d")]
+        with mock.patch.object(S.I, "json_readings_since", lambda a, m: 2):
+            code, out = self.run_main("--essai")
+        self.assertIn("would be skipped and rejected", out)
+        self.assertEqual((code, [c for c in self.calls if c[0] == "rejeter"], self.states()), (0, [], []))
 
 
 if __name__ == "__main__":

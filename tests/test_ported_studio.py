@@ -203,7 +203,7 @@ class SoundGap(unittest.TestCase):
         for shown, asked in (("Harbourside", "Harbour"), ("Composer: Paper Boats", "Paper Boats"), ("Sometimes", "Time")):
             self.assertIn("pas posé", tiktok.sound_gap(self.read(shown), asked))
         self.assertIsNone(tiktok.sound_gap(self.read("oment of Silence"), "Moment of Silence"))   # first letter lost by the OCR
-        self.assertIsNone(tiktok.sound_gap(self.read("Wedding piano songs"), "Wedding Piano"))
+        self.assertIsNone(tiktok.sound_gap(self.read("Harbour piano songs"), "Harbour Piano"))
 
     def test_artist(self):
         read = self.read("Paper Boats (Symphonic Version)", "Demo Orchestra & Ann Example")
