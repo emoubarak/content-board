@@ -12,14 +12,14 @@ secrets may be kept apart in `secrets.env`. In `config.toml`, `root = "~/content
 | `BOARD_STATE` | `$BOARD_HOME/state` | caches (thumbnails, palettes, locks) |
 | `HOST`, `PORT` | `127.0.0.1`, `8430` | where the server listens |
 | `BOARD_ALLOWED_HOSTS` | | extra `host:port` names the page may write from (a reverse proxy) |
-| `BOARD_AUTOCOMMIT` | off | commit and push the registries of the content repository (`ledger.py commit`, script edits) |
+| `BOARD_AUTOCOMMIT` | off | commit and push the registries of the content repository (`ledger.py commit`, script edits); without a remote, commit only |
 | `BOARD_COMMIT_AUTHOR` | `Content board readings` | author name of those commits |
 | `BOARD_COMMIT_EMAIL`, `BOARD_PAGE_COMMIT_EMAIL` | `…@content-board.invalid` | author address of the automatic commits and of the page's script saves |
 | `BOARD_STORAGE_KEYS` | `english` | key names of files the tool creates; `french` for your own scripts that read the old names |
 | `BOARD_TIKTOK_LANG` | `fr` | language asked for on the TikTok messages page |
 | `BOARD_ATTENDED` | | `1` when a person is watching a `tiktok-prepare` run (no phone alert) |
 | `BOARD_TICKETS` | off | publishing closes matching follow-up issues with `gh`; a down Instagram account opens one in `BOARD_GH_REPO` |
-| `BOARD_GH_REPO` | | repository for the auto-commit failure issues |
+| `BOARD_GH_REPO` | | repository of those issues (auto-commit failures, follow-ups); needed when the content folder has no remote |
 | `BOARD_LOGIN_DOMAIN` | | expected domain of login addresses; others are flagged |
 | `BOARD_LOGIN_DOMAINS_BY_PROJECT` | | `project:domain,...` also accepted |
 | `BOARD_LOGIN_PLATFORMS` | `tiktok` | platforms whose login address is checked |

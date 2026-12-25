@@ -189,8 +189,10 @@ def content_tickets(content_item, state, url, date_pub, account):
     if not config.flag("BOARD_TICKETS"):
         return
     import subprocess
+    # named repository first: a content folder without a remote has none for gh to guess
+    repo = ["--repo", config.get("BOARD_GH_REPO")] if config.get("BOARD_GH_REPO") else []
     try:
-        r = subprocess.run(["gh", "issue", "list", "--state", "open", "--search", f'"{content_item}"', "--limit", "30",
+        r = subprocess.run(["gh", "issue", "list", *repo, "--state", "open", "--search", f'"{content_item}"', "--limit", "30",
                             "--json", "number,title,body,labels"], cwd=ROOT, capture_output=True, text=True, timeout=60)
         tickets = json.loads(r.stdout or "[]") if r.returncode == 0 else None
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -210,8 +212,8 @@ def content_tickets(content_item, state, url, date_pub, account):
         body = (f"{what}.\n\n" + ("This follow-up is closed by the publication (`ledger.py publication`)." if tracking
                  else "This issue mentions this content: close it if it is no longer needed.")
                  + ("\n\nBoxes still open at publication time:\n" + "\n".join(f"- {x}" for x in rest_of) if rest_of else ""))
-        cmd = (["gh", "issue", "close", str(t["number"]), "--reason", "completed", "--comment", body] if tracking
-               else ["gh", "issue", "comment", str(t["number"]), "--body", body])
+        cmd = (["gh", "issue", "close", str(t["number"]), *repo, "--reason", "completed", "--comment", body] if tracking
+               else ["gh", "issue", "comment", str(t["number"]), *repo, "--body", body])
         ok = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=60).returncode == 0
         print(f"Ticket #{t['number']} ({t['title'][:60]}) : {'closed' if tracking else 'commented'}" + ("" if ok else ": FAILED, do it by hand"))
 
@@ -248,6 +250,7 @@ def cmd_import_accounts(a):
     if not rows_list:
         sys.exit(f"No line read from {a.fichier} (TSV with a header line).")
     projects = {os.path.basename(os.path.dirname(f)) for f in collector.glob.glob(os.path.join(ROOT, "*", "projet.json"))}
+    plugins.load()
     allowed_ones = {"plateforme", "identifiant", "projet", "nom", "pays", "langue", "statut", "cree_le", "profil_agents", "appareil",
                 "groupe", "monetisation", "url", "note"}
     unknown_names = sorted({k for r in rows_list for k in r if k and k not in allowed_ones})
@@ -268,6 +271,9 @@ def cmd_import_accounts(a):
             status = r.get("statut") or "en chauffe"
             if status not in ACCOUNT_STATUS_LIST:
                 issues_list.append(f"line {k}: status '{status}' (expected: {', '.join(ACCOUNT_STATUS_LIST)})"); continue
+            problem = next(filter(None, (check(r) for check in plugins.IMPORT_CHECKS)), None)
+            if problem:
+                issues_list.append(f"line {k}: {problem}"); continue
             if taken(reg, pf, ident) or (pf, C.key_name(ident)) in seen:
                 issues_list.append(f"line {k}: {ident} already exists on {pf}"); continue
             seen.add((pf, C.key_name(ident)))

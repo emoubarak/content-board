@@ -483,6 +483,8 @@ def collect_all(now_time=None):
 former_names.install(__name__)
 
 if __name__ == "__main__":
+    import plugins
+    plugins.load()   # the printed object carries the same alerts and fields as the page
     t = time.time()
     d = collect_all()
     json.dump(d, sys.stdout, ensure_ascii=False, indent=1)
