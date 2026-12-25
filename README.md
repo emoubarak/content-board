@@ -13,8 +13,9 @@ A self-hosted web page for a solo creator or a small team who keeps video and po
 ## Install
 
 ```sh
-git clone https://github.com/emoubarak/content-board
-ln -s "$PWD/content-board/content-board" ~/.local/bin/content-board
+git clone https://github.com/emoubarak/content-board && cd content-board
+mkdir -p ~/.local/bin
+ln -s "$PWD/content-board" ~/.local/bin/content-board
 content-board install            # config if absent, systemd user unit, not enabled
 content-board doctor
 ```
