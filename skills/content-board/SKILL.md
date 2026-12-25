@@ -12,7 +12,7 @@ Run `content-board --help`, then `content-board <module> --help`: that is the re
 |---|---|
 | Check the installation | `content-board doctor --json` |
 | Record figures, posts, accounts | `content-board ledger --help` |
-| Read TikTok, YouTube, Meta, Instagram figures or comments (read only) | `content-board tiktok-read`, `tiktok-inbox`, `youtube-comments`, `meta-comments`, `instagram-read` |
+| Read TikTok, YouTube, Meta, Instagram figures or comments (read only) | `content-board tiktok-read`, `youtube-read`, `facebook-read`, `tiktok-inbox`, `youtube-comments`, `meta-comments`, `instagram-read` |
 | Prepare a TikTok post | `content-board tiktok-prepare` |
 | Publish on YouTube or Meta | `content-board publish-youtube`, `publish-meta` (`--dry-run` first) |
 | See the board | `content-board serve`, http://127.0.0.1:8430 |

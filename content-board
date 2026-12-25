@@ -28,6 +28,8 @@ MODULES = {
     "ledger": ("ledger.py", "record readings, posts and accounts in the registries"),
     "migrate": ("storage.py", "rewrite stored key names in English or French (dry run without --apply)"),
     "tiktok-read": ("tiktok_read.py", "TikTok figures (official API, then browser-agents if present)"),
+    "youtube-read": ("youtube_read.py", "YouTube figures (official API, then yt-dlp and Studio)"),
+    "facebook-read": ("facebook_read.py", "Facebook Page and Reel figures, read only"),
     "tiktok-inbox": ("tiktok_inbox.py", "TikTok comments and messages, read only (browser-agents)"),
     "tiktok-prepare": ("tiktok_prepare.py", "fill a TikTok post; the final click stays yours (browser-agents)"),
     "youtube-comments": ("comments_youtube.py", "YouTube comments, read only"),

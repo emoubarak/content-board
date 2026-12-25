@@ -38,7 +38,16 @@ idle: the module waits when another app is in the foreground.
 
 ## Readers without a browser
 
-`comments_youtube.py`, `comments_meta.py` and `instagram_read.py` only read.
+`youtube_read.py`, `facebook_read.py`, `comments_youtube.py`, `comments_meta.py` and `instagram_read.py` only read.
+
+`youtube_read.py` uses the official API once a channel is authorized (`youtube_api.py authorize`; shares need the
+`yt-analytics.readonly` scope in `BOARD_YOUTUBE_EXTRA_SCOPES`). Without it, or when the API is unavailable, it uses
+`yt-dlp` (on the PATH) for public videos and, if browser modules are on, YouTube Studio in French for private ones.
+`--api-only` never falls back. A private video queued by `publish_youtube.py` for a later release is read as scheduled.
+`youtube_api.py visibility <account> <video id> public|private` changes a video now and removes its publishing date.
+
+`facebook_read.py` uses the tokens of `meta_api.py`; it also attaches to the registry the link of a Reel scheduled in
+Meta Business Suite once it is out.
 
 | Setting | Meaning |
 |---|---|
