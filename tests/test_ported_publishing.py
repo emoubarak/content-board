@@ -6,7 +6,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_board  # noqa: E402,F401  (sets the temporary instance and the demo content)
 
-import ledger, meta_api, plugins, publish_meta, publish_youtube as Y  # noqa: E402,E401
+import ledger, meta_api, plugins, posting, publish_meta, publish_youtube as Y  # noqa: E402,E401
 
 
 class Tickets(unittest.TestCase):
@@ -89,6 +89,23 @@ class Registry(unittest.TestCase):
                 self.assertRaises(SystemExit) as stop:
             ledger.cmd_import_accounts(args)
         self.assertIn("unknown profile", str(stop.exception))
+
+
+class BioLinkCall(unittest.TestCase):
+    """A content or caption that sends viewers to the bio link is refused only on an account without one."""
+
+    def test_refusals(self):
+        linked = {"id": "tt-a", "identifiant": "@a", "lien_bio": "https://example.org"}
+        bare = {"id": "tt-b", "identifiant": "@b", "lien_bio": ""}
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "video.json"), "w") as f:
+                json.dump({"cta_lien_bio": True}, f)
+            self.assertIsNone(posting.refusal(linked, folder))
+            self.assertIn("this video sends viewers", posting.refusal(bare, folder))
+        for caption in ("Lien en bio", "link in my bio", "Lien dans ma bio"):
+            self.assertIn("the caption sends viewers", posting.refusal(bare, None, caption))
+            self.assertIsNone(posting.refusal(linked, None, caption))
+        self.assertIsNone(posting.refusal(bare, None, "Follow for more"))
 
 
 class YouTubeReleases(unittest.TestCase):
