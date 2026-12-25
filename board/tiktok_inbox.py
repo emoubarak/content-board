@@ -984,6 +984,7 @@ def write(account, res, trial):
                                 del all_of[name_value]
                             failure_map.pop(name_value, None)
                     all_of["_echecs"] = failure_map
+                    os.makedirs(MESSAGES, exist_ok=True)   # first reading: the folder does not exist yet
                     tmp = threads_path(account["id"]) + f".{os.getpid()}.tmp"
                     with open(tmp, "w", encoding="utf-8") as f:
                         json.dump(all_of, f, ensure_ascii=False, indent=1)

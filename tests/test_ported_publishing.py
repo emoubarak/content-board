@@ -140,6 +140,12 @@ class YouTubeReleases(unittest.TestCase):
         self.assertEqual(self.changed, ["AAA"])
         self.assertEqual(sorted(self.left()), ["BBB", "CCC"])
 
+    def test_a_video_has_one_release_time(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            for when in ("2035-01-03 12:30", "2035-01-01 12:30"):
+                Y.convert("yt-a", "AAA", when, change=lambda *a: ("private", "private"))
+        self.assertEqual([x["quand"] for x in Y.read_queue(Y.OUTPUTS)], ["2035-01-01 12:30"])
+
     def test_failure_stays_and_missing_video_leaves(self):
         self.queue("AAA")
 

@@ -1,5 +1,5 @@
 """Meta publisher and TikTok reader against a fake HTTP layer: no network, no real account."""
-import contextlib, io, json, os, sys, time, unittest, urllib.error, urllib.parse, urllib.request
+import contextlib, importlib.util, io, json, os, sys, time, unittest, urllib.error, urllib.parse, urllib.request
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -78,6 +78,7 @@ class Graph(unittest.TestCase):
             return Reply({"is_published": True, "message": "Two slides.", "attachments": {"data": [{"subattachments": {"data": [{}, {}]}}]}})
         raise AssertionError("unexpected request " + req.full_url)
 
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "needs Pillow")
     def test_carousel_requests(self):
         from PIL import Image
         images = []
