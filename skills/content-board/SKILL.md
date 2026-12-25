@@ -15,7 +15,10 @@ Run `content-board --help`, then `content-board <module> --help`: that is the re
 | Read TikTok, YouTube, Meta, Instagram figures or comments (read only) | `content-board tiktok-read`, `tiktok-inbox`, `youtube-comments`, `meta-comments`, `instagram-read` |
 | Prepare a TikTok post | `content-board tiktok-prepare` |
 | Publish on YouTube or Meta | `content-board publish-youtube`, `publish-meta` (`--dry-run` first) |
+| Send the replies the person approved | `content-board send-replies` (`--dry-run` first) |
+| Mark or restore an account a platform took down | `content-board offline` |
+| Store the tokens of the Meta app | `content-board meta-tokens` |
 | See the board | `content-board serve`, http://127.0.0.1:8430 |
 
-`ledger` writes to the content folder. `publish-youtube`, `publish-meta` and `phone-instagram` publish: ask before.
+`ledger` writes to the content folder. `publish-youtube`, `publish-meta`, `phone-instagram` and `send-replies` publish: ask before.
 The final Schedule, Publish or Post click on TikTok is the person's; never work around the refusal.

@@ -173,6 +173,13 @@ class TikTok(Base):
         self.assertIn("postponed, no TikTok sender", out)
         self.assertIn("like left aside", out)
 
+    def test_without_sender_nor_reply_settings(self):
+        self.sender = None
+        self.valid = [draft(1, "tt-x|ttc|a"), draft(2, "fb-x|fbc|c3")]
+        with mock.patch.object(S, "settings_of", mock.Mock(side_effect=FileNotFoundError("replies.toml"))):
+            code, out = self.run_main()
+        self.assertEqual((code, len(self.posts)), (0, 1), out)
+
     def test_dry_run_writes_nothing(self):
         self.valid = [draft(1, "tt-x|ttc|a", aimer=True), draft(2, "fb-x|fbc|c3")]
         code, out = self.run_main("--essai")

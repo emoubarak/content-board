@@ -403,6 +403,10 @@ def _run(dry_run):
             report.append(f"- TO CHECK: {MAX_TRIES} failed attempts before sending (nothing was sent), no more automatic attempts: "
                           f"{what}; after fixing: `python3 -I {os.path.abspath(__file__)} --resume '{b['ref']}'`")
             continue
+        if state is None and kind in TIKTOK_KINDS and not sender:   # before the reply settings, which may not exist
+            postponed += 1
+            report.append(f"- postponed, {no_sender}: {what}")
+            continue
         if state is None and kind in TIKTOK_KINDS:
             # TikTok cuts the field at its limit: the read back text would differ after a page was opened. Refused
             # here, with no browser and no attempt counted: shorten it and approve it again.
@@ -412,10 +416,6 @@ def _run(dry_run):
                 to_check += 1
                 report.append(f"- TO FIX: text too long for TikTok ({len(text_value)} characters, limit {limit}), nothing sent: "
                               f"{what}; shorten it in Routines and approve it again")
-                continue
-            if not sender:
-                postponed += 1
-                report.append(f"- postponed, {no_sender}: {what}")
                 continue
         if dry_run:
             report.append(f"- (dry run) would be sent: {what}" + (" (already sent, only the marking is missing)" if state == "envoye" else ""))
