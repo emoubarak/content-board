@@ -30,6 +30,9 @@ def _load_lines(path):
         pass
 
 
+ENGINE = {}
+
+
 def _load_toml(path):
     """config.toml: `root = "..."` sets BOARD_ROOT; `host`, `port` and full BOARD_* names are taken as they are."""
     try:
@@ -39,6 +42,8 @@ def _load_toml(path):
         return
     except (tomllib.TOMLDecodeError, OSError) as error:
         raise SystemExit(f"content-board: cannot read {path}: {error}") from error
+    if isinstance(data.get("engine"), dict):   # [engine]: the model the owner chose, see model_engine.py
+        ENGINE.update(data.pop("engine"))
     for key, value in data.items():
         name = key.upper()
         if name not in ("HOST", "PORT") and not name.startswith("BOARD_"):
