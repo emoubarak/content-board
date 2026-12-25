@@ -12,6 +12,7 @@ ACCOUNT_RULE_NAMES = [] # rule names the ledger accepts for "ignore this alert"
 ACCOUNT_FACETS = {}     # "name": fn(account) -> value or list, a filter of the Accounts page
 ACCOUNT_GROUPS = {}     # "name": fn(account) -> label, a grouping of the Accounts page
 PROJECT_TABS = []       # (name, tab it follows, fn(project_id, data) -> bool)
+IMPORT_CHECKS = []      # fn(row) -> problem text or None, run by `ledger.py import-accounts` before anything is written
 SCRIPT_CHECKS = {}      # "name": (field, fn(spoken_text) -> bool), a flag of the Scripts page
 FILES = []              # loaded .py files, watched by the server
 

@@ -161,7 +161,11 @@ def push_advice():
 
 
 def push_it():
-    """Push main only if every commit ahead comes from the board. Returns (status, message)."""
+    """Push main only if every commit ahead comes from the board. Returns (status, message).
+    A repository without any remote is complete once committed: nothing to push, nothing to report."""
+    remotes = git("remote")
+    if not remotes.returncode and not remotes.stdout.strip():
+        return "ok", ""
     ahead = git("log", "--format=%h %ae", f"origin/{BRANCH}..{BRANCH}")
     if ahead.returncode:
         return "failed", f"PUSH SKIPPED: cannot compare {BRANCH} with origin/{BRANCH} ({(ahead.stderr or '').strip()[-120:]}). The commit stays local."
