@@ -1,10 +1,44 @@
 # Content board
 
-A self-hosted web page to follow what you publish: several projects, accounts and platforms, one folder of plain files.
-For a solo creator or a small team who keeps video and post projects in a git repository and wants to see what is
-scheduled, what is online and how it performs.
-
 ![Home page on the synthetic demo content](docs/home.png)
+
+**See what is scheduled, what is online and how it performs, across all your projects and accounts, on one page you host.**
+
+- Calendar, library, scripts and account readings, with alerts such as an account with nothing scheduled.
+- Your data is a folder of TSV and JSON files you can keep in git; no database.
+- The page only records. Publishing and collection are separate commands you run.
+
+A self-hosted web page for a solo creator or a small team who keeps video and post projects in a git repository.
+
+## Install
+
+```sh
+git clone https://github.com/emoubarak/content-board
+ln -s "$PWD/content-board/content-board" ~/.local/bin/content-board
+content-board install            # config if absent, systemd user unit, not enabled
+content-board doctor
+```
+
+In an empty home folder, `doctor` prints:
+
+```
+[ok] python: 3.14
+[ok] config: ~/.config/content-board/config.toml
+[warning] content folder: ~/.config/content-board/content
+[ok] browser modules: off (BOARD_BROWSER_ADMIN is not set)
+[ok] ffmpeg: thumbnails
+[ok] git: commits of the registries
+```
+
+### Run the demo
+
+Python 3.11 or later on Linux or macOS. The page and the YouTube publisher use the standard library only; photo
+carousels need Pillow. `ffmpeg` is used for thumbnails when present.
+
+```sh
+python3 demo/make_demo.py /tmp/board-demo   # demo content written to /tmp/board-demo
+BOARD_ROOT=/tmp/board-demo python3 board/server.py     # http://127.0.0.1:8430
+```
 
 ## What it does
 
@@ -66,28 +100,9 @@ Links checked 2026-12-24.
 - TikTok post preparation: browser. The official [Content Posting API](https://developers.tiktok.com/doc/content-posting-api-get-started) keeps posts private until the app passes an audit.
 - TikTok risk: its [terms](https://www.tiktok.com/legal/page/row/terms-of-service/en) forbid scraping with automated tools and allow suspending or terminating the account.
 
-## Install
-
-```sh
-git clone https://github.com/emoubarak/content-board
-ln -s "$PWD/content-board/content-board" ~/.local/bin/content-board
-content-board install            # config if absent, systemd user unit, not enabled
-content-board doctor
-```
-
 ## Use
 
 `content-board --help` lists the verbs and modules; `content-board serve` runs the page.
-
-## Run the demo
-
-Python 3.11 or later on Linux or macOS. The page and the YouTube publisher use the standard library only; photo
-carousels need Pillow. `ffmpeg` is used for thumbnails when present.
-
-```sh
-python3 demo/make_demo.py /tmp/board-demo
-BOARD_ROOT=/tmp/board-demo python3 board/server.py     # http://127.0.0.1:8430
-```
 
 ## Configuration
 
