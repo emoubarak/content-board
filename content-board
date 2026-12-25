@@ -36,6 +36,9 @@ MODULES = {
     "publish-youtube": ("publish_youtube.py", "upload and release on YouTube"),
     "publish-meta": ("publish_meta.py", "publish Reels and carousels on Instagram and Facebook"),
     "phone-instagram": ("phone_instagram.py", "post a queued Reel from an Android phone"),
+    "send-replies": ("send_replies.py", "send the replies you approved (YouTube, Facebook, Instagram; TikTok with your sender)"),
+    "offline": ("offline.py", "mark or restore an account a platform took down"),
+    "meta-tokens": ("meta_tokens.py", "store the tokens of your Meta app, read from your signed-in browser"),
 }
 
 

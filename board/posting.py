@@ -2,9 +2,10 @@
 before anything is sent."""
 import glob, json, os, re, sys
 
-import config
-import collect as collector
-import offline as out_of_service
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import config  # noqa: E402
+import collect as collector  # noqa: E402
+import offline as out_of_service  # noqa: E402
 import storage  # noqa: E402
 import former_names  # noqa: E402
 
@@ -177,4 +178,22 @@ def refusal(account, folder=None, caption=None):
     return None
 
 
+def main(argv=None):
+    """python3 board/posting.py <project> <content> <account>: may this content go out on this account?"""
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 3 or args[0].startswith("-"):
+        sys.exit(main.__doc__)
+    import accounts
+    project, content, account_id = args
+    account = accounts.Register(ROOT, collector.number).per_id.get(account_id)
+    if not account:
+        sys.exit(f"Unknown account: {account_id}")
+    why = refusal(account, os.path.join(ROOT, project, content))
+    print("OK" if not why else f"REFUSED: {why}")
+    sys.exit(1 if why else 0)
+
+
 former_names.install(__name__)
+
+if __name__ == "__main__":
+    main()

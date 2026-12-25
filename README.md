@@ -58,13 +58,14 @@ configure them.
 
 | Platform | Automated | Left to you |
 |---|---|---|
-| TikTok | figures (Display API, or TikTok Studio through browser-agents); comments and messages read; a post or carousel filled in TikTok Studio and read back | **the final Schedule, Publish or Post click** (the module refuses it), the sound, replies, logins and captchas |
-| YouTube | upload and release (`publish_youtube.py`, Data API); comments read | authorizing the channel, replies |
-| Facebook | Reels published or scheduled (`publish_meta.py`, Graph API); comments read | app and tokens, replies |
-| Instagram | Reels and carousels (`publish_meta.py`); figures and comments read | app and tokens, replies, deciding what to queue |
+| TikTok | figures (Display API, or TikTok Studio through browser-agents); comments and messages read; a post or carousel filled in TikTok Studio and read back | **the final Schedule, Publish or Post click** (the module refuses it), the sound, sending replies, logins and captchas |
+| YouTube | upload and release (`publish_youtube.py`, Data API); comments read | authorizing the channel, writing and approving replies |
+| Facebook | Reels published or scheduled (`publish_meta.py`, Graph API); comments read | app and tokens, writing and approving replies |
+| Instagram | Reels and carousels (`publish_meta.py`); figures and comments read | app and tokens, writing and approving replies, deciding what to queue |
 | Instagram without a Facebook Page | a queued Reel posted by an Android phone, **including the Share tap** at its time | queuing it, anything unexpected on screen |
 
-Statistics are collected when you run these commands, from your own timers. There is no reply sender.
+Statistics are collected when you run these commands, from your own timers. `send_replies.py` sends the replies you
+approved on YouTube, Facebook and Instagram; TikTok replies need a sender of your own ([modules](docs/modules.md)).
 
 ## Publishers
 
@@ -81,7 +82,7 @@ python3 board/publish_meta.py --queue-due     # from a timer: publishes the Inst
 ## Scope
 
 - Owns the record of what was published where, the dated figures, the comment and message registries, and the publishing commands above.
-- Does not write your posts, reply to anyone or schedule its own runs.
+- Does not write your posts, send a reply you have not approved, or schedule its own runs.
 - Works with [browser-agents](https://github.com/emoubarak/browser-agents) if present (TikTok Studio, comments and messages). Without it those modules are off; the TikTok Display API still reads figures. `tiktok_prepare.py` reads the browser-agents database, read only, to check that the profile is free.
 - Works with `gh` if `BOARD_TICKETS` is on. Without it, no issue is opened, commented or closed.
 - Commits and pushes your registries with `git` only if `BOARD_AUTOCOMMIT` is on.

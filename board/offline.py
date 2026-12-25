@@ -1,14 +1,23 @@
+#!/usr/bin/env python3
 """Accounts that are temporarily down (disabled by the platform, under review, not found).
 
 State lives in comptes/hors-service.json (keep it out of git), never in comptes.tsv. While an account is listed there the
 registry reports it as suspended, the page raises it as an alert, and posts scheduled during the outage are not counted as
 published. Entry: {"<account id>": {"depuis": "DD/MM/YYYY HH:MM", "raison": "..."}}. A publisher or a checker of your own
 can call `changer(account_id, entry_or_None)`.
+
+Instagram is detected and restored by itself (meta_probe.py). The other platforms are marked by hand:
+
+    python3 board/offline.py status
+    python3 board/offline.py check                               # probe the Instagram accounts now
+    python3 board/offline.py mark <account> --reason "..." [--ticket N] [--auto]
+    python3 board/offline.py restore <account>
 """
-import json, os, time
+import json, os, sys, time
 from datetime import datetime
 
-import config
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import config  # noqa: E402
 import former_names  # noqa: E402
 
 ROOT = config.ROOT
@@ -77,4 +86,44 @@ def marks(root_dir=ROOT):
     return {k: v for k, v in read_it(root_dir).items() if not k.startswith("_")}
 
 
+def main(argv=None):
+    import argparse
+    import cli
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    s = ap.add_subparsers(dest="cmd", required=True)
+    s.add_parser("status")
+    s.add_parser("check")
+    m = s.add_parser("mark")
+    m.add_argument("account")
+    m.add_argument("--reason", required=True)
+    m.add_argument("--ticket", type=int)
+    m.add_argument("--auto", action="store_true", help="let the probe detect the return (Instagram only)")
+    r = s.add_parser("restore")
+    r.add_argument("account")
+    a = ap.parse_args(cli.translate(argv, {"--raison": "--reason"},
+                                    {"etat": "status", "verifier": "check", "marquer": "mark", "retablir": "restore"}))
+    if a.cmd == "check":
+        import meta_probe
+        meta_probe.go_past()
+    if a.cmd in ("status", "check"):
+        for cid, e in marks().items():
+            print(f"{cid}: down since {e['depuis']} ({e['raison']})" + (f", issue #{e['ticket']}" if e.get("ticket") else ""))
+        return
+    import accounts
+    import collect
+    account = accounts.Register(ROOT, collect.number).per_id.get(a.account)
+    if not account:
+        sys.exit(f"Unknown account: {a.account}")
+    if a.cmd == "mark":
+        if a.account in read_it() or account.get("statut") in STOPPED_SET:
+            sys.exit(f"{a.account} is already down or stopped.")
+        change_to(a.account, {"depuis": time.strftime("%d/%m/%Y %H:%M"), "raison": a.reason, "auto": a.auto,
+                              "ticket": a.ticket, "statut": account.get("statut")})
+    elif change_to(a.account, None) is None:
+        sys.exit(f"{a.account} was not marked down.")
+
+
 former_names.install(__name__)
+
+if __name__ == "__main__":
+    main()
