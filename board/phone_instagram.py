@@ -189,13 +189,23 @@ def words(image):
     return out
 
 
-def read_block(image, upper=235, bottom=1100):
+def read_block(image, upper=235, bottom=1100, scale=2):
     from PIL import Image, ImageOps
     z = ImageOps.invert(Image.open(image).convert("L").crop((0, upper, 1080, bottom)))
-    z.resize((z.width * 2, z.height * 2)).save(image + ".bloc.png")
+    if scale != 1:
+        z = z.resize((z.width * scale, z.height * scale))
+    z.save(image + ".bloc.png")
     r = subprocess.run(["tesseract", image + ".bloc.png", "-", "--psm", "6"], capture_output=True, text=True, timeout=90)
     os.remove(image + ".bloc.png")
     return r.stdout
+
+
+def caption_missing(caption, image):
+    missing_names = missing_words(caption, read_block(image))
+    if missing_names:
+        # Tesseract sometimes misreads a leading '#' as 'H' at 2x scale; retry at native 1x.
+        missing_names = missing_words(caption, read_block(image, scale=1))
+    return missing_names
 
 
 def missing_words(caption, read_value):
@@ -329,7 +339,7 @@ def prepare_it(video, caption, handle):
     if not any(x["coche"] and abs(x["haut"] - ai_flag["haut"]) <= 60 for x in n):
         raise Screen("l'étiquette IA ne s'est pas cochée")
     p = capture("2-legende")
-    missing_names = missing_words(caption, read_block(p))
+    missing_names = caption_missing(caption, p)
     if missing_names:
         raise Screen("légende mal tapée, mots pas relus : " + " ".join(missing_names))
     sh("input swipe 540 1700 540 700 400", 3)

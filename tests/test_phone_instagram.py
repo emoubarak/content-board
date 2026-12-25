@@ -54,6 +54,18 @@ class Phone(unittest.TestCase):
         publish.assert_not_called()
         self.assertEqual(phone.read_queue()[0]["etat"], "bloquée")
 
+    def test_caption_missing_retries_at_native_scale(self):
+        caption = "Quiz at cardemio.com #animals #animalfacts #quiz"
+        ocr_2x = "Quiz at cardemio.com #animals Hanimalfacts #quiz"
+        ocr_1x = "Quiz at cardemio.com #animals #animalfacts #quiz"
+        with mock.patch.object(phone, "read_block", side_effect=[ocr_2x, ocr_1x]) as rb:
+            self.assertEqual(phone.caption_missing(caption, "2-legende.png"), [])
+        self.assertEqual(rb.call_count, 2)
+        self.assertEqual(rb.call_args_list[1].kwargs, {"scale": 1})
+
+        with mock.patch.object(phone, "read_block", side_effect=[ocr_2x, ocr_2x]):
+            self.assertEqual(phone.caption_missing(caption, "2-legende.png"), ["#animalfacts"])
+
 
 if __name__ == "__main__":
     unittest.main()
