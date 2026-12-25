@@ -33,6 +33,7 @@ MODULES = {
     "youtube-comments": ("comments_youtube.py", "YouTube comments, read only"),
     "meta-comments": ("comments_meta.py", "Instagram and Facebook comments, read only"),
     "instagram-read": ("instagram_read.py", "Instagram figures, read only"),
+    "replies": ("replies.py", "draft replies to comments and messages with your model; nothing is sent"),
     "publish-youtube": ("publish_youtube.py", "upload and release on YouTube"),
     "publish-meta": ("publish_meta.py", "publish Reels and carousels on Instagram and Facebook"),
     "phone-instagram": ("phone_instagram.py", "post a queued Reel from an Android phone"),
