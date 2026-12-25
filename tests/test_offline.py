@@ -1,11 +1,12 @@
 """Accounts taken down (probe, marking by hand, bio-link guard) and the Meta token helper."""
 import contextlib, io, json, os, sys, tempfile, unittest
+from datetime import datetime
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_board  # noqa: E402,F401
 
-import accounts, collect, meta_probe, meta_tokens, offline, posting  # noqa: E402,E401
+import accounts, collect, meta_probe, meta_tokens, offline, posting, publish_meta  # noqa: E402,E401
 
 ACCOUNT = {"id": "ig-x", "identifiant": "@brand", "statut": "actif"}
 
@@ -99,6 +100,37 @@ class Manual(unittest.TestCase):
         with self.assertRaises(SystemExit) as stop, contextlib.redirect_stdout(io.StringIO()) as out:
             posting.main(["orbit-facts", "ep04-the-loudest-sound-recorded", "tt-orbit"])
         self.assertEqual((stop.exception.code, out.getvalue().strip()), (0, "OK"))
+
+
+class Outage(unittest.TestCase):
+    def test_post_planned_during_an_outage_did_not_go_out(self):
+        with tempfile.TemporaryDirectory() as root:
+            os.mkdir(os.path.join(root, "comptes"))
+
+            def account(state):
+                with open(os.path.join(root, "comptes", "hors-service.json"), "w") as f:
+                    json.dump(state, f)
+                c = dict(ACCOUNT)
+                offline.apply_change([c], root)
+                json.dumps(c)   # sent as is by the page (500 error of 04/12/2026)
+                return c
+
+            def state(c, hour):
+                post = {"etat": "programmée", "date_pub": "2026-12-04", "heure_pub": hour}
+                return collect.current_state(post, datetime(2026, 12, 5), c)["etat"]
+            past = account({"_arrets": {"ig-x": [["04/12/2026 10:00", "04/12/2026 14:00"]]}})
+            self.assertEqual([state(past, h) for h in ("09:00", "12:30", "15:00")], ["publiée", "programmée", "publiée"])
+            still = account({"ig-x": {"raison": "x", "depuis": "03/12/2026 18:32"}})
+            self.assertEqual((still["statut"], state(still, "12:30")), ("suspendu", "programmée"))
+
+    def test_queue_keeps_the_entry(self):
+        rows = [{"compte": "ig-x", "contenu": "c", "projet": "p", "quand": "2026-12-04 15:30", "fait": False}]
+        register = mock.Mock(per_id={"ig-x": dict(ACCOUNT, statut="suspendu", hors_service="x")})
+        with mock.patch.object(publish_meta.C, "Register", return_value=register), \
+                mock.patch.object(publish_meta, "read_queue", return_value=rows), \
+                mock.patch.object(publish_meta, "write_queue"), contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(publish_meta._due_queue(False, datetime(2026, 12, 4, 15, 35, tzinfo=publish_meta.ZONE)))
+        self.assertFalse(rows[0]["fait"])
 
 
 class Tokens(unittest.TestCase):
