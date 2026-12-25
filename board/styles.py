@@ -287,8 +287,11 @@ def palette(src, cache, n=5):
         return cache[key_name]
     import subprocess
     entry_item = ["-ss", "2", "-i", src] if src.lower().endswith(".mp4") else ["-i", src]
-    r = subprocess.run(["ffmpeg", "-v", "error", *entry_item, "-frames:v", "1", "-vf", "scale=48:48:flags=area", "-f", "rawvideo",
-                        "-pix_fmt", "rgb24", "-"], capture_output=True, timeout=30)
+    try:
+        r = subprocess.run(["ffmpeg", "-v", "error", *entry_item, "-frames:v", "1", "-vf", "scale=48:48:flags=area", "-f", "rawvideo",
+                            "-pix_fmt", "rgb24", "-"], capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):   # ffmpeg is optional: no palette without it
+        return []
     px = [tuple(r.stdout[i:i + 3]) for i in range(0, len(r.stdout) - 2, 3)]
     if not px:
         return []
