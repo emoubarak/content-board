@@ -44,6 +44,11 @@ secrets may be kept apart in `secrets.env`. In `config.toml`, `root = "~/content
 | `BOARD_META_TOKEN_HINT` | | message shown when Meta refuses the token |
 | `BOARD_TIKTOK_APP` | `app.json` | TikTok app file under `$BOARD_SECRETS/tiktok/` |
 | `BOARD_BROWSER_ADMIN`, `BOARD_PHONE_*`, … | off | optional browser and phone modules, see [modules.md](modules.md) |
+| `BOARD_ENGINE` | | model used to draft replies: a command line agent; `{system}`, `{prompt}`, `{max_tokens}` are replaced, else the text goes to stdin. Or `[engine]` in `config.toml` (`type = "command"` or `"openai"`). No default |
+| `BOARD_ENGINE_URL`, `BOARD_ENGINE_MODEL`, `BOARD_ENGINE_KEY_ENV` | | an OpenAI-compatible endpoint instead (the last one names the variable holding the key) |
+| `BOARD_ENGINE_LOCAL`, `BOARD_ENGINE_PROBE`, `BOARD_ENGINE_LOCAL_SORT`, `BOARD_ENGINE_LOCAL_DRAFT` | | a second command (a local model), used for a task when the probe's output is in that task's list |
+| `BOARD_REPLY_TEXTS` | | TOML file of your own prompts, field names and guard patterns, over `board/reply_texts.toml` |
+| `BOARD_EMBEDDINGS_URL`, `BOARD_EMBEDDINGS_MODEL`, `BOARD_EMBEDDINGS_CACHE` | off | `/v1/embeddings` endpoint to catch near-duplicate comments |
 | `BOARD_PUBLISH_CHECK` | | command run before a YouTube upload (account, project, content, caption file); non-zero refuses |
 
 ## UI script
