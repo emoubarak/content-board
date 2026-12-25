@@ -36,6 +36,46 @@ idle: the module waits when another app is in the foreground.
 | `BOARD_PHONE_STATE` | `$BOARD_STATE/phone-instagram` | queue (`file.jsonl`) and screen captures |
 | `BOARD_INSTAGRAM_READER` | | script printing the public posts missing from the registry, to find the new link (for example `board/instagram_read.py`) |
 
+## Reply drafts
+
+`content-board replies` drafts answers to the comments and private messages waiting in your registries, with the model
+you configured (see `BOARD_ENGINE` in [instance.md](instance.md)). **It sends nothing**: a scheduler that sets
+`ROUTINES_PASSAGE` gets `brouillons.json` (one draft per reply) for you to approve; without it the drafts are only printed.
+
+Voice, rules, length limits and sorting are per account in `comptes/reponses.toml` (or `replies.toml`):
+
+```toml
+[default]
+voice = "Answer in the language of the comment, short and natural."
+rules = ["No reply to spam, insults or bare emojis."]
+limit = 150
+[accounts."tt-example"]
+messages = true
+allowed_links = ["example.org"]     # a draft with any other link or phone number is set aside
+context = ["project/replies-sheet.md"]
+```
+
+Sorting and offers are optional. A shared profile is `[sorting_profiles.<name>]`, used by an account with
+`sorting = "<name>"`; any of its keys can be replaced in the account:
+
+| Key | Meaning |
+|---|---|
+| `sorting` | the model first judges each comment (relevant, type, violence, offer); only the relevant ones are drafted |
+| `criteria` | lines telling the model what is relevant |
+| `selection = "criteria"` | no quota: a draft for a help request, a question, a testimony with substance, a running conversation or a much liked comment |
+| `max_drafts`, `priorities` | without `selection`: cap per run, and the order (`help`, `testimony`, `question`) |
+| `per_video_share` | with `selection`: largest share of the comments of a video that get a reply |
+| `exits`, `exit_share`, `exit_rules` | offers a reply may point to (`test`, `book`, `story`), their largest share over 7 days, and how to word them |
+| `exit_where`, `character` | where your link is, and the name the offer speaks of |
+| `track` | the model names a track per reply; a closing question is kept only on the `question` track |
+| `no_help_numbers` | sentences giving a helpline or emergency number are removed |
+
+The guards run in code, whatever the model writes: allowed links and numbers, no URL in comments that would not be
+clickable, no question under a testimony, offers and prices only where the code grants them.
+
+The engine protocol a command may follow: exit 3 for invalid JSON, exit 4 and a `[tool] usage-limit {"reprise": epoch}`
+line on stderr for an exhausted limit (nothing is marked, the run exits 4 and writes `bilan.json`).
+
 ## Readers without a browser
 
 `youtube_read.py`, `facebook_read.py`, `comments_youtube.py`, `comments_meta.py` and `instagram_read.py` only read.

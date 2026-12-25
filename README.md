@@ -48,6 +48,7 @@ BOARD_ROOT=/tmp/board-demo python3 board/server.py     # http://127.0.0.1:8430
 - Accounts: dated readings of followers and views, alerts (stale reading, same content on two accounts, posting pace).
 - Project tabs: ideas, video formats and art directions compared by views, catch-up matrix, music and LoRA files.
 - Guides: your own Markdown files with search.
+- Reply drafts for comments and messages, written by the model you configure, for you to approve.
 - A command line (`board/ledger.py`) that writes the same files, for your scripts and agents.
 
 The page itself reads and records; it never publishes. Publishing and collection are separate command line tools:
@@ -64,7 +65,8 @@ configure them.
 | Instagram | Reels and carousels (`publish_meta.py`); figures and comments read | app and tokens, replies, deciding what to queue |
 | Instagram without a Facebook Page | a queued Reel posted by an Android phone, **including the Share tap** at its time | queuing it, anything unexpected on screen |
 
-Statistics are collected when you run these commands, from your own timers. There is no reply sender.
+Replies can be drafted by the model you choose (`content-board replies`); this part never sends them.
+Statistics are collected when you run these commands, from your own timers.
 
 ## Publishers
 
@@ -81,7 +83,7 @@ python3 board/publish_meta.py --queue-due     # from a timer: publishes the Inst
 ## Scope
 
 - Owns the record of what was published where, the dated figures, the comment and message registries, and the publishing commands above.
-- Does not write your posts, reply to anyone or schedule its own runs.
+- Does not write your posts, send a reply without your approval or schedule its own runs.
 - Works with [browser-agents](https://github.com/emoubarak/browser-agents) if present (TikTok Studio, comments and messages). Without it those modules are off; the TikTok Display API still reads figures. `tiktok_prepare.py` reads the browser-agents database, read only, to check that the profile is free.
 - Works with `gh` if `BOARD_TICKETS` is on. Without it, no issue is opened, commented or closed.
 - Commits and pushes your registries with `git` only if `BOARD_AUTOCOMMIT` is on.

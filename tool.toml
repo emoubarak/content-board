@@ -3,4 +3,4 @@ summary = "A self-hosted board that follows what a creator publishes, from one f
 command = "content-board"
 skill = "skills/content-board"
 approvals = false
-engine = false
+engine = true
