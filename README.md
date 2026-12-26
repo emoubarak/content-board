@@ -1,14 +1,28 @@
-# Content board
+<div align="center">
 
-![Home page on the synthetic demo content](docs/home.png)
+# content-board
 
-**See what is scheduled, what is online and how it performs, across all your projects and accounts, on one page you host.**
+**Git-backed self-hosted board to plan, publish, and track content across all your projects and social accounts, with human-approved replies.**
 
-- Calendar, library, scripts and account readings, with alerts such as an account with nothing scheduled.
-- Your data is a folder of TSV and JSON files you can keep in git; no database.
-- The page only records. Publishing and collection are separate commands you run.
+[![License: MIT](https://img.shields.io/badge/license-MIT-3a9bff)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3a9bff)
+![Zero Database](https://img.shields.io/badge/storage-plain%20TSV%20%2B%20JSON-30d158)
 
-A self-hosted web page for a solo creator or a small team who keeps video and post projects in a git repository.
+<p>
+  <a href="#install">Quick Start</a> ·
+  <a href="#run-the-demo">Demo</a> ·
+  <a href="#what-it-does">Features</a>
+</p>
+
+<img src="docs/home.png" alt="content-board home page on synthetic demo content" width="95%">
+
+</div>
+
+---
+
+- **Full overview:** calendar, media library, scripts, account analytics, and inactivity alerts across every account.
+- **Plain TSV & JSON in git:** zero database to maintain, diffable and version-controlled.
+- **Clean separation:** the web UI records and reviews; publishing and metric collection run as separate explicit commands.
 
 ## Install
 
