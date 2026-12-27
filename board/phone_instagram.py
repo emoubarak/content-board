@@ -133,11 +133,22 @@ def nodes_of(xml):
     return out
 
 
+def push_prompt_button(nodes):
+    button = find(nodes, texte="Not now")
+    if button and any("notification" in (x["texte"] + " " + x["desc"]).lower() for x in nodes):
+        return button
+    return None
+
+
 def screen():
     for _ in range(4):
         s = adb("shell", "uiautomator dump /sdcard/u.xml 2>&1; cat /sdcard/u.xml 2>/dev/null; rm -f /sdcard/u.xml")
         n = nodes_of(s)
         if n:
+            prompt = push_prompt_button(n)
+            if prompt:
+                touch_it(prompt, 2)
+                continue
             return n
         time.sleep(2)
     raise Screen(f"écran illisible (uiautomator : {s.strip()[:120] or 'aucune réponse'})")
