@@ -17,9 +17,10 @@ BOARD_REPLY_ROUTINES is your script: `<script> valides|attente contenu-reponses`
   BOARD_TIKTOK_SENDER (see docs/modules.md). Without one those drafts are left as they are.
 
 Guards: one run at a time; `comptes/commentaires/envois.jsonl` gets "tente" BEFORE the send and "envoye" after, so an
-unconfirmed attempt is never sent again by itself; 3 attempts at most when nothing was sent; no new send after 20
-minutes of a run; a draft whose comment disappeared from the registry is rejected, not tried. TikTok pacing (hourly
-cap, random gaps per account and per address) holds across runs.
+unconfirmed attempt is never sent again by itself (Facebook and Instagram attempts are checked through the Graph API
+first: found means sent, absent after 1 h means failed and allowed again); 3 attempts at most when nothing was sent; no
+new send after 20 minutes of a run; a draft whose comment disappeared from the registry is rejected, not tried. TikTok
+pacing (hourly cap, random gaps per account and per address) holds across runs.
 """
 import argparse, fcntl, importlib.util, json, os, random, re, subprocess, sys, time, urllib.error, urllib.request
 from datetime import datetime
@@ -225,6 +226,69 @@ def server_refused(e):
     return bool(m) and int(m.group(1)) < 500
 
 
+META_CHECK_SECONDS = 3600
+
+
+def open_attempt_at(ref, j):
+    """Time of the "tente" line that still blocks `ref` (the one state_of counts), 0 if unknown."""
+    open_attempts, previous = [], None
+    for x in j:
+        if x.get("ref") != ref:
+            continue
+        if x.get("etat") == "tente":
+            open_attempts.append(x)
+        elif x.get("etat") in ("echec", "reporte") and previous == "tente" and open_attempts:
+            open_attempts.pop()
+        previous = x.get("etat")
+    return open_attempts[0].get("le", 0) if open_attempts else 0
+
+
+def published_meta_reply(account, ident, text_value, row):
+    """Look for our reply of the same text under the comment through the Graph API. Returns (found, link, error):
+    error is non-empty when the API could not be read (network, token, server); found is then False."""
+    try:
+        kind, own_id, token = M.target(account["id"])
+        parent = row.get("parent") or ident
+        fields = ("id,from,message,created_time" if kind == "fb" else "id,username,text,timestamp")
+        r = M.get(f"{parent}/{'comments' if kind == 'fb' else 'replies'}", token, fields=fields, limit=100)
+    except Exception as e:  # noqa: BLE001 (network or Meta outage: the attempt stays unconfirmed)
+        return False, "", f"{type(e).__name__}: {one_line(str(e))[:160]}"
+    kind = kind or ("fb" if account["id"].startswith("fb-") else "ig")
+    expected = {text_value}
+    if row.get("parent") and row.get("auteur") not in (None, "", "Facebook user"):
+        name = row["auteur"] if kind == "fb" else "@" + row["auteur"].lstrip("@")
+        if not text_value.startswith(name):
+            expected.add(f"{name} {text_value}")
+    own_name = (account.get("identifiant") or "").lstrip("@").lower()
+    for c in r.get("data") or []:
+        msg = one_line(c.get("message") or c.get("text"))
+        if msg not in expected:
+            continue
+        from_item = c.get("from") or {}
+        username = (c.get("username") or "").lstrip("@").lower()
+        if kind == "fb":
+            if from_item.get("id") and from_item.get("id") != own_id:
+                continue
+            if not from_item.get("id") and from_item.get("name") and account.get("identifiant") \
+                    and from_item["name"].lower() != account["identifiant"].lower():
+                continue
+        else:
+            if username:
+                if username != own_name:
+                    continue
+            elif from_item.get("id") and from_item.get("id") != own_id:
+                continue
+            elif not from_item.get("id") and from_item.get("name") and own_name \
+                    and from_item["name"].lower() != own_name:
+                continue
+        video = row.get("video")
+        link = "" if not video else (
+            f"https://www.facebook.com/reel/{video}?comment_id={c.get('id', '')}"
+            if kind == "fb" else f"https://www.instagram.com/reel/{video}/")
+        return True, link, ""
+    return False, "", ""
+
+
 def send_youtube(account, cid, text_value):
     row = comment_row(account["id"], cid) or {}
     parent = row.get("parent") or cid   # the API refuses a reply to a reply: answer the thread, naming the author
@@ -325,9 +389,24 @@ def _run(dry_run):
             postponed += 1
             report.append(f"- postponed, account down ({account['hors_service']}): {what}")
             continue
-        state, failures = state_of(b["ref"], text_value, journal())   # read again: a duplicate sees the earlier send
+        j = journal()
+        state, failures = state_of(b["ref"], text_value, j)   # read again: a duplicate sees the earlier send
         row = (comment_row(account_id, ident) or {}) if kind != "ttm" else {}
         if state == "tente":
+            if kind in ("fbc", "igc"):
+                found, link, error = published_meta_reply(account, ident, text_value, row)
+                if found:
+                    log(b["ref"], text_value, "envoye", lien=link)
+                    routines("publie", TASK, b["passage"], b["id"], *(["--lien", link] if link else []))
+                    set_comment_status(account_id, ident, SENT_STATUS)
+                    sent += 1
+                    report.append(f"- sent (found published on Meta): {what}")
+                    continue
+                if not error and time.time() - open_attempt_at(b["ref"], j) >= META_CHECK_SECONDS:
+                    log(b["ref"], text_value, "echec", raison="reply not found on Meta after 1 h")
+                    failed += 1
+                    report.append(f"- FAILED: {what}: no reply found on Meta after 1 h, it will be tried again next run")
+                    continue
             to_check += 1
             report.append(f"- TO CHECK by hand (send attempted, not confirmed): {what}")
             continue

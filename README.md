@@ -80,7 +80,9 @@ configure them.
 | Instagram without a Facebook Page | a queued Reel posted by an Android phone, **including the Share tap** at its time | queuing it, anything unexpected on screen |
 
 Replies can be drafted by the model you choose (`content-board replies`). `send_replies.py` sends the ones you approved on
-YouTube, Facebook and Instagram; TikTok replies need a sender of your own ([modules](docs/modules.md)). Statistics are
+YouTube, Facebook and Instagram; TikTok replies need a sender of your own ([modules](docs/modules.md)). An attempted
+Facebook or Instagram reply left unconfirmed is checked through the Graph API first: a reply with the same text marks it
+sent, and one still absent after an hour is logged as failed and sent again on the next run. Statistics are
 collected when you run these commands, from your own timers.
 
 ## Publishers

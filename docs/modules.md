@@ -97,8 +97,10 @@ Meta Business Suite once it is out.
 ## Sending approved replies
 
 `send_replies.py` sends what you approved in your drafting tool (`BOARD_REPLY_ROUTINES`): YouTube through the Data API,
-Facebook and Instagram through the Graph API. `--dry-run` sends nothing. Per-account limits come from the reply
-settings.
+Facebook and Instagram through the Graph API. An attempted Facebook or Instagram reply left unconfirmed is read back
+from the Graph API before being reported: found with the same text, it is marked sent and published; still absent after
+an hour, it is marked failed (and sent again on a later run); an unreadable API leaves it attempted. `--dry-run` sends
+nothing. Per-account limits come from the reply settings.
 
 TikTok has no API to answer a comment or a message, and this project ships no code that clicks Send for you. To handle
 `ttc` and `ttm` drafts, point `BOARD_TIKTOK_SENDER` at a Python file of yours:
