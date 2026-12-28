@@ -3,9 +3,9 @@
 
 The official API is tried first (youtube_api.py: public, private and scheduled videos at once). Without an
 authorization, or when the API is unavailable, yt-dlp reads the public pages (no sign-in), then, for the private videos
-of an account that has a browser-agents profile (column `profil_agents` of comptes.tsv), YouTube Studio is read from
+of an account that has a browsie profile (column `profil_agents` of comptes.tsv), YouTube Studio is read from
 that signed-in profile: no click, no model. The Studio reader reads Studio shown in French. A dry run never creates a
-browser-agents task. Raw answers are archived under comptes/releves-bruts/<account>/ (<date>-api-<time>,
+browsie task. Raw answers are archived under comptes/releves-bruts/<account>/ (<date>-api-<time>,
 <date>-ytdlp-<time>, <date>-t<task>) so a changed parser can be replayed with --replay.
 
 Figures are written through ledger.py with the same pace as TikTok: posts of the last 60 days at every pass, older ones
@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 import cli  # noqa: E402
 import collect as collector  # noqa: E402
 import accounts as C  # noqa: E402
-import tiktok_read as T  # noqa: E402  (writing, pace and browser-agents calls are shared)
+import tiktok_read as T  # noqa: E402  (writing, pace and browsie calls are shared)
 import youtube_api as A  # noqa: E402
 import autocommit as V  # noqa: E402
 
@@ -34,7 +34,7 @@ STATE_OF = {"Publique": "publiée", "Privée": "privée"}   # unlisted and sched
 MONTHS = {"janv.": 1, "févr.": 2, "mars": 3, "avr.": 4, "mai": 5, "juin": 6, "juil.": 7, "août": 8, "sept.": 9,
           "oct.": 10, "nov.": 11, "déc.": 12}
 DURATION = re.compile(r"\d{1,2}(?::\d\d){1,2}")
-API_ONLY = False      # --api-only: frequent passes, never yt-dlp nor browser-agents
+API_ONLY = False      # --api-only: frequent passes, never yt-dlp nor browsie
 RECENT_HOURS = None   # --recent: only videos published less than this many hours ago, plus every long video
 LONG_SECONDS = 180    # beyond this it is never a Short (YouTube's own limit)
 
@@ -509,7 +509,7 @@ def read_pages(task, urls, output, *opts):
 
 
 def read_studio(account, trial=False, unreadable=()):
-    """Studio pass of a channel. None: nothing to read there (no browser-agents profile, no private video due)."""
+    """Studio pass of a channel. None: nothing to read there (no browsie profile, no private video due)."""
     cid = studio_channel(account)
     if not account.get("profil_agents") or not cid:
         return None
@@ -518,8 +518,8 @@ def read_studio(account, trial=False, unreadable=()):
     if not ids:
         return None
     name = account.get("identifiant") or cid
-    if trial:   # a dry run creates no browser-agents task
-        print(f"{account['id']}: Studio: dry run: a browser-agents task (profile {account['profil_agents']}, YouTube Studio) would read "
+    if trial:   # a dry run creates no browsie task
+        print(f"{account['id']}: Studio: dry run: a browsie task (profile {account['profil_agents']}, YouTube Studio) would read "
               f"{len(ids)} video(s); none created, nothing read")
         return None
     try:
@@ -527,10 +527,10 @@ def read_studio(account, trial=False, unreadable=()):
                        f"[relevé auto] YouTube Studio {name} : vues, J'aime, commentaires et visibilité des vidéos privées, "
                        "lecture seule (tableau du contenu)",
                        "--sites", "youtube.com", "--egress", "home", "--quiet").strip().splitlines()[-1].strip()
-    except Exception as e:  # noqa: BLE001 (unknown profile, browser-agents down…: the public pass is already written)
-        print(f"{account['id']}: Studio: browser-agents task could not be created ({str(e)[-200:]})")
+    except Exception as e:  # noqa: BLE001 (unknown profile, browsie down…: the public pass is already written)
+        print(f"{account['id']}: Studio: browsie task could not be created ({str(e)[-200:]})")
         return False
-    print(f"{account['id']}: Studio: browser-agents task #{task}")
+    print(f"{account['id']}: Studio: browsie task #{task}")
     moment = datetime.now().strftime("%Y-%m-%d %H:%M")
     raw = os.path.join(ROOT, "comptes", "releves-bruts", account["id"], f"{moment[:10]}-t{task}")
     os.makedirs(raw, exist_ok=True)
@@ -565,7 +565,7 @@ def _read_studio(account, cid, task, ids, posts_list, moment, raw):
     res = analyze_studio(account, raw, posts_list)
     if res["besoins"]:
         msg = (f"Studio update stopped: {'; '.join(res['besoins'])}. Open YouTube Studio on the channel in the "
-               f"browser-agents profile {account['profil_agents']}, then run again: youtube_read.py {account['id']}")
+               f"browsie profile {account['profil_agents']}, then run again: youtube_read.py {account['id']}")
         print("  " + msg)
         T.admin("task", "set", task, "echec", "--detail", msg)
         return False
@@ -575,7 +575,7 @@ def _read_studio(account, cid, task, ids, posts_list, moment, raw):
                    "--page-data", "--text-chars", "3000")
         res = analyze_studio(account, raw, posts_list)
     without_likes = [x["publication"]["contenu"] for x in res["posts"] if x["id"] in to_open and x["likes"] is None]
-    source = f"relevé auto browser-agents #{task} YouTube Studio ({os.path.relpath(raw, ROOT)})"
+    source = f"relevé auto browsie #{task} YouTube Studio ({os.path.relpath(raw, ROOT)})"
     n = write_private(account, res, source, False)
     summary = (f"{account.get('identifiant') or cid} in YouTube Studio: {C.pl(len(res['posts']), 'non-public video')} from the "
                f"records updated, likes read for {len(to_open) - len(without_likes)}/{len(to_open)}"
@@ -593,13 +593,13 @@ def _read_studio(account, cid, task, ids, posts_list, moment, raw):
 
 def take_reading(account, trial=False):
     """Official API first. Without a token, or if it is unavailable (quota, revoked access): yt-dlp for the public
-    figures, then Studio through browser-agents for the private videos, neither stopping the other."""
+    figures, then Studio through browsie for the private videos, neither stopping the other."""
     try:
         if read_via_api(account, trial):
             return True
     except A.ApiUnavailable as e:
         print(f"{account['id']}: YouTube API unavailable ({str(e)[:200]})"
-              + ("" if API_ONLY else ", falling back to yt-dlp and YouTube Studio (browser-agents)"))
+              + ("" if API_ONLY else ", falling back to yt-dlp and YouTube Studio (browsie)"))
         if API_ONLY:
             return False
     except Exception as e:  # noqa: BLE001 (one failing account does not stop the next ones)
@@ -704,7 +704,7 @@ def main():
                                            "--api-seulement": "--api-only", "--recents": "--recent"}))
     global API_ONLY, RECENT_HOURS
     API_ONLY, RECENT_HOURS = a.api_seulement, a.recents
-    T.DRY_RUN = a.essai   # no browser-agents call that creates a task (tiktok_read.admin refuses it)
+    T.DRY_RUN = a.essai   # no browsie call that creates a task (tiktok_read.admin refuses it)
     if a.rejouer:
         (c,) = targeted_accounts(a.comptes, False)
         api = is_api(a.rejouer)

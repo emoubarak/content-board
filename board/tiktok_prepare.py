@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Optional module: prepare a TikTok post (video or photo carousel) in TikTok Studio through browser-agents, up to the
+"""Optional module: prepare a TikTok post (video or photo carousel) in TikTok Studio through browsie, up to the
 screen read back just before the final click.
 
 THE FINAL CLICK (Schedule, Publish, Post) IS YOURS. This module always refuses it, together with anything that would
@@ -11,7 +11,7 @@ undo the form (discard, delete, replace, save draft).
     python3 board/tiktok_prepare.py --replay <archived folder>
 
 It matches a French-language TikTok Studio (its messages are in French too), needs Pillow and tesseract (`fra`) to read
-the screen back, and works on the account's own browser-agents profile. Date, time, option, visibility, disclosure, AI
+the screen back, and works on the account's own browsie profile. Date, time, option, visibility, disclosure, AI
 label and caption are compared with the request; any difference or unreadable value fails the task.
 Exit codes: 0 matches, 1 difference or error, 2 nothing written, 3 login, captcha or code needed, 75 offline.
 """
@@ -149,7 +149,7 @@ class Task:
                 return self._captured(out, label)
             err = (r.stderr or r.stdout).strip()
             if "clic final" in err:
-                raise Refusal(f"« {label} » : browser-agents le refuse comme clic final ({err[-200:]})")
+                raise Refusal(f"« {label} » : browsie le refuse comme clic final ({err[-200:]})")
             if k + 1 < trials:
                 time.sleep(waiting)
         raise Gap(f"clic « {label} » impossible : {err[-300:]}")
@@ -671,13 +671,13 @@ def media_of(content_item, file_name=None):
 
 def profile_busy(profile):
     import sqlite3
-    file_path = os.environ.get("BROWSER_AGENTS_DB") or os.path.join(DATA_JEV, "state.db")
+    file_path = os.environ.get("BROWSIE_DB") or os.path.join(DATA_JEV, "state.db")
     try:
         con = sqlite3.connect(f"file:{file_path}?mode=ro", uri=True, timeout=5)
         rows_list = con.execute("select id, status, updated_at from tasks where identity=? and status in (%s) and updated_at > ?"
                              % ",".join("?" * len(ACTIVE)), (profile, *sorted(ACTIVE), time.time() - 7200)).fetchall()
     except sqlite3.Error as e:
-        sys.exit(f"Base de browser-agents illisible ({e}) : impossible de vérifier que le profil {profile} est libre")
+        sys.exit(f"Base de browsie illisible ({e}) : impossible de vérifier que le profil {profile} est libre")
     return ", ".join(f"#{i} ({s})" for i, s, _ in rows_list) or None
 
 
@@ -850,7 +850,7 @@ def prepare_it(a):
                      + ") : rien n'est préparé (--essai pour un test sans suite)")
     busy = profile_busy(account["profil_agents"])
     if busy:
-        sys.exit(f"Le profil browser-agents {account['profil_agents']} a déjà une tâche en cours ({busy}) : une seule à la fois")
+        sys.exit(f"Le profil browsie {account['profil_agents']} a déjà une tâche en cours ({busy}) : une seule à la fois")
 
     print(f"{a.projet}/{a.contenu} → @{handle} (profil {account['profil_agents']}), {when_text}")
     print(f"  {sort_kind} : " + ", ".join(os.path.relpath(m, ROOT) if m.startswith(ROOT) else m for m in media_files))
@@ -867,7 +867,7 @@ def prepare_it(a):
     num = admin("task", "add", account["profil_agents"], but, "--sites", "tiktok.com", "--egress", "home",
                 *(["--quiet"] if a.essai or os.environ.get("PUBLIER_SANS_NOTIF")
                   or "1" in (os.environ.get("BOARD_ATTENDED"), os.environ.get("CLAUDE_CODE_SESSION_ATTENDED")) else [])).stdout.strip().splitlines()[-1].strip()
-    print(f"  tâche browser-agents #{num}" + (" (essai, sans notification)" if a.essai else ""))
+    print(f"  tâche browsie #{num}" + (" (essai, sans notification)" if a.essai else ""))
     if a.essai:
         raw_value = tempfile.mkdtemp(prefix=f"publier-{account['id']}-t{num}-")
     else:
@@ -965,7 +965,7 @@ def _prepare(t, a, meta, raw_value, when_at, handle, sort_kind, media_files, cap
                         "La page du profil est affichée : tu as fini, ne clique sur rien. OU si une connexion, un captcha "
                         "ou un code apparaît : arrête-toi et dis-le.", "--keep", "--budget", "60", timeout=600).stdout)
     if out.get("needs"):
-        raise Human(f"la page demande {out['needs']} (profil {meta['profil_agents']}) : tâche #{num} passée à l'humain par browser-agents")
+        raise Human(f"la page demande {out['needs']} (profil {meta['profil_agents']}) : tâche #{num} passée à l'humain par browsie")
     t.note(f"profil @{handle} ouvert ({out.get('status')})")
     open_import(t)
 
@@ -1334,7 +1334,7 @@ def check(a):
     when_at = datetime.fromisoformat(q)
     busy = profile_busy(account["profil_agents"])
     if busy:
-        sys.exit(f"Le profil browser-agents {account['profil_agents']} a déjà une tâche en cours ({busy}) : une seule à la fois")
+        sys.exit(f"Le profil browsie {account['profil_agents']} a déjà une tâche en cours ({busy}) : une seule à la fois")
     handle = account["identifiant"].lstrip("@")
     num = admin("task", "add", account["profil_agents"], ("[test] " if a.essai else "") + f"[contrôle] Vérifier dans TikTok Studio "
                 f"(@{handle}) que « {content_item.get('titre') or a.contenu} » est programmé le {when_at:%d/%m/%Y à %H:%M} "
@@ -1344,7 +1344,7 @@ def check(a):
     raw_value = tempfile.mkdtemp(prefix=f"verifier-{account['id']}-t{num}-") if a.essai else \
         os.path.join(ROOT, "comptes", "releves-bruts", account["id"], f"{read_on:%Y-%m-%d}-t{num}-verification")
     os.makedirs(raw_value, exist_ok=True)
-    print(f"Vérification de {a.projet}/{a.contenu} sur @{handle} (prévu le {when_at:%d/%m/%Y à %H:%M}) : tâche browser-agents #{num}")
+    print(f"Vérification de {a.projet}/{a.contenu} sur @{handle} (prévu le {when_at:%d/%m/%Y à %H:%M}) : tâche browsie #{num}")
     meta = {"projet": a.projet, "contenu": a.contenu, "compte": account["id"], "quand": q, "tache": num,
             "preparation": (prep or {}).get("tache"), "lu_le": read_on.strftime("%Y-%m-%d %H:%M:%S")}
     result = "vérification interrompue"
@@ -1388,7 +1388,7 @@ def _check(a, account, when_at, caption, num, raw_value, read_on, meta):
     dialog = dialog_alert(meta.get("preparation"))
     st = read_studio(num, os.path.join(raw_value, "studio.jsonl"))
     if st["needs"]:
-        print(f"  TikTok Studio demande {st['needs']} : tâche #{num} laissée à l'humain (browser-agents l'a passée en {st['needs']})")
+        print(f"  TikTok Studio demande {st['needs']} : tâche #{num} laissée à l'humain (browsie l'a passée en {st['needs']})")
         return 3, None
     if st["publications"] is None:
         print("  liste de Studio illisible (pas de « Publications N ») : rien n'est écrit")
@@ -1432,7 +1432,7 @@ def _check(a, account, when_at, caption, num, raw_value, read_on, meta):
     state = "programmée"
     cmd = ["publication", a.projet, a.contenu, "--compte", account["id"], "--url", res["url"], "--date-pub",
            paris_when.strftime("%Y-%m-%d %H:%M"), "--etat", state, "--source",
-           f"tiktok_prepare.py : browser-agents #{meta['preparation'] or '?'}, vu programmé à l'heure demandée dans TikTok Studio "
+           f"tiktok_prepare.py : browsie #{meta['preparation'] or '?'}, vu programmé à l'heure demandée dans TikTok Studio "
            f"#{num} ({os.path.relpath(raw_value, ROOT) if not a.essai else 'essai'})"]
     if a.essai:
         print("  (essai) ledger.py " + " ".join(cmd))
@@ -1503,7 +1503,7 @@ def main():
     if a.quand and a.maintenant:
         ap.error("--quand ou --maintenant, pas les deux")
     if a.son and not a.son_du_proprietaire:
-        ap.error("--sound refusé : la musique s'ajoute à la main dans browser-agents avant le clic. Préparer sans --sound, "
+        ap.error("--sound refusé : la musique s'ajoute à la main dans browsie avant le clic. Préparer sans --sound, "
                  "sauf si le propriétaire a donné le titre à l'avance (alors --sound \"Titre\" --sound-from-owner)")
     sys.exit(prepare_it(a))
 
