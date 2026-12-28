@@ -1,5 +1,6 @@
 """The phone module: off without a serial, stops before Share on the unexpected, never sends an entry twice."""
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -53,6 +54,25 @@ class Phone(unittest.TestCase):
             self.assertFalse(phone.due_queue())
         publish.assert_not_called()
         self.assertEqual(phone.read_queue()[0]["etat"], "bloquée")
+
+    def test_a_connect_timeout_still_tries_the_usb_wake(self):
+        expired = subprocess.TimeoutExpired("adb connect", 30)
+        answered = mock.Mock(stdout="device\n")
+        with mock.patch.object(phone, "TEL", "phone:5555"), \
+                mock.patch.object(phone, "_wake_tcpip", return_value=True) as wake, \
+                mock.patch.object(phone.subprocess, "run", side_effect=[expired, mock.Mock(), answered]) as run:
+            phone.plug_in()
+        wake.assert_called_once_with()
+        self.assertEqual(run.call_count, 3)
+
+    def test_a_connect_timeout_without_a_wake_is_busy(self):
+        expired = subprocess.TimeoutExpired("adb connect", 30)
+        with mock.patch.object(phone, "TEL", "phone:5555"), \
+                mock.patch.object(phone, "_wake_tcpip", return_value=False), \
+                mock.patch.object(phone.subprocess, "run", side_effect=expired):
+            with self.assertRaises(phone.Busy) as busy:
+                phone.plug_in()
+        self.assertIn("délai dépassé", str(busy.exception))
 
     def test_caption_missing_retries_at_native_scale(self):
         caption = "Quiz at cardemio.com #animals #animalfacts #quiz"

@@ -251,16 +251,26 @@ def _wake_tcpip():
 
 
 def plug_in():
-    try:
-        subprocess.run(["adb", "connect", TEL], capture_output=True, timeout=30)
-        r = subprocess.run(["adb", "-s", TEL, "get-state"], capture_output=True, text=True, timeout=30)
-        if r.stdout.strip() != "device" and _wake_tcpip():
+    timed_out = False
+    for attempt in range(2):
+        try:
             subprocess.run(["adb", "connect", TEL], capture_output=True, timeout=30)
             r = subprocess.run(["adb", "-s", TEL, "get-state"], capture_output=True, text=True, timeout=30)
-    except subprocess.TimeoutExpired:
-        raise Busy("téléphone injoignable par adb (délai dépassé)") from None
-    if r.stdout.strip() != "device":
-        raise Busy("téléphone injoignable par adb")
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            r = None
+        if r is not None and r.stdout.strip() == "device":
+            return
+        if attempt:
+            break
+        try:
+            woke = _wake_tcpip()
+        except subprocess.TimeoutExpired:
+            woke, timed_out = False, True
+        if not woke:
+            break
+    suffix = " (délai dépassé)" if timed_out else ""
+    raise Busy(f"téléphone injoignable par adb{suffix}")
 
 
 def foreground():
