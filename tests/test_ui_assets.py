@@ -1,0 +1,108 @@
+"""Static product-design guardrails on the page assets (no browser needed)."""
+import os
+import re
+import unittest
+
+BOARD = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "board")
+
+
+def read(name):
+    with open(os.path.join(BOARD, name), encoding="utf-8") as f:
+        return f.read()
+
+
+class Assets(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.index = read("index.html")
+        cls.style = read("style.css") + "\n" + read("apple-ui.css")
+        cls.app = read("app.js")
+        cls.manifest = read("manifest.webmanifest")
+
+    def test_single_picker_script_loaded_before_page_script(self):
+        self.assertIn('src="/ui-core.js"', self.index)
+        self.assertLess(self.index.index('src="/ui-core.js"'), self.index.index('src="/app.js"'))
+        self.assertIn("UIPick.pickStep", self.app)
+        self.assertIn('setAttribute("role", "menu")', self.app)
+        self.assertIn("aria-expanded", self.app)
+        self.assertIn('e.key === "Escape"', self.app)
+
+    def test_no_native_select_or_visible_file_input(self):
+        for name, text in (("index", self.index), ("app", self.app)):
+            self.assertNotRegex(text, r"<select\b", name)
+            for tag in re.findall(r"<input\b[^>]*>", text, re.I):
+                if re.search(r"type\s*=\s*['\"]?file", tag, re.I):
+                    self.assertRegex(tag, r"hidden|sr-only|display\s*:\s*none")
+
+    def test_no_unicode_glyph_icons_or_em_dash_or_dot_chain(self):
+        banned = "✕✖✗★↑↓→↗‹›✓—·"
+        found = sorted({ch for ch in banned if ch in self.app or ch in self.index})
+        self.assertEqual(found, [])
+        self.assertNotRegex(self.app, r">…</button>")
+
+    def test_tokens_are_the_only_colors_and_calibrate_contrast(self):
+        blocks, depth, current, in_tokens = [], 0, None, False
+        for line in self.style.splitlines():
+            stripped = line.strip()
+            starts_block = bool(re.search(r"(?:^|\{)\s*(?::root|\[data-theme[^\]]*\])(?:[^{]*)\{", stripped))
+            starts_block = starts_block and not stripped.startswith(":root{--font") and ("color-scheme" in stripped or re.search(r"^:root\{", stripped))
+            if not in_tokens and starts_block:
+                in_tokens, depth, current = True, line.count("{") - line.count("}"), [stripped]
+                if depth <= 0:
+                    blocks.append(current)
+                    in_tokens = False
+            elif in_tokens:
+                current.append(stripped)
+                depth += line.count("{") - line.count("}")
+                if depth <= 0:
+                    blocks.append(current)
+                    in_tokens = False
+            else:
+                code = re.sub(r"/\*.*?\*/", "", line)
+                self.assertNotRegex(code, r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(", line)
+                self.assertNotRegex(code, r"\b(?:linear|radial|conic)-gradient\s*\(", line)
+
+        def token(block, name):
+            m = re.search(rf"{re.escape(name)}\s*:\s*([^;]+);", "\n".join(block))
+            return m.group(1).strip() if m else None
+
+        light = next(b for b in blocks if b[0].startswith(":root{"))
+        dark = next(b for b in blocks if b[0].startswith(':root[data-theme="dark"]'))
+        self.assertEqual(token(light, "--bg"), "#f5f5f6")
+        self.assertEqual(token(dark, "--bg"), "#141414")
+
+        def luminance(hex_colour):
+            h = hex_colour.lstrip("#")
+            vals = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+            conv = lambda c: c / 12.92 if c <= .03928 else ((c + .055) / 1.055) ** 2.4  # noqa: E731
+            return .2126 * conv(vals[0]) + .7152 * conv(vals[1]) + .0722 * conv(vals[2])
+
+        def contrast(a, b):
+            hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+            return (hi + .05) / (lo + .05)
+
+        for name, block in (("light", light), ("dark", dark)):
+            for ink in ("--fg", "--mut", "--faint"):
+                for bg in ("--bg", "--card", "--zone"):
+                    self.assertGreaterEqual(contrast(token(block, ink), token(block, bg)), 4.5, f"{name} {ink} on {bg}")
+
+    def test_typography_weights_sizes_and_uppercase_eyebrows(self):
+        self.assertNotRegex(self.style, r"font-weight\s*:\s*(?:700|800|900)\b")
+        self.assertNotRegex(self.style, r"font:\s*(?:[a-z]+\s+)?(?:700|800|900)\b")
+        self.assertNotIn("text-transform:uppercase", self.style)
+        for size in re.findall(r"font-size\s*:\s*([0-9.]+)px", self.style):
+            self.assertGreaterEqual(float(size), 12, f"font-size {size}px")
+        for size in re.findall(r"font\s*:\s*(?:[a-z]+\s+)?(?:[0-9]{3}\s+)?([0-9.]+)px", self.style):
+            self.assertGreaterEqual(float(size), 12, f"font shorthand {size}px")
+        self.assertNotRegex(self.style, r"border-left\s*:\s*[3-9]px\s+solid\b")
+
+    def test_touch_targets_and_theme_colors(self):
+        self.assertRegex(self.style, r"@media\s*\(pointer:coarse\)")
+        self.assertIn("min-height:44px", self.style)
+        self.assertNotIn("#000000", self.manifest)
+        self.assertIn("#141414", self.manifest)
+        self.assertIn('stroke-width="1.6"', self.app)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -15,15 +15,27 @@ const agoText = d => { if (!isDate(d)) return "never"; const j = Math.round((new
 const sign = n => n == null ? "" : (n > 0 ? "+" : n < 0 ? "−" : "±") + nf(Math.abs(n));
 const store = {get(k, d) { try { const v = localStorage.getItem("contenu." + k); return v == null ? d : JSON.parse(v) } catch { return d } }, set(k, v) { try { localStorage.setItem("contenu." + k, JSON.stringify(v)) } catch {} }};
 
-const PLATFORM_LABELS = {tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", facebook: "Facebook", x: "X", linkedin: "LinkedIn", site: "Website"};
+const PLATFORM_LABELS = {tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", facebook: "Facebook", x: "X", linkedin: "LinkedIn", site: "Website", snapchat: "Snapchat", pinterest: "Pinterest", threads: "Threads", douyin: "Douyin", xiaohongshu: "Xiaohongshu", kuaishou: "Kuaishou", bilibili: "Bilibili", kwai: "Kwai"};
 const platformLabel = p => PLATFORM_LABELS[p] || (p ? p[0].toUpperCase() + p.slice(1) : "Not posted");
-const ICO = {
-  tiktok: '<svg viewBox="0 0 24 24" width="11" height="11" fill="#fff"><path d="M16.6 5.8A4.3 4.3 0 0 1 15.5 3h-3.1v12.4a2.6 2.6 0 1 1-1.8-2.5V9.7a5.7 5.7 0 1 0 4.9 5.7V9.1a7.4 7.4 0 0 0 4.3 1.4V7.4a4.3 4.3 0 0 1-3.2-1.6z"/></svg>',
-  youtube: '<svg viewBox="0 0 24 24" width="10" height="10" fill="#fff"><path d="M7 4v16l13-8z"/></svg>',
-  instagram: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#fff" stroke-width="2.4"><rect x="4" y="4" width="16" height="16" rx="5"/><circle cx="12" cy="12" r="3.6"/></svg>',
-  site: "⌂", x: "X", facebook: "f", linkedin: "in", snapchat: "S", pinterest: "P", threads: "@", douyin: "抖", xiaohongshu: "红",
-  kuaishou: "快", bilibili: "B", kwai: "K"};
-const iconFor = p => `<span class="ico ${ICO[p] ? p : "autre"}" title="${esc(platformLabel(p))}">${ICO[p] || "•"}</span>`;
+const stroke = (d, sz = 16) => `<svg class="i" width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${d}</svg>`;
+const PLAT_ICON = {
+  tiktok: stroke('<path d="M14 4v10.2a3.2 3.2 0 1 1-2.6-3.1"/><path d="M14 4c.4 1.8 1.8 3 3.6 3.2"/>', 12),
+  youtube: stroke('<rect x="3" y="6" width="18" height="12" rx="4"/><path d="M10 9.2l4.6 2.8L10 14.8z" fill="currentColor" stroke="none"/>', 12),
+  instagram: stroke('<rect x="4" y="4" width="16" height="16" rx="5"/><circle cx="12" cy="12" r="3.4"/><path d="M16.6 7.4h.01"/>', 12),
+  facebook: stroke('<path d="M14.5 8.5h2.2V5.8h-2.4c-2 0-3.2 1.2-3.2 3.3v1.4H9v2.7h2.1V20h3v-6.8h2.3l.4-2.7h-2.7V9.4c0-.6.2-.9.4-.9z"/>', 12),
+  x: stroke('<path d="M5 5l14 14M19 5L5 19"/>', 12),
+  linkedin: stroke('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 10.5V16M8 8v.01M11.5 16v-3.2a2 2 0 0 1 4 0V16M11.5 10.5V16"/>', 12),
+  site: stroke('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3.2 3 13.8 0 17M12 3.5c-3 3.2-3 13.8 0 17"/>', 12),
+  snapchat: stroke('<path d="M12 4c2.6 0 4.2 1.8 4.2 4.4v2l1.8.6-.8 1.6-1.6.5c.4 1.2 1.2 2.2 2.4 2.8-1.2.6-2.4.8-3.4.8l-.8 1.3h-3.6l-.8-1.3c-1 0-2.2-.2-3.4-.8 1.2-.6 2-1.6 2.4-2.8l-1.6-.5-.8-1.6 1.8-.6v-2C8 5.8 9.6 4 12 4z"/>', 12),
+  pinterest: stroke('<path d="M12 4a6.5 6.5 0 0 0-2.4 12.5L8.5 20l3.5-1.8L15.5 20l-1.1-3.5A6.5 6.5 0 0 0 12 4z"/><circle cx="12" cy="11" r="2"/>', 12),
+  threads: stroke('<circle cx="12" cy="12" r="4"/><path d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.5 7.1"/>', 12),
+  douyin: stroke('<path d="M14 4v10.2a3.2 3.2 0 1 1-2.6-3.1"/><path d="M14 4c.4 1.8 1.8 3 3.6 3.2"/><path d="M14 8.2c.8.8 1.8 1.3 3 1.4"/>', 12),
+  xiaohongshu: stroke('<path d="M5 5h6v14H5zM13 5h6v14h-6z"/><path d="M8 9h.01M16 9h.01"/>', 12),
+  kuaishou: stroke('<rect x="3" y="6" width="12" height="12" rx="3"/><path d="M15 10l5-3v10l-5-3z"/>', 12),
+  bilibili: stroke('<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M8 3l3 3M16 3l-3 3M8 11v3M16 11v3"/>', 12),
+  kwai: stroke('<rect x="3" y="6" width="12" height="12" rx="3"/><path d="M15 10l5-3v10l-5-3z"/>', 12),
+  autre: stroke('<circle cx="12" cy="12" r="8.5"/><path d="M8 12h.01M12 12h.01M16 12h.01"/>', 12)};
+const iconFor = p => { const k = PLAT_ICON[p] ? p : "autre"; return `<span class="ico ${k}" title="${esc(platformLabel(p))}" role="img" aria-label="${esc(platformLabel(p))}">${PLAT_ICON[k]}</span>`; };
 const CONTENT_ST = {"publiée": ["Published", "ok"], "programmée": ["Scheduled", "prog"], "prête": ["Ready", "warn"], "en préparation": ["In progress", "run"], "retirée": ["Removed", "bad"], "essai": ["Test", "idle"], "abandonnée": ["Dropped", "idle"]};
 const ACCOUNT_ST = {"actif": ["Active", "ok"], "en chauffe": ["Warming up", "run"], "en pause": ["Paused", "warn"], "non recommandable": ["Not recommended", "bad"], "restreint": ["Restricted", "bad"], "banni": ["Banned", "bad"], "suspendu": ["Suspended", "bad"], "arrêté": ["Stopped", "idle"]};
 const PROJECT_STATUS_ST = {"actif": ["Active", "ok"], "arrêté": ["Stopped", "idle"], "essais": ["Tests", "run"], "outil": ["Tool", "idle"], "en test": ["Testing", "run"], "en pause": ["Paused", "warn"], "erreur": ["Unreadable file", "bad"]};
@@ -103,7 +115,6 @@ async function api(view, params = {}) {
   return r.json();
 }
 
-const stroke = d => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICN = {
   "": stroke('<path d="M3.5 11 12 3.8 20.5 11"/><path d="M5.5 9.6V20h4.6v-5.4h3.8V20h4.6V9.6"/>'),
   calendrier: stroke('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14.2h.01M12 14.2h.01M16 14.2h.01"/>'),
@@ -128,7 +139,18 @@ const IC = {
   etoile: stroke('<path d="M12 4l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>'),
   oui: stroke('<path d="M5 12.5l4.5 4.5L19 7.5"/>'), non: stroke('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'), oeil: stroke('<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>'),
   de: stroke('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.8 8.8h.01M15.2 15.2h.01M15.2 8.8h.01M8.8 15.2h.01M12 12h.01" stroke-width="2.8"/>'),
-  jouer: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>'};
+  jouer: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
+  info: stroke('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8h.01"/>', 14),
+  alerte: stroke('<path d="M12 4.5l8 14H4z"/><path d="M12 9.5v4.2M12 16.2h.01"/>', 14),
+  gauche: stroke('<path d="M14.5 6l-6 6 6 6"/>', 14),
+  droite: stroke('<path d="M9.5 6l6 6-6 6"/>', 14),
+  haut: stroke('<path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/>', 12),
+  bas: stroke('<path d="M12 5v14M5.5 12.5L12 19l6.5-6.5"/>', 12),
+  copier: stroke('<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 5.5a2 2 0 0 0-2-1h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 1 2"/>', 15),
+  importe: stroke('<path d="M12 4v10M8 10.5l4 4 4-4M5 19h14"/>', 14),
+  ext: stroke('<path d="M14 4h6v6M20 4l-8.5 8.5M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>', 13),
+  plus: stroke('<path d="M12 5v14M5 12h14"/>', 15),
+  fleche: stroke('<path d="M5 12h14M13 6l6 6-6 6"/>', 14)};
 const SECONDARY = ["scripts", "styles", "projets", "guides", "reglages"], PROJECT_NAV = 8;
 let ACTIVE_NAV = "";
 const IN_HUB = window.top !== window;
@@ -154,7 +176,7 @@ const tabName = (k, p) => typeof PROJECT_TABS_UI[k][0] === "function" ? PROJECT_
  function projectHead(p, cur, rightSide = "", under = "") {
   const rare_ones = tabsOf(p).filter(k => RARE_TABS.includes(k) && k !== cur);
   const tabs = [["#/project/" + encodeURIComponent(p.id), "Overview", null, cur === ""], ...tabsOf(p).filter(k => !rare_ones.includes(k)).map(k => [PROJECT_TABS_UI[k][1](p.id), tabName(k, p), null, cur === k])];
-  return `<div class="pj-h"><div class="titre pj-titre"><div><h1><button type="button" class="pj-nom" data-pjmenu="${esc(p.id)}" data-cur="${esc(cur)}" aria-haspopup="menu" title="Switch project"><i class="dot gros" style="--c:${esc(p.couleur || "")}"></i>${esc(p.nom)}${CHEV}</button></h1>${under}</div>${rightSide ? `<div class="actions">${rightSide}</div>` : ""}</div>${tabs.length > 1 ? tabsList(tabs, p.nom + " sections", rare_ones.length ? `<button type="button" class="ong-plus" data-pjrare="${esc(p.id)}" aria-haspopup="menu" title="${esc(rare_ones.map(k => PROJECT_TABS_UI[k][0]).join(", "))}" aria-label="More sections">…</button>` : "") : ""}</div>`;
+  return `<div class="pj-h"><div class="titre pj-titre"><div><h1><button type="button" class="pj-nom" data-pjmenu="${esc(p.id)}" data-cur="${esc(cur)}" aria-haspopup="menu" title="Switch project"><i class="dot gros" style="--c:${esc(p.couleur || "var(--mut)")}"></i>${esc(p.nom)}${CHEV}</button></h1>${under}</div>${rightSide ? `<div class="actions">${rightSide}</div>` : ""}</div>${tabs.length > 1 ? tabsList(tabs, p.nom + " sections", rare_ones.length ? `<button type="button" class="ong-plus" data-pjrare="${esc(p.id)}" aria-haspopup="menu" title="${esc(rare_ones.map(k => PROJECT_TABS_UI[k][0]).join(", "))}" aria-label="More sections">${IC.plus}</button>` : "") : ""}</div>`;
 }
 $("#vue").addEventListener("click", e => {
   const b = e.target.closest("[data-pjrare]"); if (!b) return;
@@ -165,21 +187,23 @@ $("#vue").addEventListener("click", e => {
   const b = e.target.closest("[data-pjmenu]"); if (!b) return;
   const cur = b.dataset.cur, for_ = p => cur && tabsOf(p).includes(cur) ? PROJECT_TABS_UI[cur][1](p.id) : "#/project/" + encodeURIComponent(p.id);
   const all_of = {calendrier: ["All calendars", "#/calendar"], contenus: ["The whole library", "#/content"], scripts: ["All scripts", "#/scripts"], styles: ["All styles", "#/styles"], comptes: ["All accounts", "#/accounts"]}[cur] || ["All projects", "#/projects"];
-  menu(b, "Project", [...navProjets().map(p => ({v: for_(p), l: p.nom, ic: `<i class="dot" style="--c:${esc(p.couleur || "")}"></i>`, on: p.id === b.dataset.pjmenu})), null, {v: all_of[1], l: all_of[0], ic: ICN.projets}], it => { location.hash = it.v });
+  menu(b, "Project", [...navProjets().map(p => ({v: for_(p), l: p.nom, ic: `<i class="dot" style="--c:${esc(p.couleur || "var(--mut)")}"></i>`, on: p.id === b.dataset.pjmenu})), null, {v: all_of[1], l: all_of[0], ic: ICN.projets}], it => { location.hash = it.v });
 });
 function nav(activeOne) {
   const r = route();
   const pid = projectFor(r), groupe = pid ? "projet" : {compte: "comptes", mails: "comptes", publications: "contenus", guide: "guides", script: "scripts"}[activeOne] || activeOne;
   ACTIVE_NAV = groupe;
-  const items = [["", "Home", NAV.alertes, "rouge", n => plur(n, "alert")], ["calendrier", "Calendar", NAV.a_sec, "orange", n => `${plur(n, "account")} with no post after tomorrow`], ["contenus", "Library"],
-    ["scripts", "Scripts"], ["styles", "Styles"], ["comptes", "Accounts"]];
+  const items = [["", "Home", NAV.alertes, "rouge", n => plur(n, "alert")], ["calendrier", "Calendar", NAV.a_sec, "orange", n => `${plur(n, "account")} with no post after tomorrow`], ["contenus", "Library"], ["comptes", "Accounts"]];
+  const tools = [["scripts", "Scripts"], ["styles", "Styles"], ["guides", "Guides"]];
   const navLink = ([v, l, n, ton, help]) => { const on = groupe === v; return `<a href="#/${own(ROUTE_EN, v) ?? v}" class="${on ? "on" : ""}${SECONDARY.includes(v) ? " sec" : ""}" ${on ? 'aria-current="page"' : ""}>${ICN[v]}<span class="lib">${l}</span>${n ? `<span class="n ${ton}" title="${esc(help(n))}">${compact(n)}<span class="sr"> (${esc(help(n))})</span></span>` : ""}</a>` };
   const pjs = navProjets(), seen = pjs.slice(0, PROJECT_NAV), cur = pid;
   if (cur && !seen.some(p => p.id === cur)) { const p = pjs.find(x => x.id === cur); if (p) seen.push(p) }
   $("#nav").innerHTML = items.map(navLink).join("")
     + `<a class="nav-t sec ${activeOne === "projets" ? "on" : ""}" href="#/projects" title="All projects">Projects</a>`
-    + seen.map(p => `<a class="sec nav-p ${cur === p.id ? "on" : ""}" href="#/project/${encodeURIComponent(p.id)}" ${cur === p.id ? 'aria-current="page"' : ""}><i class="dot" style="--c:${esc(p.couleur || "")}"></i><span class="lib">${esc(p.nom)}</span></a>`).join("")
+    + seen.map(p => `<a class="sec nav-p ${cur === p.id ? "on" : ""}" href="#/project/${encodeURIComponent(p.id)}" ${cur === p.id ? 'aria-current="page"' : ""}><i class="dot" style="--c:${esc(p.couleur || "var(--mut)")}"></i><span class="lib">${esc(p.nom)}</span></a>`).join("")
     + (pjs.length > seen.length ? `<a class="sec nav-s" href="#/projects"><span class="lib">All ${nf(pjs.length)} projects</span></a>` : "")
+    + `<span class="nav-t sec">Tools</span>`
+    + tools.map(navLink).join("")
     + `<button type="button" id="plus-nav" class="${SECONDARY.includes(groupe) || groupe === "projet" ? "on" : ""}" aria-haspopup="menu" aria-expanded="false" title="Scripts, styles, projects, guides, settings">${ICN.plus}<span class="lib">More</span></button>`;
   $("#outils-bas").innerHTML = [["reglages", "Settings"]].map(([v, l]) => `<a class="ib ${groupe === v ? "on" : ""}" href="#/${own(ROUTE_EN, v) ?? v}" title="${l}" aria-label="${l}" ${groupe === v ? 'aria-current="page"' : ""}>${ICN[v]}</a>`).join("");
   const m = $("#menu"); if (m && m._anc?.id === "plus-nav" && !m._anc.isConnected) { m._anc = $("#plus-nav"); m._anc.setAttribute("aria-expanded", "true") }
@@ -192,18 +216,17 @@ $("#theme").innerHTML = ICN.theme; $("#relire").insertAdjacentHTML("afterbegin",
 $("#nav").addEventListener("click", e => {
   const b = e.target.closest("#plus-nav"); if (!b) return;
   if ($("#menu")?._anc === b) return closeMenu(true);
-  const dark = (document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
   const read_value = LU ? new Date(LU).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"}) : "", v = route();
   const pjs = navProjets();
   menu(b, "More", [
     {v: "scripts", l: "Scripts", ic: ICN.scripts, on: ["scripts", "script"].includes(v.vue)},
     {v: "styles", l: "Styles", ic: ICN.styles, on: v.vue === "styles"},
     null,
-    ...pjs.slice(0, PROJECT_NAV).map(p => ({v: "projet", id: p.id, l: p.nom, ic: `<i class="dot" style="--c:${esc(p.couleur || "")}"></i>`, on: projectFor(v) === p.id})),
+    ...pjs.slice(0, PROJECT_NAV).map(p => ({v: "projet", id: p.id, l: p.nom, ic: `<i class="dot" style="--c:${esc(p.couleur || "var(--mut)")}"></i>`, on: projectFor(v) === p.id})),
     {v: "projets", l: "All projects", ic: ICN.projets, on: v.vue === "projets"}, null,
     {v: "guides", l: "Guides", ic: ICN.guides, on: v.vue === "guides"}, {v: "reglages", l: "Settings", ic: ICN.reglages, on: v.vue === "reglages"},
-    ...(IN_HUB ? [] : [{v: "theme", l: dark ? "Switch to light" : "Switch to dark", ic: ICN.theme}]), {v: "relire", l: "Refresh data", sub: read_value ? `Read at ${read_value}` : "", ic: ICN.relire}],
-    it => it.v === "theme" ? $("#theme").click() : it.v === "relire" ? $("#relire").click() : goTo(it.v, {}, it.id));
+    ...(IN_HUB ? [] : [{v: "theme", l: `Theme: ${window.UIPick ? UIPick.themeLabel(themePref()) : "System"}`, ic: ICN.theme}]), {v: "relire", l: "Refresh data", sub: read_value ? `Read at ${read_value}` : "", ic: ICN.relire}],
+    it => it.v === "theme" ? openThemePicker(innerWidth <= 820 && $("#plus-nav")?.offsetParent ? $("#plus-nav") : $("#theme")) : it.v === "relire" ? $("#relire").click() : goTo(it.v, {}, it.id));
 });
 
 /* ---------- composants ---------- */
@@ -212,15 +235,15 @@ const fromSlug = (s, fr) => { s = s.replace(/-/g, " "); if (fr) s = s.replace(/q
 function shortTitle(t) {
   t = String(t ?? "").trim(); let m;
   for (const [re, to] of BOARD.titleRules || []) if (re.test(t)) return t.replace(re, to);
-  if ((m = /^(ep|en)(\d+)(r?)-([a-z0-9-]+)(?:\s*\(.*\))?$/.exec(t))) return `${SERIE[m[1]]} ${+m[2]}${m[3] ? " re-edit" : ""} · ${fromSlug(m[4], false)}`;
+  if ((m = /^(ep|en)(\d+)(r?)-([a-z0-9-]+)(?:\s*\(.*\))?$/.exec(t))) return `${SERIE[m[1]]} ${+m[2]}${m[3] ? " re-edit" : ""}, ${fromSlug(m[4], false)}`;
   return t.replace(/(?:\s+#[\p{L}\d_-]+)+$/u, "")|| t;
 }
-const titleHtml = (t, cl = "") => { const c = shortTitle(t); return `<b class="${cl}"${c !== t ? ` title="${esc(t)}"` : ""}>${esc(c)}</b>` };
+const titleHtml = (t, cl = "") => { const c = shortTitle(t); return `<b class="${cl}" title="${esc(t)}">${esc(c)}</b>`; };
 const briefDate = d => isDate(d) ? (d.slice(0, 4) === String(new Date().getFullYear()) ? shortDate(d) : formatDate(d)) : "–";
 const dayName = d => new Date(d + "T12:00:00").toLocaleDateString("en-GB", {weekday: "short"});
 const keyOf = x => x.projet + ":" + (x.contenu ?? x.id);
 const projectName = v => v === NONE_VALUE ? "No project" : PJ[v]?.nom || v;
-const projectColor = v => esc(PJ[v]?.couleur || "");
+const projectColor = v => esc(PJ[v]?.couleur || "var(--mut)");
 const vig = (x, cl = "vg") => x.rendu ? `<img class="${cl}" loading="lazy" alt="" src="/miniature?c=${encodeURIComponent(keyOf(x))}" onerror="this.outerHTML='<span class=&quot;${cl} vg-vide&quot;></span>'">` : `<span class="${cl} vg-vide" style="--c:${projectColor(x.projet)}">${IC.jouer}</span>`;
 
 let FP_OUVERT = "", SELECT_MODE = false;
@@ -235,9 +258,9 @@ function outils(o) {
     return `<div class="frow"><span class="lab">${l}</span><div class="chips">${vis.map(v => chip(k, v, lab(v), n[v])).join("")}${vals.length > vis.length ? `<button type="button" class="chip plus-chips" data-tout="${k}">+ ${vals.length - vis.length} more</button>` : ""}</div></div>`;
   }).join("") + (o.fHtml || "") + (toggles.length ? `<div class="frow"><span class="lab">Show</span><div class="chips">${toggles.map((b, i) => `<button type="button" class="chip ${b.on ? "on" : ""}" aria-pressed="${!!b.on}" data-b="${i}">${esc(b.l)} <span class="n">${nf(b.n)}</span></button>`).join("")}</div></div>` : "");
   const active_ones = [];
-  groups.forEach(([k, , lab]) => on(k).forEach(v => active_ones.push(`<button type="button" class="actif" data-k="${k}" data-v="${esc(v)}" title="Remove this filter">${esc(lab(v))}</button>`)));
-  extras.forEach(([l], i) => active_ones.push(`<button type="button" class="actif" data-x="${i}" title="Remove this filter">${esc(l)}</button>`));
-  toggles.forEach((b, i) => b.on && active_ones.push(`<button type="button" class="actif" data-b="${i}" title="Remove this filter">${esc(b.l)}</button>`));
+  groups.forEach(([k, , lab]) => on(k).forEach(v => active_ones.push(`<button type="button" class="actif" data-k="${k}" data-v="${esc(v)}" title="Remove this filter">${esc(lab(v))}${IC.non}</button>`)));
+  extras.forEach(([l], i) => active_ones.push(`<button type="button" class="actif" data-x="${i}" title="Remove this filter">${esc(l)}${IC.non}</button>`));
+  toggles.forEach((b, i) => b.on && active_ones.push(`<button type="button" class="actif" data-b="${i}" title="Remove this filter">${esc(b.l)}${IC.non}</button>`));
   const n = F.projet || {}, pj = o.projets === false ? [] : Object.keys(n).sort((a, b) => n[b] - n[a] || projectName(a).localeCompare(projectName(b)));
   const visibleProjects = pj.slice(0, 6).concat(pj.slice(6).filter(v => on("projet").includes(v)));
   const projectHtml = o.projets === false ? "" : pj.length > 1 || on("projet").length ? `<div class="o-pj" role="group" aria-label="Project"><button type="button" class="pjc ${on("projet").length ? "" : "on"}" aria-pressed="${!on("projet").length}" data-pj="">All</button>${visibleProjects.map(v => `<button type="button" class="pjc ${on("projet").includes(v) ? "on" : ""}" aria-pressed="${on("projet").includes(v)}" data-pj="${esc(v)}" title="${esc(projectName(v))}: ${nf(n[v] || 0)} (several projects: Filter)"><i class="dot" style="--c:${projectColor(v)}"></i>${esc(projectName(v))}</button>`).join("")}${pj.length > visibleProjects.length ? `<button type="button" class="pjc" data-pjplus aria-haspopup="menu">+ ${nf(pj.length - visibleProjects.length)}${CHEV}</button>` : ""}${(o.pjLiens || []).map(([h, l, c, t]) => `<a class="pjc" href="${h}" title="${esc(t)}"><i class="dot" style="--c:${esc(c)}"></i>${esc(l)}</a>`).join("")}</div>` : "";
@@ -245,11 +268,11 @@ function outils(o) {
   const html = `<div class="outils" id="outils">
     ${o.place ? `<label class="cherche">${IC.loupe}<input type="search" id="q" placeholder="${esc(o.place)}" value="${esc(on("q")[0] || "")}" aria-label="${esc(o.place)}" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"></label>` : ""}
     ${projectHtml}<div class="o-dr">
-    ${rows_list ? `<div class="o-f"><button type="button" class="btn o-b" id="o-filtre" aria-expanded="${opened}" aria-controls="fpop" title="Filter">${IC.filtre}<span class="o-l">Filter</span>${nAct ? `<span class="o-n">${nAct}</span>` : ""}</button>
+    ${rows_list ? `<div class="o-f"><button type="button" class="btn o-b" id="o-filtre" aria-expanded="${opened}" aria-controls="fpop" title="Filter" aria-label="Filter${nAct ? ` (${nAct} active)` : ""}">${IC.filtre}<span class="o-l">Filter</span>${nAct ? `<span class="o-n">${nAct}</span>` : ""}</button>
       <div class="fpop" id="fpop" role="dialog" aria-label="Filters" ${opened ? "" : "hidden"}><div class="fpop-c">${rows_list}</div><div class="fpop-b">${nAct ? `<button type="button" class="btn ghost petit" data-effacer>Clear all</button>` : "<span></span>"}<button type="button" class="btn pri petit" data-fermer-f>Show ${nf(d.total)}</button></div></div></div>` : ""}
-    ${menus.map((m, i) => { const v = on(m.cle)[0] || m.def || "", l = (m.options.find(x => x[0] === v) || m.options[0])[1]; return `<button type="button" class="btn o-b ${v !== (m.def || "") ? "actif-b" : ""}" data-menu="${i}" aria-haspopup="menu" title="${esc(m.l)}: ${esc(l)}">${m.ic}<span class="o-l">${esc(v === (m.def || "") ? m.l : l)}</span></button>` }).join("")}
+    ${menus.map((m, i) => { const v = on(m.cle)[0] || m.def || "", l = (m.options.find(x => x[0] === v) || m.options[0])[1]; return `<button type="button" class="btn o-b ${v !== (m.def || "") ? "actif-b" : ""}" data-menu="${i}" aria-haspopup="menu" aria-label="${esc(m.l)}: ${esc(l)}" title="${esc(m.l)}: ${esc(l)}">${m.ic}<span class="o-l">${esc(v === (m.def || "") ? m.l : l)}</span></button>` }).join("")}
     ${sort_key ? `<button type="button" class="btn o-b" id="tri" data-v="${esc(tv)}" aria-haspopup="menu" title="Sort by: ${esc(tl)}" aria-label="Sort by: ${esc(tl)}">${IC.tri}<span class="o-l">${esc(tl)}</span>${CHEV}</button>` : ""}
-    ${o.lot ? `<button type="button" class="btn o-b ${SELECT_MODE ? "on" : ""}" id="o-sel" aria-pressed="${SELECT_MODE}" title="Select several items to change them at once (Shift+click for a range)">${IC.cocher}<span class="o-l">Select</span></button>` : ""}
+    ${o.lot ? `<button type="button" class="btn o-b ${SELECT_MODE ? "on" : ""}" id="o-sel" aria-pressed="${SELECT_MODE}" aria-label="Select several items" title="Select several items to change them at once (Shift+click for a range)">${IC.cocher}<span class="o-l">Select</span></button>` : ""}
     ${views ? `<div class="seg seg-ic" role="group" aria-label="View">${views.options.map(([v, l, ic]) => `<button type="button" class="${(on(views.cle)[0] || views.def) === v ? "on" : ""}" aria-pressed="${(on(views.cle)[0] || views.def) === v}" data-vue="${v}" title="${esc(l)}" aria-label="${esc(l)}">${ic}</button>`).join("")}</div>` : ""}
     </div></div>${active_ones.length ? `<div class="actifs">${active_ones.join("")}<button type="button" class="btn ghost petit" data-effacer>Clear all</button></div>` : ""}`;
   const va = nq => goTo(view, {...q, ...nq, offset: []}, id);
@@ -309,9 +332,9 @@ function pager(r, q, view, id) {
   if (r.total <= r.limit) return "";
   const de = r.offset + 1, a = Math.min(r.offset + r.limit, r.total);
   const prec = Math.max(0, r.offset - r.limit), next_one = r.offset + r.limit;
-  return `<div class="plus pager"><a class="btn ${r.offset ? "" : "ghost"}" ${r.offset ? `href="${address(view, {...q, offset: prec ? [prec] : []}, id)}"` : 'aria-disabled="true"'}>‹ Previous</a>
+  return `<div class="plus pager"><a class="btn ${r.offset ? "" : "ghost"}" ${r.offset ? `href="${address(view, {...q, offset: prec ? [prec] : []}, id)}"` : 'aria-disabled="true"'}>${IC.gauche} Previous</a>
     <span class="muted">${nf(de)}–${nf(a)} of ${nf(r.total)}</span>
-    <a class="btn ${next_one < r.total ? "" : "ghost"}" ${next_one < r.total ? `href="${address(view, {...q, offset: [next_one]}, id)}"` : 'aria-disabled="true"'}>Next ›</a></div>`;
+    <a class="btn ${next_one < r.total ? "" : "ghost"}" ${next_one < r.total ? `href="${address(view, {...q, offset: [next_one]}, id)}"` : 'aria-disabled="true"'}>Next ${IC.droite}</a></div>`;
 }
 const pageOffset = q => Math.max(0, Number((q.offset || [0])[0]) || 0);
 function spark(pts, w = 96, h = 26) {
@@ -322,7 +345,7 @@ function spark(pts, w = 96, h = 26) {
   const X = x => 2 + (t1 > t0 ? (x - t0) / (t1 - t0) : .5) * (w - 4), Y = x => h - 3 - (y1 > y0 ? (x - y0) / (y1 - y0) : .5) * (h - 6);
   const d = v.map((p, i) => `${i ? "L" : "M"}${X(t[i]).toFixed(1)},${Y(y[i]).toFixed(1)}`).join("");
   const c = y[y.length - 1] >= y[0] ? "var(--ok)" : "var(--bad)";
-  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-label="Followers from ${nf(y[0])} to ${nf(y[y.length-1])}"><path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${X(t[t.length-1])}" cy="${Y(y[y.length-1])}" r="2.6" fill="${c}"/></svg>`;
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-label="Followers from ${nf(y[0])} to ${nf(y[y.length-1])}"><path d="${d}" fill="none" style="stroke:${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${X(t[t.length-1])}" cy="${Y(y[y.length-1])}" r="2.6" style="fill:${c}"/></svg>`;
 }
 function curve(pts, field_name, labelText) {
   const v = [...new Map(pts.filter(p => p[field_name] != null).map(p => [p.date, p])).values()];
@@ -335,10 +358,10 @@ function curve(pts, field_name, labelText) {
   const X = x => g + (t1 > t0 ? (x - t0) / (t1 - t0) : .5) * (W - g - 16), Y = x => H - (x - y0) / (y1 - y0) * H, axe = y1 - y0 < 1000 || y1 < 10000 ? nf : compact;
   let s = `<svg viewBox="0 0 ${W} ${H + 26}" role="img" aria-label="${labelText} over time">`;
   [0, .5, 1].forEach(f => { const val = Math.round(y0 + (y1 - y0) * f), yy = Y(val); s += `<line class="grille" x1="${g}" x2="${W}" y1="${yy}" y2="${yy}"/><text class="axe" x="${g - 6}" y="${yy + 4}" text-anchor="end">${axe(val)}</text>` });
-  s += `<path d="${v.map((p, i) => `${i ? "L" : "M"}${X(t[i]).toFixed(1)},${Y(y[i]).toFixed(1)}`).join("")}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round"/>`;
+  s += `<path d="${v.map((p, i) => `${i ? "L" : "M"}${X(t[i]).toFixed(1)},${Y(y[i]).toFixed(1)}`).join("")}" fill="none" style="stroke:var(--acc)" stroke-width="2.5" stroke-linejoin="round"/>`;
   const xs = t.map(X), end_value = v.length - 1, tag = new Set([end_value]); let der = -1e9;
   xs.forEach((x, i) => { if (i < end_value && x - der >= 72 && xs[end_value] - x >= 72) { tag.add(i); der = x } });
-  v.forEach((p, i) => s += `<circle cx="${xs[i]}" cy="${Y(y[i])}" r="${v.length > 30 ? 2.5 : 4}" fill="var(--acc)"><title>${formatDate(p.date)}: ${nf(y[i])} ${labelText} (${esc(srcLab(p.source))})</title></circle>` + (tag.has(i) ? `<text class="axe" x="${xs[i]}" y="${H + 18}" text-anchor="${i === 0 ? "start" : i === end_value ? "end" : "middle"}">${shortDate(p.date)}</text>` : ""));
+  v.forEach((p, i) => s += `<circle cx="${xs[i]}" cy="${Y(y[i])}" r="${v.length > 30 ? 2.5 : 4}" style="fill:var(--acc)"><title>${formatDate(p.date)}: ${nf(y[i])} ${labelText} (${esc(srcLab(p.source))})</title></circle>` + (tag.has(i) ? `<text class="axe" x="${xs[i]}" y="${H + 18}" text-anchor="${i === 0 ? "start" : i === end_value ? "end" : "middle"}">${shortDate(p.date)}</text>` : ""));
   return s + "</svg>";
 }
 function accountChip(id, names_list, flat) {
@@ -349,10 +372,10 @@ const contentKey = c => encodeURIComponent(c.projet + ":" + c.id);
  const ACCOUNT_ORDER = [["en chauffe", "New account, not posting at full pace yet"], ["actif", "We post on it normally"], ["en pause", "Our choice: we stop posting for now"], ["arrêté", "Our choice: we no longer use it at all"], null, ["non recommandable", "Penalty: the platform no longer pushes it"], ["restreint", "Penalty: the platform limits its features"], ["suspendu", "Penalty: the platform blocked it for a while"], ["banni", "Penalty: the platform closed it"]];
 const CONTENT_ORDER = [["en préparation", "Being made"], ["prête", "Finished render, not posted yet"], ["publiée", "Live on at least one account"], ["essai", "Pilot to test a format"], ["retirée", "Was live, is not any more"], ["abandonnée", "We will not post it"]];
 const POST_ORDER = [["publiée", "Visible to everyone"], ["programmée", "Planned for later, switches to Published by itself at the set time"], ["privée", "Visible only to us"], ["supprimée", "Removed from the platform"]];
-const CHEV = '<svg class="chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 9l6 6 6-6"/></svg>';
-const EYE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-const EYE_OFF = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
-const PENCIL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+const CHEV = '<svg class="chev i" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg>';
+const EYE = stroke('<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>', 15);
+const EYE_OFF = stroke('<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>', 15);
+const PENCIL = stroke('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>', 14);
 const editPill = (map, v, attrs, title_text, name_value, discret) => { const [l, c] = map[v] || [v ? cap(v) : "–", "idle"], a = `${attrs} data-v="${esc(v || "")}" data-stop aria-haspopup="menu" aria-label="${esc(name_value)}: ${esc(l)} (click to change)"`; return discret ? `<button type="button" class="pt-ed ${c}" ${a} title="${esc(l)}. ${esc(title_text)}"></button>` : `<button type="button" class="pill ${c} ed" ${a} title="${esc(title_text)}">${esc(l)}${CHEV}</button>` };
 const postAttrs = p => `${p.auto ? 'data-reg="programmée" ' : ""}data-ed="pub-etat" data-p="${esc(JSON.stringify({projet: p.projet, contenu: p.contenu, compte_id: p.compte_id, plateforme: p.plateforme}))}"`;
 const IMPORTED_HELP = "Imported from the platform: posted without a project folder (a post from before this board, made by the client or by hand). Only its numbers are tracked.";
@@ -402,9 +425,9 @@ function closeMenu(back) {
 function menu(anc, title_text, items, choose) {
   closeMenu();
   const m = document.createElement("div"); m.id = "menu"; m.className = "menu"; m.setAttribute("role", "menu"); m.setAttribute("aria-label", title_text);
-  m.innerHTML = `<div class="mt">${esc(title_text)}</div>` + items.map((x, i) => x ? `<button type="button" role="menuitem" data-i="${i}" class="${x.on ? "cur" : ""}">${x.ic ? `<span class="mi">${x.ic}</span>` : x.c ? `<span class="pt ${x.c}"></span>` : `<span class="pt vide"></span>`}<span class="tx">${esc(x.l)}${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span>${x.on ? '<span class="coche">✓</span>' : ""}</button>` : "<hr>").join("");
+  m.innerHTML = `<div class="mt">${esc(title_text)}</div>` + items.map((x, i) => x ? `<button type="button" role="menuitem" data-i="${i}" class="${x.on ? "cur" : ""}">${x.ic ? `<span class="mi">${x.ic}</span>` : x.c ? `<span class="pt ${x.c}"></span>` : `<span class="pt vide"></span>`}<span class="tx">${esc(x.l)}${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span>${x.on ? `<span class="coche">${IC.oui}</span>` : ""}</button>` : "<hr>").join("");
   (anc.closest("dialog") || document.body).appendChild(m);
-  m._anc = anc; anc.setAttribute("aria-expanded", "true");
+  m._anc = anc; anc.setAttribute("aria-haspopup", "menu"); anc.setAttribute("aria-expanded", "true");
   const r = anc.getBoundingClientRect(), W = m.offsetWidth, H = m.offsetHeight;
   let y = r.bottom + 6; if (y + H > innerHeight - 8 && r.top - H - 6 > 8) { y = r.top - H - 6; m.classList.add("up") }
   m.style.left = Math.max(8, Math.min(r.left, innerWidth - W - 8)) + "px"; m.style.top = Math.max(8, Math.min(y, innerHeight - H - 8)) + "px";
@@ -412,11 +435,14 @@ function menu(anc, title_text, items, choose) {
   const hot = b => { m.querySelector(".hot")?.classList.remove("hot"); if (b) { b.classList.add("hot"); b.focus({preventScroll: true}) } };
   bt.forEach(b => { b.onpointerenter = () => hot(b); b.onclick = e => { e.stopPropagation(); const it = items[+b.dataset.i]; closeMenu(true); if (!it.on) choose(it) } });
   m.onkeydown = e => {
-    const i = bt.indexOf(m.querySelector(".hot"));
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); hot(i < 0 ? bt[e.key === "ArrowDown" ? 0 : bt.length - 1] : bt[(i + (e.key === "ArrowDown" ? 1 : bt.length - 1)) % bt.length]) }
-    else if (e.key === "Home" || e.key === "End") { e.preventDefault(); hot(bt[e.key === "Home" ? 0 : bt.length - 1]) }
-    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(true) }
-    else if (e.key === "Tab") closeMenu();
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(true); return }
+    if (e.key === "Tab") { closeMenu(); return }
+    if ((e.key === "Enter" || e.key === " ") && e.target !== m) return;   // focused buttons activate natively
+    const step = window.UIPick ? UIPick.pickStep(bt.length, bt.indexOf(m.querySelector(".hot")), e.key) : null;
+    if (!step) return;
+    e.preventDefault();
+    if (step.activate) { const b = bt[step.index]; if (b) b.click() }
+    else hot(bt[step.index]);
   };
   m._dehors = e => { if (!m.contains(e.target) && !m._anc.contains(e.target)) closeMenu() };
   m._defile = e => { if (!m.contains(e.target)) closeMenu() };
@@ -477,7 +503,7 @@ const EDIT = {
 let ALS = [], IGNORED_OPEN = false;
 function alertCard(a, extra, ignoredOne) {
   const k = ALS.push({a, ignoree:ignoredOne}) - 1;
-  return `<div class="alerte ${ignoredOne ? "ignoree" : a.niveau}"><span class="ic" aria-hidden="true">${ignoredOne ? "–" : a.niveau === "info" ? "i" : "!"}</span><b>${esc(a.titre)} ${whatToDo(a.regle)}</b>`
+  return `<div class="alerte ${ignoredOne ? "ignoree" : a.niveau}"><span class="ic" aria-hidden="true">${ignoredOne ? IC.oui : a.niveau === "info" ? IC.info : IC.alerte}</span><b>${esc(a.titre)} ${whatToDo(a.regle)}</b>`
     + `<button type="button" class="btn ${ignoredOne ? "" : "ghost"} petit ign" data-ed="alerte" data-k="${k}" title="${ignoredOne ? "Put this alert back in the list" : "Remove this alert: it comes back if a new case appears"}">${ignoredOne ? "Restore" : "Ignore"}</button>`
     + (String(a.detail || "").length > 140 ? `<details class="det det-pli"><summary>${esc(a.detail.slice(0, 110).replace(/[;,.]?\s+\S*$/, ""))}…</summary>${esc(a.detail)}</details>` : `<span class="det">${esc(a.detail)}</span>`) + `${extra(a, ignoredOne)}</div>`;
 }
@@ -505,7 +531,7 @@ document.addEventListener("click", e => {
 }, true);
 let menuWidth = innerWidth; addEventListener("resize", () => { if (innerWidth !== menuWidth) { menuWidth = innerWidth; closeMenu() } });
 
- const evol = (n, prec) => prec >= 100 ? (n >= prec ? `<span class="up" title="${nf(n)} against ${nf(prec)} in the period before">↑ ${nf(Math.round(100 * (n - prec) / prec))} %</span>` : `<span class="down" title="${nf(n)} against ${nf(prec)} in the period before">↓ ${nf(Math.round(100 * (prec - n) / prec))} %</span>`) : `<span class="muted" title="Not enough data for the period before">new</span>`;
+ const evol = (n, prec) => prec >= 100 ? (n >= prec ? `<span class="up" title="${nf(n)} against ${nf(prec)} in the period before">${IC.haut} ${nf(Math.round(100 * (n - prec) / prec))} %</span>` : `<span class="down" title="${nf(n)} against ${nf(prec)} in the period before">${IC.bas} ${nf(Math.round(100 * (prec - n) / prec))} %</span>`) : `<span class="muted" title="Not enough data for the period before">new</span>`;
 const PER = P => P === 28 ? "28 d" : "7 d";
 const accountChips = (ids, names_list, max = 4, rest_part = "") => ids.length ? `<div class="cs">${ids.slice(0, max).map(i => accountChip(i, names_list)).join("")}${ids.length > max ? (rest_part ? `<a class="plat" href="${rest_part}">+ ${nf(ids.length - max)}</a>` : `<span class="muted">+ ${nf(ids.length - max)}</span>`) : ""}</div>` : "";
 function taskCard(ton, ic, n, title_text, body, href, action) {
@@ -514,9 +540,9 @@ function taskCard(ton, ic, n, title_text, body, href, action) {
  function changes(po, names_list) {
   const per = PER(po.periode), name_value = i => esc(names_list[i] || i), pc = c => c.gain_prec ? nf(Math.round(100 * Math.abs(c.gain - c.gain_prec) / c.gain_prec)) + " %" : "";
   const out = po.constats.map(c => {
-    if (c.genre === "decolle" || c.genre === "cale") { const up = c.genre === "decolle"; return `<a class="chg ${up ? "up" : "down"}" href="#/account/${encodeURIComponent(c.compte)}" title="${name_value(c.compte)} is ${up ? "taking off" : "slowing down"}: +${compact(c.gain)} views in ${per}, against +${compact(c.gain_prec)} the ${per} before"><i aria-hidden="true">${up ? "↑" : "↓"}</i>${iconFor(PLATFORM_OF(c.compte, po))}<b>${name_value(c.compte)}</b> <span>${up ? "+" : "−"}${pc(c)} views</span></a>` }
-    if (c.genre === "cale_autres") return `<a class="chg down" href="#/accounts?sort=views-gained" title="${esc(c.comptes.map(i => names_list[i] || i).join(", "))}"><i aria-hidden="true">↓</i><b>${plur(c.comptes.length, "other account")}</b> gained less than half</a>`;
-    if (c.genre === "top_post") return `<button type="button" class="chg star" data-ct="${esc(c.projet + ":" + c.contenu)}" title="${esc(c.titre)} brought ${nf(c.part)} % of the views gained (+${compact(c.gain)} on ${name_value(c.compte_id)})"><i aria-hidden="true">★</i><b>${esc(shortTitle(c.titre))}</b> <span>${nf(c.part)} % of views</span></button>`;
+    if (c.genre === "decolle" || c.genre === "cale") { const up = c.genre === "decolle"; return `<a class="chg ${up ? "up" : "down"}" href="#/account/${encodeURIComponent(c.compte)}" title="${name_value(c.compte)} is ${up ? "taking off" : "slowing down"}: +${compact(c.gain)} views in ${per}, against +${compact(c.gain_prec)} the ${per} before"><i aria-hidden="true">${up ? IC.haut : IC.bas}</i>${iconFor(PLATFORM_OF(c.compte, po))}<b>${name_value(c.compte)}</b> <span>${up ? "+" : "−"}${pc(c)} views</span></a>` }
+    if (c.genre === "cale_autres") return `<a class="chg down" href="#/accounts?sort=views-gained" title="${esc(c.comptes.map(i => names_list[i] || i).join(", "))}"><i aria-hidden="true">${IC.bas}</i><b>${plur(c.comptes.length, "other account")}</b> gained less than half</a>`;
+    if (c.genre === "top_post") return `<button type="button" class="chg star" data-ct="${esc(c.projet + ":" + c.contenu)}" title="${esc(c.titre)} brought ${nf(c.part)} % of the views gained (+${compact(c.gain)} on ${name_value(c.compte_id)})"><i aria-hidden="true">${IC.etoile}</i><b>${esc(shortTitle(c.titre))}</b> <span>${nf(c.part)} % of views</span></button>`;
     return "" }).join("");
   return out ? `<div class="chgs" role="group" aria-label="What changed, against the ${per} before">${out}</div>` : "";
 }
@@ -540,24 +566,31 @@ async function overviewView(r) {
     <span class="r-p" title="${plur(x.posts, "post")} in ${per}${x.fin_prog ? `, ${nf(x.nb_prog)} scheduled until ${shortDate(x.fin_prog)}` : ", nothing scheduled"}"><b>${nf(x.posts)}</b><small class="muted">${x.posts === 1 ? "post" : "posts"}</small></span>
     ${prog ? `<span class="r-f ${x.fin_prog ? "" : "vieux"}">${x.fin_prog ? `<b>${nf(x.nb_prog)}</b><small class="muted">until ${shortDate(x.fin_prog)}</small>` : `<b>none</b><small>scheduled</small>`}</span>` : ""}</a>` }).join("");
   const toutes = po.nb_comptes, tp = po.constats.find(c => c.genre === "top_post");
-  const shownItems = po.top.map((t, i) => `<button type="button" class="aff" data-ct="${esc(keyOf(t))}" title="${esc(t.titre)} · ${esc(names_list[t.compte_id] || t.compte_id)} · posted ${shortDate(t.date_pub)} · ${nf(t.vues)} views in total${i === 0 && tp ? ` · ${nf(tp.part)} % of the views gained` : ""}">${vig(t, "aff-i")}<span class="aff-n">+${compact(t.gain)}</span><span class="aff-t">${esc(shortTitle(t.titre))}</span><span class="aff-m">${iconFor(t.plateforme)}<span>${esc(names_list[t.compte_id] || t.compte_id)}</span></span><span class="aff-s">${t.partages && t.vues ? `${(100 * t.partages / t.vues).toFixed(1)} % shared` : "&nbsp;"}</span></button>`).join("");
+  const shownItems = po.top.map((t, i) => `<button type="button" class="aff" data-ct="${esc(keyOf(t))}" title="${esc(t.titre)}, ${esc(names_list[t.compte_id] || t.compte_id)}, posted ${shortDate(t.date_pub)}, ${nf(t.vues)} views in total${i === 0 && tp ? `, ${nf(tp.part)} % of the views gained` : ""}">${vig(t, "aff-i")}<span class="aff-n">+${compact(t.gain)}</span><span class="aff-t">${esc(shortTitle(t.titre))}</span><span class="aff-m">${iconFor(t.plateforme)}<span>${esc(names_list[t.compte_id] || t.compte_id)}</span></span><span class="aff-s">${t.partages && t.vues ? `${(100 * t.partages / t.vues).toFixed(1)} % shared` : "&nbsp;"}</span></button>`).join("");
   const myL = (MEASURES.find(x => x[0] === measure) || MEASURES[0])[1];
   const tile = ([h, v, l, x, ton]) => `<a class="tuile ${ton || ""}" href="${h}" title="${esc(x || "")}"><b>${v}</b><span>${l}</span></a>`;
+  if (!k.comptes && !k.mises_en_ligne && !k.en_preparation && !k.prets && !d.alertes.length && !po.gain && !po.posts) {
+    $("#vue").innerHTML = `<div class="page accueil day-one"><h1>Home</h1><section class="card day-one-card"><h2>Start with one account</h2>
+      <p class="muted">No account or content is recorded yet. Add a first account from a terminal; once a reading or a post is written, its numbers appear here.</p>
+      <pre class="day-one-cmd"><code>python3 board/ledger.py new-account --platform youtube --handle @example --project demo</code></pre>
+      <div class="guide-actions"><a class="btn" href="#/guides">Open the guides</a><a class="btn ghost" href="#/accounts">Accounts</a></div></section></div>`;
+    return;
+  }
   $("#vue").innerHTML = `<div class="page accueil"><h1 class="sr">Home</h1>
     <section class="afaire"><div class="head"><h2>Needs you</h2></div>${tasks.length ? `<div class="card taches">${tasks.join("")}</div>` : d.alertes.length ? "" : `<div class="ok-vide">Nothing needs you.</div>`}${al}</section>
     <section class="hero card"><div class="hero-g">
       <div class="seg" id="periode" role="group" aria-label="Period">${[["7", "7 days"], ["28", "28 days"]].map(([v, l]) => `<button type="button" class="${P === v ? "on" : ""}" data-v="${v}" aria-pressed="${P === v}">${l}</button>`).join("")}</div>
       <a class="hero-v" href="#/posts?sort=views-gained" title="Views gained in ${per}, read ${po.dernier_releve ? shortDate(po.dernier_releve) : "–"}">+${compact(po.gain)}</a><div class="hero-l">views gained ${evol(po.gain, po.gain_prec)}</div>
       <div class="tuiles">${[["#/accounts?sort=followers-gained", sign(po.abonnes) || "0", "followers", `${nf(k.abonnes)} in total on ${plur(k.comptes_actifs, "active account")}${k.masques ? ` (+ ${nf(k.masques)} hidden)` : ""}`],
-        ["#/posts", nf(po.posts), "posts", `${nf(po.posts_prec)} the ${per} before · ${nf(k.mises_en_ligne)} in total`],
+        ["#/posts", nf(po.posts), "posts", `${nf(po.posts_prec)} the ${per} before, ${nf(k.mises_en_ligne)} in total`],
         ["#/calendar", nf(k.programmees), "scheduled", po.fin_prog ? `First account to run out: ${shortDate(po.fin_prog)}` : "Nothing scheduled"],
         ["#/content?status=in-progress", nf(k.en_preparation), "in progress", "Videos and carousels being made"]].map(tile).join("")}</div>
-      <div class="hero-b">All time: <b>${compact(k.vues)}</b> views · <b>${compact(k.abonnes)}</b> followers · <b>${dollars(k.cout)}</b> spent on generation</div>
+      <div class="hero-b">All time: <b>${compact(k.vues)}</b> views, <b>${compact(k.abonnes)}</b> followers, <b>${dollars(k.cout)}</b> spent on generation</div>
     </div><div class="hero-c"><div class="hero-h"><h2>${myL}</h2><div class="hero-m"><button type="button" class="btn petit ghost" id="mesure" aria-haspopup="menu" title="Choose what the chart shows (now: ${myL.toLowerCase()})">Change chart${CHEV}</button><button type="button" class="btn petit ghost" id="par" aria-haspopup="menu" title="Choose the colors of the chart">${po.par === "projet" ? "By project" : "By platform"}${CHEV}</button></div></div><div id="graph" class="graph-n"></div></div></section>
     ${changes(po, names_list)}
-    <section><div class="head"><h2>Next 7 days</h2><a href="#/calendar">Calendar →</a></div>${nextWeek(d.prochains, names_list)}</section>
-    <section><div class="head"><h2>Top posts</h2><a href="#/posts?sort=views-gained">All posts →</a></div>${po.top.length ? `<div class="affs affs-6">${shownItems}</div>` : `<div class="card vide">No views gained yet in this period.</div>`}</section>
-    <section><div class="head"><h2>Accounts</h2>${toutes > top.length ? `<a href="#/accounts?sort=views-gained">All ${nf(toutes)} accounts →</a>` : `<a href="#/accounts">All accounts →</a>`}</div>${top.length ? `<div class="card rangs ${prog ? "" : "sans-prog"}">${cRows}</div>` : `<div class="card vide">No account gained views or posted in the last ${per}.</div>`}</section>
+    <section><div class="head"><h2>Next 7 days</h2><a href="#/calendar">Calendar</a></div>${nextWeek(d.prochains, names_list)}</section>
+    <section><div class="head"><h2>Top posts</h2><a href="#/posts?sort=views-gained">All posts</a></div>${po.top.length ? `<div class="affs affs-6">${shownItems}</div>` : `<div class="card vide">No views gained yet in this period.</div>`}</section>
+    <section><div class="head"><h2>Accounts</h2>${toutes > top.length ? `<a href="#/accounts?sort=views-gained">All ${nf(toutes)} accounts</a>` : `<a href="#/accounts">All accounts</a>`}</div>${top.length ? `<div class="card rangs ${prog ? "" : "sans-prog"}">${cRows}</div>` : `<div class="card vide">No account gained views or posted in the last ${per}.</div>`}</section>
     </div>`;
   (measure === "gain" ? dayChart : weekChart)(d, r); keepIgnored();
   $("#periode").querySelectorAll("button").forEach(b => b.onclick = () => { store.set("periode", b.dataset.v); goTo("", {...r.q, periode: [b.dataset.v]}) });
@@ -574,29 +607,30 @@ const wireContent = (el = $("#vue")) => el.querySelectorAll("[data-ct]").forEach
   for (let i = 0; i < 7; i++) { const x = new Date(auj + "T12:00:00"); x.setDate(x.getDate() + i); jrs.push(localDay(x)) }
   if (!jrs.some(j => l[j]?.items?.length)) return `<div class="card sem-rien">Nothing scheduled from ${shortDate(jrs[0])} to ${shortDate(jrs[6])}.</div>`;
   return `<div class="sem card">${jrs.map((j, i) => { const {n = 0, items: ps = []} = l[j] || {};
-    return `<div class="sem-j ${ps.length ? "" : "vide-j"}"><div class="sem-d"><b>${i === 0 ? "Today" : i === 1 ? "Tomorrow" : dayName(j)}</b> <span>${shortDate(j)}</span></div>${ps.length ? `<div class="sem-p">${ps.map(p => `<button type="button" class="pv" data-ct="${esc(keyOf(p))}" title="${esc(shortTitle(p.titre))} · ${esc(names_list[p.compte_id] || p.compte_id)} (${esc(platformLabel(p.plateforme))})${p.heure ? " · " + esc(p.heure) : ""}">${vig(p)}${iconFor(p.plateforme)}<span class="pv-h">${esc(p.heure || "")}</span></button>`).join("")}${n > ps.length ? `<a class="pv-plus" href="${address("calendrier", {debut: [j], jours: ["7"], projet: pj})}">+ ${nf(n - ps.length)}</a>` : ""}</div>` : `<div class="sem-v">Empty</div>`}</div>` }).join("")}</div>`;
+    return `<div class="sem-j ${ps.length ? "" : "vide-j"}"><div class="sem-d"><b>${i === 0 ? "Today" : i === 1 ? "Tomorrow" : dayName(j)}</b> <span>${shortDate(j)}</span></div>${ps.length ? `<div class="sem-p">${ps.map(p => `<button type="button" class="pv" data-ct="${esc(keyOf(p))}" title="${esc(shortTitle(p.titre))}, ${esc(names_list[p.compte_id] || p.compte_id)} (${esc(platformLabel(p.plateforme))})${p.heure ? ", " + esc(p.heure) : ""}">${vig(p)}${iconFor(p.plateforme)}<span class="pv-h">${esc(p.heure || "")}</span></button>`).join("")}${n > ps.length ? `<a class="pv-plus" href="${address("calendrier", {debut: [j], jours: ["7"], projet: pj})}">+ ${nf(n - ps.length)}</a>` : ""}</div>` : `<div class="sem-v">Empty</div>`}</div>` }).join("")}</div>`;
 }
-const PLATFORM_COLORS = {tiktok: "#0E9C8F", youtube: "#E0342B", instagram: "#B4419B", facebook: "#2F74E0", x: "#8e8e93"};
+const PLATFORM_COLORS = {tiktok: "var(--chart-tiktok)", youtube: "var(--chart-youtube)", instagram: "var(--chart-instagram)", facebook: "var(--chart-facebook)", x: "var(--chart-x)"};
+const CHART_FALLBACK = "var(--chart-other)";
 function frame(el, max, H, above = 0) {
   const W = Math.max(280, el.clientWidth), g = 38;
   const T = max <= 4 ? [0, max] : [0, .5, 1].map(f => Math.round(max * f));
   return {W, g, s: T.map(t => { const y = above + H - (t / max) * H; return `<line class="grille" x1="${g}" x2="${W}" y1="${y}" y2="${y}"/><text class="axe" x="${g - 6}" y="${y + 4}" text-anchor="end">${compact(t)}</text>` }).join("")};
 }
-const caption = (key_list, coul, name_value, help = "", lLink = "") => `<div class="legende">${key_list.map(c => `<span><i class="dot" style="--c:${esc(coul(c))}"></i>${esc(name_value(c))}</span>`).join("")}${lLink}${help ? `<details class="intro"><summary title="${esc(help)}" aria-label="About this chart">i</summary><div>${esc(help)}</div></details>` : ""}</div>`;
+const caption = (key_list, coul, name_value, help = "", lLink = "") => `<div class="legende">${key_list.map(c => `<span><i class="dot" style="--c:${esc(coul(c))}"></i>${esc(name_value(c))}</span>`).join("")}${lLink}${help ? `<details class="intro"><summary title="${esc(help)}" aria-label="About this chart">${IC.info}</summary><div>${esc(help)}</div></details>` : ""}</div>`;
 function dayChart(d, r) {
   const po = d.pouls, el = $("#graph");
   if (!po.jours.length) { el.innerHTML = `<div class="vide">Views gained need two readings of a post. They appear after the next automatic reading.</div>`; return }
   const end_value = localDay(Date.now()), jrs = [];
   for (let i = 27; i >= 0; i--) { const x = new Date(end_value + "T12:00:00"); x.setDate(x.getDate() - i); jrs.push(localDay(x)) }
   const group_by = Object.fromEntries(po.jours.map(j => [j.jour, j.valeurs])), key_list = [...new Set(po.jours.flatMap(j => Object.keys(j.valeurs)))];
-  const coul = c => po.par === "projet" ? (PJ[c]?.couleur || "#8e8e93") : (PLATFORM_COLORS[c] || "#8e8e93"), name_value = c => po.par === "projet" ? (PJ[c]?.nom || c) : platformLabel(c);
+  const coul = c => po.par === "projet" ? (PJ[c]?.couleur || CHART_FALLBACK) : (PLATFORM_COLORS[c] || CHART_FALLBACK), name_value = c => po.par === "projet" ? (PJ[c]?.nom || c) : platformLabel(c);
   const tot = jrs.map(j => key_list.reduce((a, c) => a + ((group_by[j] || {})[c] || 0), 0)), max = Math.max(1, ...tot), H = 170;
   const {W, g, s: background} = frame(el, max, H, 8), step_size = (W - g) / jrs.length, bw = Math.max(4, Math.min(26, step_size - 4));
   let s = `<svg viewBox="0 0 ${W} ${H + 32}" role="img" aria-label="Views gained per day, last 28 days">${background}`;
   jrs.forEach((j, i) => { let y = H + 8; const x = g + i * step_size + (step_size - bw) / 2, inside = i >= jrs.length - po.periode;
     const det = key_list.filter(c => (group_by[j] || {})[c]).map(c => `${name_value(c)}: +${nf(group_by[j][c])}`).join("\n");
     s += `<g class="jb" opacity="${inside ? 1 : .38}"><title>${formatDate(j)}: +${nf(tot[i])} views\n${esc(det)}</title><rect x="${g + i * step_size}" y="8" width="${step_size}" height="${H}" fill="transparent"/>`;
-    key_list.forEach(c => { const v = (group_by[j] || {})[c] || 0; if (!v) return; const h = (v / max) * H; y -= h; s += `<rect class="b" x="${x}" y="${y}" width="${bw}" height="${Math.max(h - 2, 1)}" rx="3" fill="${esc(coul(c))}"/>` });
+    key_list.forEach(c => { const v = (group_by[j] || {})[c] || 0; if (!v) return; const h = (v / max) * H; y -= h; s += `<rect class="b" x="${x}" y="${y}" width="${bw}" height="${Math.max(h - 2, 1)}" rx="3" style="fill:${esc(coul(c))}"/>` });
     s += "</g>"; if (i % 7 === 6 || i === 0) s += `<text class="axe" x="${x + bw / 2}" y="${H + 26}" text-anchor="${i === 0 ? "start" : i === jrs.length - 1 ? "end" : "middle"}">${shortDate(j)}</text>` });
   el.innerHTML = s + `</svg>` + caption(key_list, coul, name_value, `Views each post gained since its previous reading. Faded bars: before the selected ${PER(po.periode)}.`);
 }
@@ -610,13 +644,13 @@ function weekChart(d, r) {
   const sem = []; for (let x = new Date(startAt + "T12:00:00"); localDay(x) <= end_value; x.setDate(x.getDate() + 7)) sem.push(localDay(x));
   const group_by = Object.fromEntries(d.semaines.map(s => [s.semaine, s.valeurs]));
   const key_list = [...new Set(d.semaines.flatMap(s => Object.keys(s.valeurs)))];
-  const coul = c => d.par === "projet" ? (PJ[c]?.couleur || "#8e8e93") : (PLATFORM_COLORS[c] || "#8e8e93"), name_value = c => d.par === "projet" ? (PJ[c]?.nom || c) : platformLabel(c);
+  const coul = c => d.par === "projet" ? (PJ[c]?.couleur || CHART_FALLBACK) : (PLATFORM_COLORS[c] || CHART_FALLBACK), name_value = c => d.par === "projet" ? (PJ[c]?.nom || c) : platformLabel(c);
   const tot = sem.map(s => key_list.reduce((a, c) => a + ((group_by[s] || {})[c] || 0), 0)), max = Math.max(1, ...tot), H = 160, D = 18;
   const {W, g, s: background} = frame(el, max, H, D), step_size = (W - g) / sem.length, bw = Math.max(6, Math.min(46, step_size - 10)), views = (r.q.mesure || [])[0] === "vues";
   let s = `<svg viewBox="0 0 ${W} ${H + D + 24}" role="img" aria-label="${views ? "Views by week of posting" : "Posts per week"}">${background}`;
   const tagStep = Math.ceil(sem.length / Math.max(1, Math.floor((W - g) / 56)));
   sem.forEach((w, i) => { let y = H + D; const x = g + i * step_size + (step_size - bw) / 2;
-    key_list.forEach(c => { const v = (group_by[w] || {})[c] || 0; if (!v) return; const h = (v / max) * H; y -= h; s += `<rect class="b" x="${x}" y="${y}" width="${bw}" height="${Math.max(h - 2, 1)}" rx="4" fill="${esc(coul(c))}"><title>${esc(name_value(c))} · week of ${formatDate(w)}: ${nf(v)} ${views ? "views" : v === 1 ? "post" : "posts"}</title></rect>` });
+    key_list.forEach(c => { const v = (group_by[w] || {})[c] || 0; if (!v) return; const h = (v / max) * H; y -= h; s += `<rect class="b" x="${x}" y="${y}" width="${bw}" height="${Math.max(h - 2, 1)}" rx="4" style="fill:${esc(coul(c))}"><title>${esc(name_value(c))}, week of ${formatDate(w)}: ${nf(v)} ${views ? "views" : v === 1 ? "post" : "posts"}</title></rect>` });
     if (tot[i] && bw > 14) s += `<text class="axe" x="${x + bw / 2}" y="${y - 6}" text-anchor="middle" style="fill:var(--fg);font-weight:600">${compact(tot[i])}</text>`;
     if (i % tagStep === 0) s += `<text class="axe" x="${x + bw / 2}" y="${H + D + 18}" text-anchor="middle">${shortDate(w)}</text>` });
   el.innerHTML = s + "</svg>" + caption(key_list, coul, name_value, views ? "Views at the latest update, grouped by the week of posting." : "One post = one piece of content on one account.", `<a href="${address("", {...r.q, semaines: toutes ? [] : ["toutes"]})}">${toutes ? "Last 12 weeks" : "All weeks"}</a>`);
@@ -631,17 +665,18 @@ async function calendarView(r) {
   PJ = d.projets; nav("calendrier");
   const O = outils({vue: "calendrier", q, d, place: "Search an account…", projets: projectFor(r) ? false : undefined});
   const va = nq => address("calendrier", {...q, offset: [], ...nq}), end_value = ADDITION(startAt, nJ - 1);
-  const step_size = `<div class="cal-nav">${narrow && nJ === 1 ? `<a class="btn" href="${va({debut: [], jours: []})}">All week</a>` : ""}<a class="btn ib" href="${va({debut: [ADDITION(startAt, -nJ)]})}" title="Earlier" aria-label="Earlier">‹</a><a class="btn ${startAt === defaultStart ? "on" : ""}" href="${va({debut: []})}">Today</a><a class="btn ib" href="${va({debut: [ADDITION(startAt, nJ)]})}" title="Later" aria-label="Later">›</a><span class="cal-per">${shortDate(startAt)} – ${shortDate(end_value)}</span>${narrow ? "" : `<div class="seg" role="group" aria-label="Days shown">${[["7", "Week"], ["14", "2 weeks"]].map(([v, l]) => `<a class="${nJ === +v ? "on" : ""}" href="${va({jours: [v], debut: []})}">${l}</a>`).join("")}</div>`}</div>`;
-  const post = (p, cl = "") => `<button type="button" class="cp ${p.etat === "programmée" ? "prog" : p.etat === "privée" ? "priv" : ""} ${cl}" data-ct="${esc(keyOf(p))}" title="${esc(shortTitle(p.titre))}\n${esc(stateLabel(p.etat))}${p.heure ? " · " + esc(p.heure) : ""}${p.vues != null ? ` · ${nf(p.vues)} views` : ""}" aria-label="${esc(shortTitle(p.titre))}, ${esc(stateLabel(p.etat))}, ${shortDate(p.date)} ${esc(p.heure)}">${vig(p)}<span class="cp-l">${p.etat === "programmée" ? esc(p.heure || "–") : p.vues != null ? compact(p.vues) : "–"}</span></button>`;
+  const step_size = `<div class="cal-nav">${narrow && nJ === 1 ? `<a class="btn" href="${va({debut: [], jours: []})}">All week</a>` : ""}<a class="btn ib" href="${va({debut: [ADDITION(startAt, -nJ)]})}" title="Earlier" aria-label="Earlier">${IC.gauche}</a><a class="btn ${startAt === defaultStart ? "on" : ""}" href="${va({debut: []})}">Today</a><a class="btn ib" href="${va({debut: [ADDITION(startAt, nJ)]})}" title="Later" aria-label="Later">${IC.droite}</a><span class="cal-per">${shortDate(startAt)} – ${shortDate(end_value)}</span>${narrow ? "" : `<div class="seg" role="group" aria-label="Days shown">${[["7", "Week"], ["14", "2 weeks"]].map(([v, l]) => `<a class="${nJ === +v ? "on" : ""}" href="${va({jours: [v], debut: []})}">${l}</a>`).join("")}</div>`}</div>`;
+  const post = (p, cl = "") => `<button type="button" class="cp ${p.etat === "programmée" ? "prog" : p.etat === "privée" ? "priv" : ""} ${cl}" data-ct="${esc(keyOf(p))}" title="${esc(shortTitle(p.titre))}\n${esc(stateLabel(p.etat))}${p.heure ? ", " + esc(p.heure) : ""}${p.vues != null ? `, ${nf(p.vues)} views` : ""}" aria-label="${esc(shortTitle(p.titre))}, ${esc(stateLabel(p.etat))}, ${shortDate(p.date)} ${esc(p.heure)}">${vig(p)}<span class="cp-l">${p.etat === "programmée" ? esc(p.heure || "–") : p.vues != null ? compact(p.vues) : "–"}</span></button>`;
   const rest_part = c => c.fin_prog ? `<span class="cal-s ${c.a_sec ? "vieux" : ""}" title="${plur(c.nb_prog, "post")} scheduled, the last one on ${shortDate(c.fin_prog)}">${nf(c.nb_prog)} until ${shortDate(c.fin_prog)}</span>` : `<span class="cal-s ${c.a_sec ? "vieux" : ""}">nothing scheduled</span>`;
   const captionC = `<div class="cal-leg"><span><i class="lg"></i>posted, with its views</span><span><i class="lg prog"></i>scheduled, with its time</span><span><i class="lg trou"></i>empty day in the next 7</span></div>`;
   const fin7 = ADDITION(auj, 7);
   let body;
-  if (!d.total) body = `<div class="card vide">No account posts here.${q.q || q.projet ? ` <a href="#/calendar">Show all accounts</a>` : ""}</div>`;
+  if (!d.total) body = `<div class="card vide">No account posts here.${q.q || q.projet ? ` <a href="#/calendar">Show all accounts</a>` : ` <a href="#/accounts">Open the accounts</a>`}</div>`;
   else if (narrow) {
     const nothing = !d.jours.some(j => d.agenda[j]?.n);
-    body = `<div class="agenda">${nothing ? `<div class="ag-v">Nothing posted or scheduled from ${shortDate(startAt)} to ${shortDate(end_value)}.</div>` : ""}${(nothing ? [] : d.jours).map(j => { const ag = d.agenda[j] || {n: 0, items: []}, ps = ag.items;
-      return `<section class="ag-j"><h2 class="${j === auj ? "auj" : ""}">${j === auj ? "Today" : j === ADDITION(auj, 1) ? "Tomorrow" : dayName(j)} <span>${shortDate(j)}</span><span class="n">${ag.n || ""}</span></h2>${ps.length ? ps.map(p => `<button type="button" class="ag-p" data-ct="${esc(keyOf(p))}">${vig(p)}<span class="ag-t"><b>${esc(shortTitle(p.titre))}</b><small>${iconFor(p.plateforme)}${esc(p.compte || "")}</small></span><span class="ag-h ${p.etat === "programmée" ? "prog" : ""}"><b>${p.etat === "programmée" ? esc(p.heure || "–") : p.vues != null ? compact(p.vues) : "–"}</b><small>${p.etat === "programmée" ? "scheduled" : p.vues != null ? "views" : stateLabel(p.etat).toLowerCase()}</small></span></button>`).join("") + (ag.n > ps.length ? `<a class="btn ag-plus" href="${va({debut: [j], jours: ["1"]})}">All ${nf(ag.n)} posts of ${shortDate(j)}</a>` : "") : `<div class="ag-v">${j >= auj ? "Nothing scheduled" : "No post"}</div>`}</section>` }).join("")}</div>
+    const daysWith = d.jours.filter(j => d.agenda[j]?.n), emptyDays = d.jours.filter(j => !d.agenda[j]?.n);
+    body = `<div class="agenda">${nothing ? `<div class="ag-v">Nothing posted or scheduled from ${shortDate(startAt)} to ${shortDate(end_value)}.</div>` : daysWith.map(j => { const ag = d.agenda[j] || {n: 0, items: []}, ps = ag.items;
+      return `<section class="ag-j"><h2 class="${j === auj ? "auj" : ""}">${j === auj ? "Today" : j === ADDITION(auj, 1) ? "Tomorrow" : dayName(j)} <span>${shortDate(j)}</span><span class="n">${ag.n || ""}</span></h2>${ps.map(p => `<button type="button" class="ag-p" data-ct="${esc(keyOf(p))}">${vig(p)}<span class="ag-t"><b>${esc(shortTitle(p.titre))}</b><small>${iconFor(p.plateforme)}${esc(p.compte || "")}</small></span><span class="ag-h ${p.etat === "programmée" ? "prog" : ""}"><b>${p.etat === "programmée" ? esc(p.heure || "–") : p.vues != null ? compact(p.vues) : "–"}</b><small>${p.etat === "programmée" ? "scheduled" : p.vues != null ? "views" : stateLabel(p.etat).toLowerCase()}</small></span></button>`).join("") + (ag.n > ps.length ? `<a class="btn ag-plus" href="${va({debut: [j], jours: ["1"]})}">All ${nf(ag.n)} posts of ${shortDate(j)}</a>` : "")}</section>` }).join("") + (emptyDays.length ? `<div class="ag-v ag-empty-days">No post on ${emptyDays.map(j => shortDate(j)).join(", ")}.</div>` : "")}</div>
       <section id="liste-cal"><div class="head"><h2>Scheduled until</h2></div><div class="card rangs">${d.items.map(c => `<a class="rang rang-2" href="#/account/${encodeURIComponent(c.id)}">${iconFor(c.plateforme)}<span class="r-n"><b>${esc(c.identifiant || c.id)}</b></span>${rest_part(c)}</a>`).join("")}</div></section>`;
   } else body = `<div class="cal-w"><div class="cal ${nJ === 7 ? "cal-7" : ""}" style="--n:${nJ}" role="table" aria-label="Posts per account and per day">
     <div class="cal-r cal-h" role="row"><div class="cal-a" role="columnheader">${plur(d.total, "account")}${d.a_sec && !q.projet ? `<span class="cal-s vieux">${nf(d.a_sec)} with no post after tomorrow</span>` : ""}</div>${d.jours.map(j => `<div class="cal-d ${j === auj ? "auj" : ""} ${j < auj ? "passe" : ""}" role="columnheader"><b>${dayName(j)}</b><span>${shortDate(j)}</span></div>`).join("")}</div>
@@ -650,7 +685,7 @@ async function calendarView(r) {
         const MAX = nJ === 7 ? 4 : 2;
         return `<div class="cal-c ${j === auj ? "auj" : ""} ${j < auj ? "passe" : ""} ${hole ? "trou" : ""}" role="cell" ${hole ? `title="${esc(c.identifiant || c.id)}: nothing on ${shortDate(j)}"` : ""}>${ps.slice(0, MAX).map(p => post(p)).join("")}${ps.length > MAX ? `<button type="button" class="cp-plus" aria-haspopup="menu" data-reste="${esc(c.id)}|${j}" title="${esc(ps.slice(MAX).map(p => shortTitle(p.titre)).join("\n"))}" aria-label="${ps.length - MAX} more posts on ${shortDate(j)}">+${ps.length - MAX}</button>` : ""}</div>` }).join("")}</div>` }).join("")}
   </div></div>${captionC}`;
-  const pile = d.prets.length ? `<section class="tas"><div class="head"><h2>Ready to post <span class="compte-n">${nf(d.nb_prets)}</span></h2><a href="${address("contenus", {statut: ["prête"], plateforme: [NONE_VALUE], projet: q.projet || []})}">All ready →</a></div><div class="tas-l">${d.prets.map(c => `<button type="button" class="tas-c" data-ct="${esc(keyOf(c))}" title="${esc(c.titre)}">${vig(c)}<span>${esc(shortTitle(c.titre))}</span></button>`).join("")}</div></section>` : "";
+  const pile = d.prets.length ? `<section class="tas"><div class="head"><h2>Ready to post <span class="compte-n">${nf(d.nb_prets)}</span></h2><a href="${address("contenus", {statut: ["prête"], plateforme: [NONE_VALUE], projet: q.projet || []})}">All ready</a></div><div class="tas-l">${d.prets.map(c => `<button type="button" class="tas-c" data-ct="${esc(keyOf(c))}" title="${esc(c.titre)}">${vig(c)}<span>${esc(shortTitle(c.titre))}</span></button>`).join("")}</div></section>` : "";
   $("#vue").innerHTML = `<div class="page large">${headerRow(r, "calendrier", "Calendar", step_size)}${O.html}${body}${pager(d, q, "calendrier")}${pile}</div>`;
   O.brancher(); wireContent();
   document.querySelectorAll("[data-reste]").forEach(b => b.onclick = () => { const [i, j] = b.dataset.reste.split("|"), l = (d.items.find(c => c.id === i)?.jours[j] || []).slice(nJ === 7 ? 4 : 2);
@@ -682,7 +717,7 @@ const ACCOUNT_ALERTS = {releve: "No update for 7 days", probleme: "Sanctioned or
 const staleReading = c => !c.dernier_releve || (Date.now() - new Date(c.dernier_releve + "T12:00:00")) / 864e5 > 7;
 const accountExceptions = c => `${c.statut && c.statut !== "actif" ? accountStatus(c) + " " + whatToDo(c.statut) : ""}${c.sante && !HEALTHY_SET.test(c.sante) ? ` <span class="pill bad" title="Account check (TikTok Studio)">${esc(healthLabel(c.sante))}</span>` : ""}${staleReading(c) ? ` <span class="pill warn" title="Last update: ${agoText(c.dernier_releve)}">${c.dernier_releve ? "stale, " + agoText(c.dernier_releve) : "never updated"}</span>` : ""}${c.mail_a_changer ? " " + changeBadge(c, true) : ""}${c.masque ? ' <span class="pill idle" title="Out of the lists, the numbers and the alerts">Hidden</span>' : ""}${cutComments(c) ? ' <span class="pill idle" title="Comments are not read and no reply is drafted for this account">Comments off</span>' : ""}`;
 function accountCell(c, withProject = true) {
-  const info = [c.nom, c.pays, c.langue, platformLabel(c.plateforme), c.mail && `login: ${c.mail}`, c.dernier_releve && `updated ${agoText(c.dernier_releve)}`].filter(Boolean).join(" · ");
+  const info = [c.nom, c.pays, c.langue, platformLabel(c.plateforme), c.mail && `login: ${c.mail}`, c.dernier_releve && `updated ${agoText(c.dernier_releve)}`].filter(Boolean).join(", ");
   return `<div class="cel-cpt"><span class="cpt" title="${esc(info)}">${iconFor(c.plateforme)}<span class="nm"><b>${esc(c.identifiant || c.id)}</b><span>${withProject ? `<i class="dot" style="--c:${projectColor(c.projet)}"></i>${esc(PJ[c.projet]?.nom || c.projet || "No project")}` : esc(c.nom || platformLabel(c.plateforme))}</span></span></span>${c.statut === "actif" ? accountStatus(c, true) : ""}</div>`;
 }
 function accountTable(rows, o = {}) {
@@ -690,12 +725,12 @@ function accountTable(rows, o = {}) {
   const row = c => { const ex = accountExceptions(c); return `<tr data-go="#/account/${encodeURIComponent(c.id)}" tabindex="0" class="${c.masque ? "masque" : ""}"><td class="k-cpt">${accountCell(c, o.projet !== false)}${ex ? `<div class="k-ex">${ex}</div>` : ""}</td>
     <td class="r k-abo"><b>${nf(c.abonnes)}</b>${c.delta7 && c.delta7.valeur ? `<small class="${c.delta7.valeur >= 0 ? "up" : "down"}" title="Since ${shortDate(c.delta7.depuis)}">${sign(c.delta7.valeur)}</small>` : ""}</td>
     <td class="k-sp" title="Followers over time">${spark(c.spark, 88, 26)}</td>
-    <td class="k-vg" title="${nf(c.gain7)} views gained in 7 days, ${nf(c.gain7_prec)} the 7 before · ${nf(c.vues_publications)} in total"><div class="vg-l"><b>${c.gain7 ? "+" + compact(c.gain7) : "0"}</b>${c.gain7 || c.gain7_prec ? `<small>${evol(c.gain7 || 0, c.gain7_prec || 0)}</small>` : ""}</div><span class="gbar"><i style="width:${((c.gain7 || 0) / mx * 100).toFixed(1)}%;--c:${projectColor(c.projet)}"></i></span></td>
+    <td class="k-vg" title="${nf(c.gain7)} views gained in 7 days, ${nf(c.gain7_prec)} the 7 before, ${nf(c.vues_publications)} in total"><div class="vg-l"><b>${c.gain7 ? "+" + compact(c.gain7) : "0"}</b>${c.gain7 || c.gain7_prec ? `<small>${evol(c.gain7 || 0, c.gain7_prec || 0)}</small>` : ""}</div><span class="gbar"><i style="width:${((c.gain7 || 0) / mx * 100).toFixed(1)}%;--c:${projectColor(c.projet)}"></i></span></td>
     <td class="k-ry" data-l="Last and next 7 days">${pace(c)}</td>
     <td class="k-f ${c.fin_prog ? "" : c.a_sec ? "vieux" : "muted"}" data-l="Scheduled until" title="${c.derniere_pub ? `Last post ${agoText(c.derniere_pub)}` : "No post yet"}">${c.fin_prog ? shortDate(c.fin_prog) : "none"}</td>
     <td class="k-act">${hideButton(c)}</td></tr>` };
   let body, prec = null;
-  if (o.groupes) body = rows.map(c => { const g = c._groupe, x = o.groupes[g] || {n: 0, abonnes: 0}; const h = g !== prec ? `<tr class="groupe"><td colspan="7">${esc(g)} · ${plur(x.n, "account")} · ${nf(x.abonnes)} followers${prec === null && o.offset ? " (continued)" : ""}</td></tr>` : ""; prec = g; return h + row(c) }).join("");
+  if (o.groupes) body = rows.map(c => { const g = c._groupe, x = o.groupes[g] || {n: 0, abonnes: 0}; const h = g !== prec ? `<tr class="groupe"><td colspan="7">${esc(g)}, ${plur(x.n, "account")}, ${nf(x.abonnes)} followers${prec === null && o.offset ? " (continued)" : ""}</td></tr>` : ""; prec = g; return h + row(c) }).join("");
   else body = rows.map(row).join("");
   return `<div class="tab"><table class="cartes c-comptes"><thead><tr><th>Account</th><th class="r">Followers</th><th>Trend</th><th>Views gained, 7 d</th><th>Posts: last and next 7 days</th><th>Scheduled until</th><th><span class="sr">Hide</span></th></tr></thead><tbody>${body}</tbody></table></div>`;
 }
@@ -705,7 +740,7 @@ async function accountsView(r) {
   if (q.projet) await ensureProjects();
   PJ = d.projets; nav("comptes"); if (!Object.keys(q).length) NAV.comptes = d.total;
   const O = outils({vue: "comptes", q, d, projets: projectFor(r) ? false : undefined, place: "Search an account, an email…", groupes: [["alerte", "Alert", v => v === NONE_VALUE ? "No alert" : ACCOUNT_ALERTS[v] || v], ["statut", "Status", v => (ACCOUNT_ST[v] || [cap(v)])[0]], ["plateforme", "Platform", platformLabel], ["pays", "Country", v => v === NONE_VALUE ? "Not set" : v], ...(BOARD.accountFilters || [])],
-    tri: {def: "abonnes", options: [["abonnes", "Most followers"], ["gain", "Most views gained (7 d)"], ["prog", "Schedule ends soonest"], ["delta", "Most followers gained (7 d)"], ["pub", "Most recent post"], ["releve", "Oldest update"], ["nom", "Name (A → Z)"]]},
+    tri: {def: "abonnes", options: [["abonnes", "Most followers"], ["gain", "Most views gained (7 d)"], ["prog", "Schedule ends soonest"], ["delta", "Most followers gained (7 d)"], ["pub", "Most recent post"], ["releve", "Oldest update"], ["nom", "Name (A to Z)"]]},
     menus: [{cle: "groupe", l: "Group", ic: IC.groupe, options: [["", "No groups"], ["plateforme", "By platform"], ["projet", "By project"], ["pays", "By country"], ["statut", "By status"], ["mail", "By login email"], ...(BOARD.accountGroupOptions || [])]}],
     bascules: d.nb_masques || showM ? [{l: "Hidden accounts", n: d.nb_masques, on: showM, go: () => goTo("comptes", {...q, masques: showM ? [] : ["1"], offset: []})}] : []});
   $("#vue").innerHTML = `<div class="page dense">${headerRow(r, "comptes", "Accounts")}${projectFor(r) ? "" : accountTabs("comptes", d.total, null)}${O.html}
@@ -720,7 +755,7 @@ async function accountView(r) {
   const c = d.compte; PJ = d.projets; nav("compte");
   const projectsP = (c.projets_publies || []).map(p => esc(PJ[p]?.nom || p)).join(", ");
   const info = [["Project", c.projet ? `<a href="#/project/${encodeURIComponent(c.projet)}">${esc(PJ[c.projet]?.nom || c.projet)}</a>` : ""], ["Login email", c.mail ? `<code class="mail">${esc(c.mail)}</code> ${changeBadge(c)}` : ""],
-    ["Country, language", [c.pays && countryName(c.pays), c.langue && languageName(c.langue)].filter(Boolean).map(esc).join(" · ")], ["Posted for", projectsP && projectsP !== esc(PJ[c.projet]?.nom || "") ? projectsP : ""], ["Monetization", esc(c.monetisation || "")], ["Note", esc(c.note || "")],
+    ["Country, language", [c.pays && countryName(c.pays), c.langue && languageName(c.langue)].filter(Boolean).map(esc).join(", ")], ["Posted for", projectsP && projectsP !== esc(PJ[c.projet]?.nom || "") ? projectsP : ""], ["Monetization", esc(c.monetisation || "")], ["Note", esc(c.note || "")],
     ...(BOARD.accountRows || []).flatMap(f => f(c)), ["Created on", isDate(c.cree_le) ? formatDate(c.cree_le) : ""],
     ["Former names", esc((c.alias || "").split(";").filter(Boolean).join(", "))], ["Internal ID", `<code>${esc(c.id)}</code>`]].filter(([, v]) => v);
   const pts = c.serie || [], g7 = c.gain7 || 0, nProg = d.publications.filter(p => p.etat === "programmée").length;
@@ -728,23 +763,24 @@ async function accountView(r) {
   const kpi = (v, l, x = "", t = "") => `<div class="kpi" ${t ? `title="${esc(t)}"` : ""}><div class="v">${v}</div><div class="l">${l}</div>${x ? `<div class="d">${x}</div>` : ""}</div>`;
   $("#vue").innerHTML = `<div class="page dense">
     <div class="fil"><a href="#/accounts">Accounts</a></div>
-    <div class="titre"><div class="entete-compte">${iconFor(c.plateforme)}<div><h1>${esc(c.identifiant || c.id)}</h1><div class="sub">${esc(c.nom || "")} ${accountStatus(c)} ${whatToDo(c.statut)}${staleReading(c) ? `<span class="pill warn">Last update: ${agoText(c.dernier_releve)}</span>` : `<span class="muted">updated ${agoText(c.dernier_releve)}</span>`}</div></div></div><div class="actions">${accountCommentButton(c)}${hideButton(c, c.masque ? "<span>Show</span>" : "<span>Hide</span>")}<button type="button" class="btn" id="modifier-fiche">${PENCIL}<span>Edit</span></button>${link(c.url) ? `<a class="btn pri" href="${esc(link(c.url))}" target="_blank" rel="noopener">Open on ${esc(platformLabel(c.plateforme))} ↗</a>` : ""}</div></div>
+    <div class="titre"><div class="entete-compte">${iconFor(c.plateforme)}<div><h1>${esc(c.identifiant || c.id)}</h1><div class="sub">${esc(c.nom || "")} ${accountStatus(c)} ${whatToDo(c.statut)}${staleReading(c) ? `<span class="pill warn">Last update: ${agoText(c.dernier_releve)}</span>` : `<span class="muted">updated ${agoText(c.dernier_releve)}</span>`}</div></div></div><div class="actions">${accountCommentButton(c)}${hideButton(c, c.masque ? "<span>Show</span>" : "<span>Hide</span>")}<button type="button" class="btn" id="modifier-fiche">${PENCIL}<span>Edit</span></button>${link(c.url) ? `<a class="btn pri" href="${esc(link(c.url))}" target="_blank" rel="noopener">Open on ${esc(platformLabel(c.plateforme))} ${IC.ext}</a>` : ""}</div></div>
     ${c.masque ? `<div class="bande"><b>Hidden account:</b> out of the lists and the numbers, still in the risk alerts.</div>` : ""}
     ${d.alertes.length || d.alertes_ignorees.length ? `<section>${alertList(d.alertes, d.alertes_ignorees)}</section>` : ""}
     <div class="kpis kpis-4">
       ${kpi(nf(c.abonnes), "followers", c.delta7 && c.delta7.valeur ? `<span class="${c.delta7.valeur >= 0 ? "up" : "down"}">${sign(c.delta7.valeur)} since ${shortDate(c.delta7.depuis)}</span>` : "", c.abonnes_date ? `As of ${formatDate(c.abonnes_date)}` : "")}
       ${kpi(g7 ? "+" + compact(g7) : "0", "views gained in 7 d", `<span class="muted">${compact(c.vues_publications)} in total</span>`, `${nf(c.vues_publications)} views recorded on all its posts`)}
-      ${kpi(nf(c.nb_vivantes), "live posts", `<span class="muted">${nf(c.posts7)} in 7 d${nProg ? ` · ${nf(nProg)} scheduled` : ""}</span>${c.posts_hors_registre ? `<div class="down">${nf(c.posts_hors_registre)} missing from the records</div>` : ""}`, c.posts_plateforme != null ? `${nf(c.posts_plateforme)} on the platform as of ${shortDate(c.posts_plateforme_date)}` : "")}
+      ${kpi(nf(c.nb_vivantes), "live posts", `<span class="muted">${nf(c.posts7)} in 7 d${nProg ? `, ${nf(nProg)} scheduled` : ""}</span>${c.posts_hors_registre ? `<div class="down">${nf(c.posts_hors_registre)} missing from the records</div>` : ""}`, c.posts_plateforme != null ? `${nf(c.posts_plateforme)} on the platform as of ${shortDate(c.posts_plateforme_date)}` : "")}
       ${kpi(compact(c.likes), "account likes", c.sante ? `<span class="${HEALTHY_SET.test(c.sante) ? "up" : "down"}">Account check: ${esc(healthLabel(c.sante))}</span>` : "")}
     </div>
     <div class="deux">
       <section><div class="head"><h2>Followers</h2></div><div class="card graph">${curve(pts, "abonnes", "followers")}</div></section>
       <section class="infos"><div class="head"><h2>Details</h2></div><div class="card" id="fiche-compte"><dl>${info.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>${(BOARD.accountExtra || []).map(f => f(d)).join("")}
+      </div></section>
     </div>
-    <section><div class="head"><h2>Posts <span class="compte-n">${nf(d.publications.length)}</span></h2>${d.publications.length > 1 ? `<a href="${address("publications", {compte: [c.id]})}">Filter and sort →</a>` : ""}</div>${postTable(posts_list, false)}${everything ? "" : `<div class="plus"><a class="btn" href="${address("compte", {...r.q, _tout: ["posts"]}, r.id)}">Show all ${nf(d.publications.length)} posts</a></div>`}</section>
+    <section><div class="head"><h2>Posts <span class="compte-n">${nf(d.publications.length)}</span></h2>${d.publications.length > 1 ? `<a href="${address("publications", {compte: [c.id]})}">Filter and sort</a>` : ""}</div>${postTable(posts_list, false)}${everything ? "" : `<div class="plus"><a class="btn" href="${address("compte", {...r.q, _tout: ["posts"]}, r.id)}">Show all ${nf(d.publications.length)} posts</a></div>`}</section>
     ${pts.length ? `<section><div class="head"><h2>Updates</h2></div><div class="tab"><table class="cartes c-releves"><thead><tr><th>Date</th><th class="r">Followers</th><th class="r">Likes</th><th class="r">28-day views</th><th class="r">Posts</th><th>Account check</th><th>Source</th></tr></thead><tbody>${pts.slice().reverse().map(p => `<tr><td class="k-date">${formatDate(p.date)}</td><td class="r k-n" data-l="Followers">${nf(p.abonnes)}</td><td class="r k-n" data-l="Likes">${nf(p.likes)}</td><td class="r k-n" data-l="28-day views">${nf(p.vues_28j)}</td><td class="r k-n" data-l="Posts">${nf(p.nb_posts)}</td><td class="k-chk" data-l="Account check">${esc(healthLabel(p.sante) || "–")}</td><td class="muted k-src" data-l="Source">${esc(srcLab(p.source))}</td></tr>`).join("")}</tbody></table></div></section>` : ""}
   </div>`;
-  foldSections({"Updates": ["compte-releves", pts.length ? `${plur(pts.length, "update")} · latest ${shortDate(pts[pts.length - 1].date)}` : "", false]});
+  foldSections({"Updates": ["compte-releves", pts.length ? `${plur(pts.length, "update")}, latest ${shortDate(pts[pts.length - 1].date)}` : "", false]});
   clickableRows(); keepIgnored(); wireItems();
   $("#modifier-fiche").onclick = () => accountForm(c);
 }
@@ -793,7 +829,7 @@ async function projectsView() {
 function projectCard(p) {
   const accounts_list = p.nb_comptes ? p.apercu_comptes.map(c => `<a class="plat" href="#/account/${encodeURIComponent(c.id)}">${iconFor(c.plateforme)}${esc(c.identifiant || c.id)}</a>`).join("") + (p.nb_comptes > 6 ? `<a class="plat" href="${address("comptes", {projet: [p.id]})}">+ ${nf(p.nb_comptes - 6)}</a>` : "") : `<span class="muted petit-t">No account</span>`;
   const h = "#/project/" + encodeURIComponent(p.id);
-  return `<article class="card projet hoverable" data-go="${h}" style="--c:${esc(p.couleur || "")}">
+  return `<article class="card projet hoverable" data-go="${h}" style="--c:${esc(p.couleur || "var(--mut)")}">
     <h3><a href="${h}" title="${esc(p.description)}">${esc(p.nom)}</a>${p.statut !== "actif" ? pill(PROJECT_STATUS_ST, p.statut) : ""}${p.masque ? '<span class="pill idle">Hidden</span>' : ""}${projectHideButton(p, p.masque ? "<span>Show</span>" : "")}</h3>
     <div class="pj-c"><div><b>${p.gain7 ? "+" + compact(p.gain7) : "0"}</b><span>views in 7 d ${evol(p.gain7 || 0, p.gain7_prec || 0)}</span></div><div><b>${nf(p.abonnes)}</b><span>followers</span></div><div><b>${compact(p.vues)}</b><span>views in total</span></div><div><b>${dollars(p.cout_total || null)}</b><span>spent</span></div></div>
     ${progress(p)}<div class="plats">${accounts_list}</div>
@@ -813,7 +849,7 @@ function foldSections(folds) {
     const tmp = document.createElement("div");
     tmp.innerHTML = pli(key_name, h.innerHTML, resume_text || "", hLink ? hLink.outerHTML : "", "", opened);
     const det = tmp.firstElementChild; det.querySelector(".pli-c").append(...body.childNodes);
-    const under = head.querySelector(":scope > span.muted"); if (under) det.querySelector(".pli-r").innerHTML += (resume_text ? " · " : "") + under.innerHTML;
+    const under = head.querySelector(":scope > span.muted"); if (under) det.querySelector(".pli-r").innerHTML += (resume_text ? ", " : "") + under.innerHTML;
     sec.replaceChildren(det);
   });
   wireFolds();
@@ -825,7 +861,7 @@ async function projectView(r) {
   if (!p) { $("#vue").innerHTML = `<div class="page dense"><div class="fil"><a href="#/projects">Projects</a></div><div class="card vide">Project not found, or hidden. Hidden projects are in <a href="#/settings">Settings</a>.</div></div>`; return }
   const runDry = k => (p.sections || []).includes(k), o = (r.q.onglet || [""])[0];
   const [fm, idm] = await Promise.all([api("formats", {projet: p.id}).catch(e => ({formats: [], erreur: e})), runDry("idees") ? api("idees", {projet: p.id}).catch(e => ({groupes: [], total: 0, erreur: e})) : null]);
-  const links = (p.plateformes || []).filter(x => link(x.url)).map(x => `<a class="plat" href="${esc(link(x.url))}" target="_blank" rel="noopener">${iconFor(x.plateforme)}${esc(x.compte || platformLabel(x.plateforme))} ↗</a>`).join("");
+  const links = (p.plateformes || []).filter(x => link(x.url)).map(x => `<a class="plat" href="${esc(link(x.url))}" target="_blank" rel="noopener">${iconFor(x.plateforme)}${esc(x.compte || platformLabel(x.plateforme))} ${IC.ext}</a>`).join("");
   const err = (what, e) => `<div class="card vide">${what} unavailable: ${esc(e?.message || e)}. Reload the page to try again.</div>`;
   const head_part = projectHead(p, o, o ? "" : links + projectCommentButton(p) + projectHideButton(p, p.masque ? "<span>Show</span>" : "<span>Hide</span>"), o ? "" : `<div class="sub">${p.description ? `<details class="pli-n"><summary>About</summary><p>${esc(p.description)}</p></details>` : ""}${p.statut !== "actif" ? pill(PROJECT_STATUS_ST, p.statut) : ""}${p.masque ? ' <span class="pill idle">Hidden</span>' : ""}</div>`);
   const page = body => { $("#vue").innerHTML = `<div class="page dense pj-page">${head_part}${body}</div>` };
@@ -849,12 +885,12 @@ async function projectView(r) {
       <div class="sts">${[[address("publications", {projet: [p.id], tri: ["gain"]}), p.gain7 ? "+" + compact(p.gain7) : "0", "views in 7 d", evol(p.gain7 || 0, p.gain7_prec || 0)], [address("publications", {projet: [p.id], tri: ["vues"]}), compact(p.vues || 0), "views in total", "", `${nf(p.vues || 0)} views on all its accounts`],
         [address("comptes", {projet: [p.id]}), nf(p.abonnes), "followers"], [address("publications", {projet: [p.id], tri: ["likes"]}), compact(p.likes || 0), "likes"], [address("publications", {projet: [p.id], tri: ["partages"]}), compact(p.partages || 0), "shares"], [address("publications", {projet: [p.id], tri: ["favoris"]}), compact(p.favoris || 0), "saves"], [address("contenus", {projet: [p.id], tri: ["cout"]}), dollars(p.cout_total || null), "spent", "", "Spent on generation"]].map(st).join("")}</div>
       ${meil ? `<a class="pj-fmt" href="${styleAddr("formats", {projet: [p.id]})}">Best format: <b>${esc(meil.nom_en || meil.nom)}</b> ${scoreFmt(meil.score, meil.confiance)} <span class="muted">${(meil.score / 100).toLocaleString("en-GB", {maximumFractionDigits: 1})}× the usual views, ${plur(meil.score_n, "post")}</span></a>` : ""}</section>
-    <section><div class="head"><h2>Next 7 days</h2><a href="${address("calendrier", {projet: [p.id]})}">Calendar →</a></div>${nextWeek(cal.jours, names_list, [p.id])}</section>
-    <section><div class="head"><h2>Accounts</h2>${cps.total > cps.items.length ? `<a href="${address("comptes", {projet: [p.id]})}">All ${nf(cps.total)} accounts →</a>` : ""}</div>${cps.total ? accountTable(cps.items, {projet: false}) : `<div class="card vide">No account attached to this project.</div>`}
+    <section><div class="head"><h2>Next 7 days</h2><a href="${address("calendrier", {projet: [p.id]})}">Calendar</a></div>${nextWeek(cal.jours, names_list, [p.id])}</section>
+    <section><div class="head"><h2>Accounts</h2>${cps.total > cps.items.length ? `<a href="${address("comptes", {projet: [p.id]})}">All ${nf(cps.total)} accounts</a>` : ""}</div>${cps.total ? accountTable(cps.items, {projet: false}) : `<div class="card vide">No account attached to this project.</div>`}
     ${p.comptes_passes.length ? `<p class="pied-n">Also posted on accounts that have since moved to another project: ${p.comptes_passes.map(i => `<a href="#/account/${encodeURIComponent(i)}">${esc(i)}</a>`).join(", ")}.</p>` : ""}</section>
     ${(BOARD.projectSections || []).map(x => x.html(p)).join("")}
-    <section><div class="head"><h2>Most viewed</h2><a href="${address("publications", {projet: [p.id], tri: ["vues"]})}">All ${nf(posts_list.total)} posts →</a></div>${posts_list.items.length ? `<div class="affs affs-6">${posts_list.items.map(t => `<button type="button" class="aff" data-ct="${esc(keyOf(t))}" title="${esc(t.titre)} · ${esc(names_list[t.compte_id] || t.compte || "")} · posted ${shortDate(t.date_pub)}">${vig(t, "aff-i")}<span class="aff-n">${compact(t.vues)}</span><span class="aff-t">${esc(shortTitle(t.titre))}</span><span class="aff-m">${iconFor(t.plateforme)}<span>${esc(names_list[t.compte_id] || t.compte || "")}</span></span><span class="aff-s">${t.partages && t.vues ? `${(100 * t.partages / t.vues).toFixed(1)} % shared` : "&nbsp;"}</span></button>`).join("")}</div>` : `<div class="card vide">No post recorded.</div>`}</section>
-    <section><div class="head"><h2>Latest content</h2><a href="${address("contenus", {projet: [p.id]})}">All ${nf(cs.total)} in Library →</a></div>${cs.items.length ? contentGrid(cs.items, cs) : `<div class="card vide">No content yet.</div>`}</section>`);
+    <section><div class="head"><h2>Most viewed</h2><a href="${address("publications", {projet: [p.id], tri: ["vues"]})}">All ${nf(posts_list.total)} posts</a></div>${posts_list.items.length ? `<div class="affs affs-6">${posts_list.items.map(t => `<button type="button" class="aff" data-ct="${esc(keyOf(t))}" title="${esc(t.titre)}, ${esc(names_list[t.compte_id] || t.compte || "")}, posted ${shortDate(t.date_pub)}">${vig(t, "aff-i")}<span class="aff-n">${compact(t.vues)}</span><span class="aff-t">${esc(shortTitle(t.titre))}</span><span class="aff-m">${iconFor(t.plateforme)}<span>${esc(names_list[t.compte_id] || t.compte || "")}</span></span><span class="aff-s">${t.partages && t.vues ? `${(100 * t.partages / t.vues).toFixed(1)} % shared` : "&nbsp;"}</span></button>`).join("")}</div>` : `<div class="card vide">No post recorded.</div>`}</section>
+    <section><div class="head"><h2>Latest content</h2><a href="${address("contenus", {projet: [p.id]})}">All ${nf(cs.total)} in Library</a></div>${cs.items.length ? contentGrid(cs.items, cs) : `<div class="card vide">No content yet.</div>`}</section>`);
   wireItems(); clickableRows(); wireFolds(); wireContent();
   (BOARD.projectSections || []).forEach(x => x.run?.(p));
 }
@@ -869,8 +905,8 @@ function formatTable(m, pid) {
   const mx = Math.max(200, ...m.formats.map(f => f.score || 0)), X = v => Math.min(100, v / mx * 100).toFixed(1);
   const block = f => { const conf = CONF_FMT[f.confiance];
     const det = f.comptes.length ? `<div class="tab"><table class="cartes c-fm"><thead><tr><th>Account</th><th class="r">Score</th><th class="r">Posts</th><th class="r">Median views</th><th class="r">Range</th><th class="r">Likes / 100 views</th><th>Best</th></tr></thead><tbody>${f.comptes.map(c => `<tr><td class="k-cpt"><span class="muted">${esc(platformLabel(c.plateforme))}</span> ${shortName(c.compte)}</td><td class="r" data-l="Score">${scoreFmt(c.score, c.n < 3 ? "faible" : "")}</td><td class="r" data-l="Posts">${nf(c.n)}</td><td class="r" data-l="Median views"><b>${nf(c.vues_med)}</b>${c.ref ? ` <small class="muted" title="Usual views of this account (median of all its posts)">usual ${compact(Math.round(c.ref))}</small>` : ""}</td><td class="r" data-l="Range">${nf(c.vues_min)} – ${nf(c.vues_max)}</td><td class="r" data-l="Likes / 100 views">${c.likes_pour_100 == null ? "–" : c.likes_pour_100.toFixed(1)}</td><td class="k-best" data-l="Best">${esc(shortTitle(c.meilleur))} <span class="muted">(${nf(c.meilleur_vues)})</span></td></tr>`).join("")}</tbody></table></div>` : `<div class="muted petit-t">No post measured yet (3 days or older).</div>`;
-    return `<details class="fmt"><summary><span class="fmt-n"><b>${esc(f.nom_en || f.nom)}</b><small>${pill(ST_FORMAT, f.statut)}${conf && f.score != null ? `<span class="${conf[1] === "ok" ? "" : "muted"}">${conf[0]}</span>` : ""}</small></span><span class="fmt-b ${f.confiance === "faible" ? "pale" : ""}" aria-hidden="true">${f.score == null ? "" : `<i class="${f.score >= 150 ? "haut" : f.score >= 90 ? "moyen" : "bas"}" style="width:${X(f.score)}%"></i>`}<em style="left:${X(100)}%"></em></span>${scoreFmt(f.score, f.confiance)}<span class="fmt-m muted">${plur(f.score_n || 0, "post")}</span>${CHEV}</summary><div class="fmt-d"><div class="fmt-i muted">${nf(f.nb_contenus)} content · since ${formatDate(f.debut)} · <a href="${address("contenus", {projet: [pid], format_video: [f.id]})}">See its content →</a></div>${det}</div></details>` };
-  return `<div class="card fmts"><div class="fmt-leg"><span>Views against the usual views of the account (100 = as usual)</span><details class="intro"><summary title="How the score works" aria-label="How the score works">i</summary><div>${esc(SCORE_HELP)} Views at the latest reading, posts 3 days or older.</div></details></div>${m.formats.map(block).join("")}</div>`;
+    return `<details class="fmt"><summary><span class="fmt-n"><b>${esc(f.nom_en || f.nom)}</b><small>${pill(ST_FORMAT, f.statut)}${conf && f.score != null ? `<span class="${conf[1] === "ok" ? "" : "muted"}">${conf[0]}</span>` : ""}</small></span><span class="fmt-b ${f.confiance === "faible" ? "pale" : ""}" aria-hidden="true">${f.score == null ? "" : `<i class="${f.score >= 150 ? "haut" : f.score >= 90 ? "moyen" : "bas"}" style="width:${X(f.score)}%"></i>`}<em style="left:${X(100)}%"></em></span>${scoreFmt(f.score, f.confiance)}<span class="fmt-m muted">${plur(f.score_n || 0, "post")}</span>${CHEV}</summary><div class="fmt-d"><div class="fmt-i muted">${nf(f.nb_contenus)} content, since ${formatDate(f.debut)}, <a href="${address("contenus", {projet: [pid], format_video: [f.id]})}">See its content</a></div>${det}</div></details>` };
+  return `<div class="card fmts"><div class="fmt-leg"><span>Views against the usual views of the account (100 = as usual)</span><details class="intro"><summary title="How the score works" aria-label="How the score works">${IC.info}</summary><div>${esc(SCORE_HELP)} Views at the latest reading, posts 3 days or older.</div></details></div>${m.formats.map(block).join("")}</div>`;
 }
 
 const ART_ST = {...ST_FORMAT, "pilote": ["Pilot", "idle"]};
@@ -880,7 +916,7 @@ const mixAddr = (f, da, q = {}) => styleAddr("mix", {...q, format: f ? [f] : [],
 let PROJECT_ST = "";
 const sheetAddr = id => address("styles", {projet: PROJECT_ST ? [PROJECT_ST] : []}, id);
 const film = (src, n, cl = "", alt = "") => `<img class="film ${cl}" loading="lazy" alt="${esc(alt)}" src="/planche?${src.v ? "v=" + encodeURIComponent(src.v) : "c=" + encodeURIComponent(src.c)}&n=${n}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'film-vide',textContent:'No picture'}))">`;
-const projectDots = (S, ids) => ids.map(i => `<i class="dot" style="--c:${esc(S.projets[i]?.couleur || "")}" title="${esc(S.projets[i]?.nom || i)}"></i>`).join("");
+const projectDots = (S, ids) => ids.map(i => `<i class="dot" style="--c:${esc(S.projets[i]?.couleur || "var(--mut)")}" title="${esc(S.projets[i]?.nom || i)}"></i>`).join("");
  const artImages = (x, n = 6) => { const v = x.vignettes; if (!v.length) return `<span class="film-vide">Nothing made yet</span>`;
   const l = v.slice(0, n), k = Math.ceil((l[0].h ? 2 : n) / l.length);
   return l.map(i => film(i, k, "", i.t || "")).join("") };
@@ -939,7 +975,7 @@ const characterCard = (pid, c) => `<button type="button" class="cast-k" data-per
 function castStyles(S, pid, page) {
   const pids = pid ? [pid] : Object.keys(S.cast).filter(p => !S.projets[p]?.masque);
   if (!pids.some(p => S.cast[p]?.length)) return page(`<div class="card vide">No recurring characters for this project.</div>`);
-  page(pids.filter(p => S.cast[p]?.length).map(p => `<section>${pid ? "" : `<div class="head"><h2><i class="dot" style="--c:${esc(S.projets[p]?.couleur || "")}"></i> ${esc(S.projets[p]?.nom || p)} <span class="compte-n">${nf(S.cast[p].length)}</span></h2></div>`}<div class="cast-g">${S.cast[p].map(c => characterCard(p, c)).join("")}</div></section>`).join(""));
+  page(pids.filter(p => S.cast[p]?.length).map(p => `<section>${pid ? "" : `<div class="head"><h2><i class="dot" style="--c:${esc(S.projets[p]?.couleur || "var(--mut)")}"></i> ${esc(S.projets[p]?.nom || p)} <span class="compte-n">${nf(S.cast[p].length)}</span></h2></div>`}<div class="cast-g">${S.cast[p].map(c => characterCard(p, c)).join("")}</div></section>`).join(""));
   document.querySelectorAll("[data-perso]").forEach(b => b.onclick = () => { const [p, i] = [b.dataset.perso.slice(0, b.dataset.perso.lastIndexOf(":")), +b.dataset.perso.split(":").pop()]; openCharacter(S, p, S.cast[p].find(c => c.i === i), b) });
 }
 function openCharacter(S, pid, c, originText) {
@@ -975,7 +1011,7 @@ async function stylesView(r) {
   const qp = pid ? {projet: [pid]} : {};
   const nCast = (pid ? [pid] : Object.keys(S.cast || {}).filter(vis)).reduce((n, p) => n + (S.cast?.[p]?.length || 0), 0);
   const home = !!projectFor(r), tabs = (home ? subTabs : tabsList)([[styleAddr("", qp), "Art directions", das.length, !tab_name], ...(fmts.length || tab_name === "formats" ? [[styleAddr("formats", qp), "Formats", fmts.length, tab_name === "formats"]] : []), ...(nCast || tab_name === "cast" ? [[styleAddr("cast", qp), "Cast", nCast, tab_name === "cast"]] : []), [styleAddr("mix", qp), "Mix", toDo || null, tab_name === "mix"]], "Styles");
-  const chips = home ? "" : `<div class="o-pj st-pj" role="group" aria-label="Project">${tab_name === "mix" ? "" : `<a class="pjc ${pid ? "" : "on"}" href="${styleAddr(tab_name)}">All</a>`}${(tab_name === "formats" ? mixable : with_items).map(p => { const on = (tab_name === "mix" ? mixProject : pid) === p; return `<a class="pjc ${on ? "on" : ""}" ${on ? 'aria-current="true"' : ""} href="${styleAddr(tab_name, {projet: [p]})}"><i class="dot" style="--c:${esc(S.projets[p].couleur || "")}"></i>${esc(S.projets[p].nom)}</a>` }).join("")}</div>`;
+  const chips = home ? "" : `<div class="o-pj st-pj" role="group" aria-label="Project">${tab_name === "mix" ? "" : `<a class="pjc ${pid ? "" : "on"}" href="${styleAddr(tab_name)}">All</a>`}${(tab_name === "formats" ? mixable : with_items).map(p => { const on = (tab_name === "mix" ? mixProject : pid) === p; return `<a class="pjc ${on ? "on" : ""}" ${on ? 'aria-current="true"' : ""} href="${styleAddr(tab_name, {projet: [p]})}"><i class="dot" style="--c:${esc(S.projets[p].couleur || "var(--mut)")}"></i>${esc(S.projets[p].nom)}</a>` }).join("")}</div>`;
   const page = (body, rightSide = "") => { $("#vue").innerHTML = `<div class="page dense page-st">${headerRow(r, "styles", "Styles")}${home ? `<div class="st-outils">${tabs}${rightSide}</div>` : `${tabs}<div class="st-outils">${chips}${rightSide}</div>`}${body}</div>`; wireContent(); wireFlip();
     document.querySelectorAll(".st-pal i").forEach(i => i.onclick = e => { e.preventDefault(); e.stopPropagation(); location.hash = styleAddr("", {...qp, colour: [i.dataset.couleur]}) }) };
   SHEET_NAV = null;
@@ -994,11 +1030,11 @@ async function stylesView(r) {
     const seg = `<div class="seg seg-ic" role="group" aria-label="View">${[["cartes", "Pictures", IC.grille], ["scores", "Scores by account", IC.liste]].map(([v, l, ic]) => `<a class="${mode === v ? "on" : ""}" href="${styleAddr("formats", {...qp, vue: v === "cartes" ? [] : [v]})}" title="${l}" aria-label="${l}" ${mode === v ? 'aria-current="true"' : ""}>${ic}</a>`).join("")}</div>`;
     if (mode === "scores") {
       const ps = pid ? [pid] : with_items.filter(p => S.formats.some(f => f.projet === p)), ms = await Promise.all(ps.map(p => api("formats", {projet: p})));
-      return page(ps.map((p, i) => `<section>${pid ? "" : `<div class="head"><h2><i class="dot" style="--c:${esc(S.projets[p].couleur || "")}"></i> ${esc(S.projets[p].nom)}</h2></div>`}${formatTable(ms[i], p)}</section>`).join(""), seg);
+      return page(ps.map((p, i) => `<section>${pid ? "" : `<div class="head"><h2><i class="dot" style="--c:${esc(S.projets[p].couleur || "var(--mut)")}"></i> ${esc(S.projets[p].nom)}</h2></div>`}${formatTable(ms[i], p)}</section>`).join(""), seg);
     }
-    return page(fmts.length ? groups(fmts, formatCard) : `<div class="card vide">No format recorded for this project.</div>`, seg);
+    return page(fmts.length ? groups(fmts, formatCard) : `<div class="card vide">No format recorded for this project. <a href="${styleAddr("", qp)}">Browse art directions</a></div>`, seg);
   }
-  page((das.length ? groups(das, artCard, pid ? [] : S.da.filter(x => x.masque)) : `<div class="card vide">No art direction recorded for this project.</div>`));
+  page((das.length ? groups(das, artCard, pid ? [] : S.da.filter(x => x.masque)) : `<div class="card vide">No art direction recorded for this project. <a href="${styleAddr("formats", qp)}">Browse formats</a></div>`));
 }
  function styleSheet(S, id, r) {
   const isF = id.includes("/"), x = isF ? S.formats.find(f => f.cle === id) : S.da.find(a => a.id === id);
@@ -1007,7 +1043,7 @@ async function stylesView(r) {
   GT = x.nom;
   const neighbors = isF ? S.formats.filter(f => PROJECT_ST ? f.projet === PROJECT_ST : !f.masque) : S.da.filter(a => PROJECT_ST ? a.projets.includes(PROJECT_ST) : !a.masque);
   const ix = neighbors.indexOf(x), viewKey = a => isF ? a.cle : a.id, prec = neighbors[(ix - 1 + neighbors.length) % neighbors.length], next_one = neighbors[(ix + 1) % neighbors.length];
-  const strip = neighbors.length > 1 ? `<section><div class="head"><h2>All ${isF ? "formats" : "art directions"} <span class="compte-n">${nf(ix + 1)} / ${nf(neighbors.length)}</span></h2><span class="muted st-kbd" title="Keyboard"><kbd>←</kbd> <kbd>→</kbd> next · <kbd>Esc</kbd> back</span></div><nav class="st-bande" aria-label="All ${isF ? "formats" : "art directions"}">${neighbors.map(a => `<a href="${sheetAddr(viewKey(a))}" class="${a === x ? "on" : ""}" ${a === x ? 'aria-current="page"' : ""} title="${esc(a.nom)}"><span class="mix-h">${a.vignettes.length ? film(a.vignettes[0], 1) : ""}</span><span>${esc(a.nom)}</span></a>`).join("")}</nav></section>` : "";
+  const strip = neighbors.length > 1 ? `<section><div class="head"><h2>All ${isF ? "formats" : "art directions"} <span class="compte-n">${nf(ix + 1)} / ${nf(neighbors.length)}</span></h2><span class="muted st-kbd" title="Keyboard"><kbd>Left</kbd> <kbd>Right</kbd> next, <kbd>Esc</kbd> back</span></div><nav class="st-bande" aria-label="All ${isF ? "formats" : "art directions"}">${neighbors.map(a => `<a href="${sheetAddr(viewKey(a))}" class="${a === x ? "on" : ""}" ${a === x ? 'aria-current="page"' : ""} title="${esc(a.nom)}"><span class="mix-h">${a.vignettes.length ? film(a.vignettes[0], 1) : ""}</span><span>${esc(a.nom)}</span></a>`).join("")}</nav></section>` : "";
   const pjs = isF ? [x.projet] : x.projets, others = isF ? S.da : S.formats, mine = a => isF ? a.projets.includes(x.projet) : pjs.includes(a.projet);
   const pair = a => isF ? [x.cle, a.id] : [a.cle, x.id], tried = others.filter(a => (x.masque || !a.masque) && one_cell(S, ...pair(a)));
   tried.sort((a, b) => (one_cell(S, ...pair(b)).score ?? -1) - (one_cell(S, ...pair(a)).score ?? -1));
@@ -1016,7 +1052,7 @@ async function stylesView(r) {
   const g = l => `<div class="st-g${isF ? "" : " st-gf"}">${l.map(tile).join("")}</div>`;
   const what = isF ? "art direction" : "format", mas = k => S.projets[k.projet]?.masque;
   const N = 18, ct = c => { const inner = `${vig(c, "aff-i")}${c.vues != null ? `<span class="aff-n">${compact(c.vues)}</span>` : ""}<span class="aff-t">${esc(shortTitle(c.titre))}</span>`; return mas(c) ? `<span class="aff" title="${esc(c.titre)}">${inner}</span>` : `<button type="button" class="aff" data-ct="${esc(keyOf(c))}" title="${esc(c.titre)}">${inner}</button>` };
-  $("#vue").innerHTML = `<div class="page dense page-st">${thread}<div class="titre"><div><h1>${esc(x.nom)}</h1><div class="sub">${pjs.map(p => `<span class="st-pjn"><i class="dot" style="--c:${esc(S.projets[p]?.couleur || "")}"></i>${esc(S.projets[p]?.nom || p)}</span>`).join("")}${pill(ART_ST, x.statut)}</div></div><div class="actions"><a class="btn pri" href="${mixAddr(isF ? x.cle : "", isF ? "" : x.id, {projet: [PROJECT_ST || pjs.find(p => !S.projets[p]?.masque) || pjs[0]]})}">Mix it</a></div></div>
+  $("#vue").innerHTML = `<div class="page dense page-st">${thread}<div class="titre"><div><h1>${esc(x.nom)}</h1><div class="sub">${pjs.map(p => `<span class="st-pjn"><i class="dot" style="--c:${esc(S.projets[p]?.couleur || "var(--mut)")}"></i>${esc(S.projets[p]?.nom || p)}</span>`).join("")}${pill(ART_ST, x.statut)}</div></div><div class="actions"><a class="btn pri" href="${mixAddr(isF ? x.cle : "", isF ? "" : x.id, {projet: [PROJECT_ST || pjs.find(p => !S.projets[p]?.masque) || pjs[0]]})}">Mix it</a></div></div>
     <section class="card st-fiche"><div class="st-grand">${isF ? filmFormat(x) : artImages(x, 6)}</div>
       ${isF ? formatStep(x) : x.look ? `<p class="st-look">${esc(x.look)}</p>` : ""}
       ${!isF && x.palette?.length ? `<div class="st-palf"><span class="muted">Palette</span>${x.palette.map(h => `<a class="st-sw" style="--p:#${esc(h)}" href="${styleAddr("", {...(PROJECT_ST ? {projet: [PROJECT_ST]} : {}), colour: [h]})}" title="Styles closest to #${esc(h)}" aria-label="Styles closest to colour #${esc(h)}"></a>`).join("")}</div>` : ""}
@@ -1051,11 +1087,11 @@ function mixStyles(S, r, pid, page) {
     : c ? `<div class="mix-v"><span class="muted">Tried ${plur(c.n, "time")}</span>${scoreLabel(c)}</div><div class="mix-vig">${c.contenus.slice(0, 4).map(k => `<button type="button" data-ct="${esc(keyOf(k))}" title="${esc(k.titre)}">${vig(k, "vg")}</button>`).join("")}</div>`
     : `<div class="mix-v"><span class="pill neuf">Never tried</span>${proposed ? '<span class="muted" title="The two best sure scores of the project never used together">suggested</span>' : ""}</div>`;
   const set_aside = (k, l, x, im) => `<div class="mix-cote"><button type="button" class="mix-choix" data-choix="${k}" aria-haspopup="menu" title="Change the ${l.toLowerCase()}"><small>${l}</small><b>${esc(x.nom)}${CHEV}</b></button><a class="st-im${k === "f" && (f.film || !f.ref) ? " st-film" : ""}" href="${sheetAddr(k === "f" ? x.cle : x.id)}" title="Open ${esc(x.nom)}">${im}</a></div>`;
-  const panel = `<aside class="card mix-pan" id="mix-pan">${set_aside("f", "Format", f, filmFormat(f))}${formatStep(f)}<div class="mix-x" aria-hidden="true">×</div>${set_aside("da", "Art direction", da, artImages(da))}${da.look ? `<p class="st-l">${esc(da.look)}</p>` : ""}${taken}
+  const panel = `<aside class="card mix-pan" id="mix-pan">${set_aside("f", "Format", f, filmFormat(f))}${formatStep(f)}<div class="mix-x" aria-hidden="true">${IC.plus}</div>${set_aside("da", "Art direction", da, artImages(da))}${da.look ? `<p class="st-l">${esc(da.look)}</p>` : ""}${taken}
     <div class="mix-act"><button type="button" class="btn ${e ? "" : "pri"}" id="mix-essai">${e ? "Remove from tests" : c ? "Test again" : "Add to tests"}</button><button type="button" class="btn" id="mix-brief">Copy brief</button></div></aside>`;
   const cel = (f, x) => { const c = one_cell(S, f.cle, x.id), e = trialOf(S, f.cle, x.id), sel = f.cle === F.cle && x.id === D.id;
     const cl = e ? "prevu" : c ? (c.score == null ? "nul" : c.score >= 150 ? "haut" : c.score >= 90 ? "moyen" : "bas") + (c.confiance === "faible" ? " pale" : "") : "vide";
-    const t = `${f.nom} × ${x.nom}: ${e ? "to test" : c ? `${nf(c.n)} made, ${c.score == null ? "no score yet" : "score " + nf(c.score)}` : "never tried"}`;
+    const t = `${f.nom} with ${x.nom}: ${e ? "to test" : c ? `${nf(c.n)} made, ${c.score == null ? "no score yet" : "score " + nf(c.score)}` : "never tried"}`;
     return `<td><button type="button" class="mix-b ${cl}${sel ? " sel" : ""}" data-f="${esc(f.cle)}" data-da="${esc(x.id)}" aria-pressed="${sel}" title="${esc(t)}" aria-label="${esc(t)}">${e ? "<b>Test</b>" : c ? `<b>${c.score == null ? "–" : nf(c.score)}</b><small>${nf(c.n)}</small>` : "+"}</button></td>` };
   const F = f, D = da;
   const draw_one = fmts.filter(g => ALIVE_SET.includes(g.statut)).flatMap(g => col.filter(x => ALIVE_SET.includes(x.statut) && free(g, x)).map(x => [g, x]));
@@ -1111,10 +1147,10 @@ function musicList(m, pid) {
   const row = e => {
     const [lib, cl] = MUSIC_SOURCES[e.source] || [e.source, "idle"];
     const ou = e.utilise.length > 3 ? `${e.utilise.slice(0, 3).map(esc).join(", ")} +${e.utilise.length - 3}` : e.utilise.map(esc).join(", ");
-    const info = e.source === "generated" ? [e.modele.replace(/^google\//, ""), e.cout != null ? dollars(e.cout) : ""] : e.source === "library" ? [e.titre && e.auteur ? `${e.titre} · ${e.auteur}` : e.titre || e.auteur, e.licence] : e.source === "edit" ? [`of ${e.parent}`] : [];
+    const info = e.source === "generated" ? [e.modele.replace(/^google\//, ""), e.cout != null ? dollars(e.cout) : ""] : e.source === "library" ? [e.titre && e.auteur ? `${e.titre}, ${e.auteur}` : e.titre || e.auteur, e.licence] : e.source === "edit" ? [`of ${e.parent}`] : [];
     if (e.versions > 1) info.push(`${e.versions} versions`);
-    const detail = e.prompt || e.page ? `<div class="idl-d">${e.prompt ? `<p>${esc(e.prompt)}</p>` : ""}${link(e.page) ? `<small><a href="${esc(link(e.page))}" target="_blank" rel="noopener">Source page ↗</a></small>` : ""}</div>` : "";
-    return `<div class="mus"><div class="mus-l"><b title="${esc(e.nom)}">${esc(e.nom)}</b>${e.source === "generated" ? "" : `<span class="pill ${cl}">${lib}</span>`}${e.duree ? `<span class="muted">${durationText(e.duree)}</span>` : ""}<span class="muted mus-i">${info.filter(Boolean).map(esc).join(" · ")}</span><span class="muted mus-u" title="Used in: ${esc(e.utilise.join(", "))}">${ou}</span></div>
+    const detail = e.prompt || e.page ? `<div class="idl-d">${e.prompt ? `<p>${esc(e.prompt)}</p>` : ""}${link(e.page) ? `<small><a href="${esc(link(e.page))}" target="_blank" rel="noopener">Source page ${IC.ext}</a></small>` : ""}</div>` : "";
+    return `<div class="mus"><div class="mus-l"><b title="${esc(e.nom)}">${esc(e.nom)}</b>${e.source === "generated" ? "" : `<span class="pill ${cl}">${lib}</span>`}${e.duree ? `<span class="muted">${durationText(e.duree)}</span>` : ""}<span class="muted mus-i">${info.filter(Boolean).map(esc).join(", ")}</span><span class="muted mus-u" title="Used in: ${esc(e.utilise.join(", "))}">${ou}</span></div>
       <audio controls preload="none" src="/audio?p=${encodeURIComponent(pid)}&id=${encodeURIComponent(e.id)}"></audio>${detail ? `<details class="pli-mus"><summary>Prompt</summary>${detail}</details>` : ""}</div>`;
   };
   const gen = m.items.filter(e => e.source === "generated"), others = m.items.filter(e => e.source !== "generated");
@@ -1125,7 +1161,7 @@ function musicList(m, pid) {
   if (!m.items.length) return `<div class="card vide">No LoRA yet. Add a line to commun/lora/loras.tsv.</div>`;
   return m.items.map(l => `<section class="card lora"><div class="head"><h2>${esc(l.nom || l.fichier)}</h2><span class="pill ${/use/i.test(l.statut) ? "ok" : "idle"}">${esc(l.statut || "")}</span></div>
     <dl class="lora-d"><dt>Trigger</dt><dd><code>${esc(l.declencheur)}</code></dd><dt>Model</dt><dd>${esc(l.modele)}</dd><dt>File</dt><dd><code>${esc(l.fichier)}</code>${l.present ? "" : ' <span class="pill warn">Missing</span>'}</dd>
-      <dt>Training</dt><dd>${nf(+l.pas)} steps · ${nf(+l.images)} images · ${dollars(+l.cout)} · ${esc(l.date)}</dd></dl>
+      <dt>Training</dt><dd>${nf(+l.pas)} steps, ${nf(+l.images)} images, ${dollars(+l.cout)}, ${esc(l.date)}</dd></dl>
     ${l.note ? `<p class="muted">${esc(l.note)}</p>` : ""}
     <div class="lora-ex">${l.exemples.map(n => `<a href="/lora-image?p=${encodeURIComponent(pid)}&n=${encodeURIComponent(n)}" target="_blank" rel="noopener"><img loading="lazy" src="/lora-image?p=${encodeURIComponent(pid)}&n=${encodeURIComponent(n)}" alt="${esc(n)}"></a>`).join("")}</div></section>`).join("");
 }
@@ -1134,7 +1170,7 @@ function musicList(m, pid) {
 function ideaList(m) {
   if (!m.total) return `<div class="card vide">No idea kept yet. Add a line to idees-retenues.tsv in the project folder.</div>`;
   const priority = n => n === "1" ? '<span class="prio p1" title="Priority 1: do first">First</span>' : n === "2" ? '<span class="prio p2" title="Priority 2">Next</span>' : '<span class="prio p3" title="Priority 3: later">Later</span>';
-  const row = i => `<details class="idl"><summary>${priority(i.priorite)}<b>${esc(i.titre)}</b><span class="idl-f muted">${esc(i.format)}</span><span class="pill ${IDEA_ST(i.statut)}">${esc(i.statut)}</span>${CHEV}</summary><div class="idl-d"><p>${esc(i.pitch)}</p><small class="muted">${esc(i.source)}${i.doc ? ` · <code>${esc(i.doc)}</code>` : ""}</small></div></details>`;
+  const row = i => `<details class="idl"><summary>${priority(i.priorite)}<b>${esc(i.titre)}</b><span class="idl-f muted">${esc(i.format)}</span><span class="pill ${IDEA_ST(i.statut)}">${esc(i.statut)}</span>${CHEV}</summary><div class="idl-d"><p>${esc(i.pitch)}</p><small class="muted">${esc(i.source)}${i.doc ? `, <code>${esc(i.doc)}</code>` : ""}</small></div></details>`;
   return m.groupes.map(g => `<section><div class="head"><h2>${esc(g.nom)} <span class="compte-n">${nf(g.items.length)}</span></h2></div><div class="card idls">${g.items.map(row).join("")}</div></section>`).join("");
 }
 
@@ -1144,7 +1180,7 @@ function ideaList(m) {
   const lib = STATE_LABELS[c.etat] || c.etat, when_at = c.date_pub ? shortDate(c.date_pub) + (c.heure_pub ? " " + esc(c.heure_pub) : "") : "";
   const val = c.etat === "publiée" ? (c.vues == null ? "–" : compact(c.vues)) : c.etat === "programmée" ? (c.date_pub ? shortDate(c.date_pub) : "–") : lib;
   const under = c.etat === "publiée" ? (c.vues == null ? "no numbers" : "") : c.etat === "programmée" ? (c.heure_pub || "scheduled") : when_at;
-  const t = `${lib}${when_at ? " · " + when_at : ""}${c.vues != null ? ` · ${nf(c.vues)} views` : ""}${c.refait ? " · remake " + c.contenu : ""}`;
+  const t = `${lib}${when_at ? ", " + when_at : ""}${c.vues != null ? `, ${nf(c.vues)} views` : ""}${c.refait ? ", remake " + c.contenu : ""}`;
   const body = `<b>${val}</b>${under || c.refait ? `<small>${esc(under)}${c.refait ? " R" : ""}</small>` : ""}`;
   return `<td class="mx-c mx-${POST_STATE[c.etat] || "idle"}" title="${esc(t)}">${link(c.url) ? `<a href="${esc(link(c.url))}" target="_blank" rel="noopener" data-stop>${body}</a>` : `<span>${body}</span>`}</td>`;
 }
@@ -1154,7 +1190,7 @@ function catchupMatrix(everything, hidden_set = false) {
   const t = hidden_set ? everything.total_tout : m.total, fr = m.colonnes.filter(c => c.langue === "fr").length, tot = (t["publiée"] || 0) + (t["programmée"] || 0) + (t.a_faire || 0) || 1;
   const head_part = m.colonnes.map((c, i) => `<th class="mx-h${i === fr ? " mx-sep" : ""}">${iconFor(c.plateforme)}<span title="${esc(c.nom)}">${esc(c.nom)}</span>${i === 0 ? '<small>source</small>' : ""}</th>`).join("");
   const rows_list = m.lignes.map(l => `<tr><th class="mx-ep" scope="row"><div class="mx-l"><span class="mx-n">${l.ordre}</span><div><button type="button" class="mx-t" data-mx="${esc(m.projet + ":" + l.contenu)}" title="Open the content sheet: ${esc(l.titre)}">${esc(shortTitle(l.titre))}</button>${l.en ? `<small>EN ${esc(l.en)}</small>` : ""}</div></div></th>${l.cases.map((c, i) => catchupCell(c, m.colonnes[i]).replace('class="mx-c', i === fr ? 'class="mx-sep mx-c' : 'class="mx-c')).join("")}</tr>`).join("");
-  return `<div class="card mx-tete"><div class="av"><div class="av-b" aria-hidden="true"><i class="ok" style="flex:${t["publiée"] || 0}"></i><i class="prog" style="flex:${t["programmée"] || 0}"></i><i class="vide" style="flex:${t.a_faire || 0}"></i></div><div class="av-l"><span><i class="pt ok"></i><b>${nf(t["publiée"])}</b> posted</span><span><i class="pt prog"></i><b>${nf(t["programmée"])}</b> scheduled</span><span><i class="pt vide"></i><b>${nf(t.a_faire)}</b> to do</span><span class="muted">${nf(Math.round(100 * (t["publiée"] || 0) / tot))} % done · best episodes first · R = remake</span>${nc ? `<button type="button" class="btn ghost petit" id="mx-caches" aria-pressed="${hidden_set}">${hidden_set ? "Hide" : "Show"} ${plur(nc, "hidden account")}</button>` : ""}</div></div></div>
+  return `<div class="card mx-tete"><div class="av"><div class="av-b" aria-hidden="true"><i class="ok" style="flex:${t["publiée"] || 0}"></i><i class="prog" style="flex:${t["programmée"] || 0}"></i><i class="vide" style="flex:${t.a_faire || 0}"></i></div><div class="av-l"><span><i class="pt ok"></i><b>${nf(t["publiée"])}</b> posted</span><span><i class="pt prog"></i><b>${nf(t["programmée"])}</b> scheduled</span><span><i class="pt vide"></i><b>${nf(t.a_faire)}</b> to do</span><span class="muted">${nf(Math.round(100 * (t["publiée"] || 0) / tot))} % done, best episodes first, R = remake</span>${nc ? `<button type="button" class="btn ghost petit" id="mx-caches" aria-pressed="${hidden_set}">${hidden_set ? "Hide" : "Show"} ${plur(nc, "hidden account")}</button>` : ""}</div></div></div>
     <div class="tab mx" style="--mxn:${m.colonnes.length}"><table class="matrice"><colgroup><col class="mx-col-ep">${m.colonnes.map(() => "<col>").join("")}</colgroup><thead><tr><th class="mx-ep">Episode</th>${fr ? `<th colspan="${fr}" class="mx-g">French</th>` : ""}${m.colonnes.length > fr ? `<th colspan="${m.colonnes.length - fr}" class="mx-g mx-sep">English </th>` : ""}</tr><tr><th class="mx-ep"></th>${head_part}</tr></thead><tbody>${rows_list}</tbody></table></div>`;
 }
 
@@ -1169,7 +1205,7 @@ async function contentsView(r) {
   PJ = d.projets; nav("contenus");
   const E = steps("statut", Object.keys(CONTENT_ST), CONTENT_ST, d, q, "contenus", "Content by status");
   const O = outils({vue: "contenus", q, d, projets: projectFor(r) ? false : undefined, place: "Search a title…", garder: ["statut"], lot: true, groupes: [["compte", "Account", v => accountLabel(v, d)], ["plateforme", "Platform", v => v === NONE_VALUE ? "Not posted" : platformLabel(v)], ["type", "Type", typeLab], ["origine", "Origin", v => v === "importé" ? "Imported from the platform" : "Made in our projects"], ["format_video", "Video format", v => v === NONE_VALUE ? "No format" : (d.noms_formats?.[v] || v)]],
-    tri: {def: "recent", options: [["recent", "Most recent"], ["gain", "Most views gained (7 d)"], ["vues", "Most viewed (all time)"], ["cout", "Most expensive"], ["titre", "Title (A → Z)"]]},
+    tri: {def: "recent", options: [["recent", "Most recent"], ["gain", "Most views gained (7 d)"], ["vues", "Most viewed (all time)"], ["cout", "Most expensive"], ["titre", "Title (A to Z)"]]},
     vues: {cle: "vue", def: mode, memo: "vue", options: [["grille", "Thumbnails", IC.grille], ["liste", "Table", IC.liste]]}});
   $("#vue").innerHTML = `<div class="page dense">${headerRow(r, "contenus", "Library")}${libraryTabs("contenus", q, d.total, null, !!projectFor(r))}${E.html}${O.html}
     ${d.total ? (mode === "liste" ? contentList(d.items, d) : contentGrid(d.items, d)) : `<div class="card vide">No content matches. <a href="#/content">Show everything</a></div>`}
@@ -1183,12 +1219,12 @@ function contentGrid(items, d) {
     return `<div class="item" data-c="${esc(keyOf(c))}">
     <div class="vign">${selectCell(selectContent(c), c.titre)}${vig(c, "vign-i")}${c.importe ? `<span class="importe" title="${esc(IMPORTED_HELP)}" aria-label="Imported">${stroke('<path d="M12 4v10M8 10.5l4 4 4-4M5 19h14"/>')}</span>` : ""}${c.vues != null ? `<div class="vues" title="${nf(c.vues)} views on all its posts">${IC.jouer}${compact(c.vues)}${c.gain7 && c.gain7 < c.vues ? ` <span class="g7" title="Views gained in the last 7 days">+${compact(c.gain7)}</span>` : ""}</div>` : ""}</div>
     <div class="corps"><button type="button" class="t" title="${esc(c.titre)}">${esc(shortTitle(c.titre))}</button>
-    <div class="m"><i class="dot" style="--c:${esc(pj.couleur || "")}" title="${esc(pj.nom || c.projet)} · ${esc(typeLab(c.type))}"></i><span class="sr">${esc(pj.nom || c.projet)}, ${esc(typeLab(c.type))}</span>${[...new Set(c.publications || [])].map(iconFor).join("")}<span class="d ${c.statut === "programmée" ? "prog" : ""}">${byHand(c)}${contentStatus(c, pub || c.statut === "programmée")}${pub || c.statut === "programmée" ? cardDate(c) : ""}</span></div></div></div>` }).join("")}</div>`;
+    <div class="m"><i class="dot" style="--c:${esc(pj.couleur || "var(--mut)")}" title="${esc(pj.nom || c.projet)}, ${esc(typeLab(c.type))}"></i><span class="sr">${esc(pj.nom || c.projet)}, ${esc(typeLab(c.type))}</span>${[...new Set(c.publications || [])].map(iconFor).join("")}<span class="d ${c.statut === "programmée" ? "prog" : ""}">${byHand(c)}${contentStatus(c, pub || c.statut === "programmée")}${pub || c.statut === "programmée" ? cardDate(c) : ""}</span></div></div></div>` }).join("")}</div>`;
 }
 function contentList(items, d) {
   const cost = items.some(c => c.cout != null);
   return `<div class="tab"><table class="cartes c-contenus"><thead><tr><th></th><th>Title</th><th>Type</th><th>Accounts</th><th class="r">Views</th>${cost ? '<th class="r">Cost</th>' : ""}<th>Date</th><th>Status</th></tr></thead><tbody>${items.map(c => `<tr data-c="${esc(keyOf(c))}" tabindex="0">
-    <td class="k-img">${selectCell(selectContent(c), c.titre)}${vig(c, "mini")}</td><td class="k-t">${titleHtml(c.titre, "tt")}<span class="sous"><i class="dot" style="--c:${esc(d.projets[c.projet]?.couleur || "")}"></i>${esc(d.projets[c.projet]?.nom || c.projet)}</span></td>
+    <td class="k-img">${selectCell(selectContent(c), c.titre)}${vig(c, "mini")}</td><td class="k-t">${titleHtml(c.titre, "tt")}<span class="sous"><i class="dot" style="--c:${esc(d.projets[c.projet]?.couleur || "var(--mut)")}"></i>${esc(d.projets[c.projet]?.nom || c.projet)}</span></td>
     <td class="k-type">${esc(typeLab(c.type))}</td><td class="k-cpts" data-l="Accounts" title="${esc((c.comptes || []).map(i => d.noms_comptes[i] || i).join(", "))}">${(c.publications || []).length ? [...new Set(c.publications)].map(iconFor).join(" ") + ` <span class="muted">${(c.comptes || []).map(i => esc(d.noms_comptes[i] || i)).filter((x, i, a) => a.indexOf(x) === i).join(", ")}</span>` : '<span class="muted">–</span>'}</td><td class="r k-n" data-l="Views"><b>${compact(c.vues)}</b>${c.gain7 && c.gain7 < c.vues ? `<small class="up gain" title="Views gained in the last 7 days">+${compact(c.gain7)}</small>` : ""}</td>${cost ? `<td class="r k-n" data-l="Cost">${dollars(c.cout)}</td>` : ""}<td class="k-date nw">${cardDate(c)}</td><td class="nw k-st">${contentStatus(c, c.statut === "publiée" && !c.statut_manuel)}${byHand(c)}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
@@ -1294,15 +1330,15 @@ async function open_it(k, refresh) {
   const media = !c.rendu ? `<div class="muted" style="padding:40px;text-align:center">No render yet</div>` : c.rendu.endsWith(".mp4") ? `<video controls preload="metadata" playsinline poster="/miniature?c=${ck}" src="/media?c=${ck}"></video>` : `<img alt="" src="/media?c=${ck}">`;
   const stale = (p, k) => { const d = (p.dates_stats || {})[k]; return d && p.date_releve && d < p.date_releve ? d : ""; };
   const stat = (l, v, p, k) => v == null ? "" : `<span>${l} <b>${nf(v)}</b>${stale(p, k) ? ` <span class="muted">from ${shortDate(stale(p, k))}</span>` : ""}</span>`;
-  $("#fiche").innerHTML = `<button class="btn ghost fermer" aria-label="Close">✕</button><div class="fiche"><div class="media">${media}</div><div class="info">
-    <div style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mut);flex-wrap:wrap"><i class="dot" style="--c:${esc(pj.couleur || "")}"></i>${esc(pj.nom || c.projet)} · ${esc(typeLab(c.type))} · Status ${contentStatus(c)}${c.statut_manuel ? `<span class="main" title="Automatic: ${esc((CONTENT_ST[c.statut_auto] || [c.statut_auto])[0])}">by hand</span>` : ""}</div>
+  $("#fiche").innerHTML = `<button class="btn ghost fermer" aria-label="Close">${IC.non}</button><div class="fiche"><div class="media">${media}</div><div class="info">
+    <div style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mut);flex-wrap:wrap"><i class="dot" style="--c:${esc(pj.couleur || "var(--mut)")}"></i>${esc(pj.nom || c.projet)}, ${esc(typeLab(c.type))}, Status ${contentStatus(c)}${c.statut_manuel ? `<span class="main" title="Automatic: ${esc((CONTENT_ST[c.statut_auto] || [c.statut_auto])[0])}">by hand</span>` : ""}</div>
     <div class="titre-ed" id="titre-ed"><h2>${esc(c.titre)}</h2><button type="button" class="btn ghost petit" id="renommer" title="Change the title shown on the board (the file does not change)">${PENCIL}<span>Rename</span></button></div>
     ${c.titre_manuel ? `<div class="muted" style="font-size:12.5px">File title: ${esc(c.titre_auto)}</div>` : ""}
     <div class="note-ed" id="note-ed">${c.note ? `<p class="note-c">${esc(c.note)}</p>` : ""}<button type="button" class="btn ghost petit" id="noter">${PENCIL}<span>${c.note ? "Edit note" : "Add a note"}</span></button></div>
     <h3 class="f-h">Posts</h3>
-    <div class="pubs">${d.publications.length ? d.publications.map(p => `<div class="pub"><div class="l1">${iconFor(p.plateforme)}${p.compte_id ? `<a href="#/account/${encodeURIComponent(p.compte_id)}" data-fermer>${esc(names_list[p.compte_id] || p.compte_id)}</a>` : esc(p.compte)} ${postState(p)}${link(p.url) ? ` <a href="${esc(link(p.url))}" target="_blank" rel="noopener" style="margin-left:auto" title="View the post on ${esc(platformLabel(p.plateforme))}"><span class="hors-tel">Open</span><span class="sur-tel">View on ${esc(platformLabel(p.plateforme))}</span> ↗</a>` : ""}</div>
+    <div class="pubs">${d.publications.length ? d.publications.map(p => `<div class="pub"><div class="l1">${iconFor(p.plateforme)}${p.compte_id ? `<a href="#/account/${encodeURIComponent(p.compte_id)}" data-fermer>${esc(names_list[p.compte_id] || p.compte_id)}</a>` : esc(p.compte)} ${postState(p)}${link(p.url) ? ` <a href="${esc(link(p.url))}" target="_blank" rel="noopener" style="margin-left:auto" title="View the post on ${esc(platformLabel(p.plateforme))}"><span class="hors-tel">Open</span><span class="sur-tel">View on ${esc(platformLabel(p.plateforme))}</span> ${IC.ext}</a>` : ""}</div>
       <div class="stats">${stat("Views", p.vues, p, "vues")}${stat("Likes", p.likes, p, "likes")}${stat("Comments", p.commentaires, p, "commentaires")}${stat("Saves", p.favoris, p, "favoris")}${stat("Shares", p.partages, p, "partages")}${stat("Followers gained", p.abonnes, p, "abonnes")}</div>
-      <div class="muted f-q" title="Source: ${esc(srcLab(p.source))}">${postWhen(p)}${p.auto ? " (scheduled, switched to live at the planned time)" : ""}${p.date_releve ? ` · numbers as of ${formatDate(p.date_releve)}` : " · numbers not updated yet"}</div>${p.note ? `<div class="muted f-q">${esc(p.note)}</div>` : ""}</div>`).join("") : `<div class="muted" style="font-size:13.5px">Not posted yet.</div>`}</div>
+      <div class="muted f-q" title="Source: ${esc(srcLab(p.source))}">${postWhen(p)}${p.auto ? " (scheduled, switched to live at the planned time)" : ""}${p.date_releve ? `, numbers as of ${formatDate(p.date_releve)}` : ", numbers not updated yet"}</div>${p.note ? `<div class="muted f-q">${esc(p.note)}</div>` : ""}</div>`).join("") : `<div class="muted" style="font-size:13.5px">Not posted yet.</div>`}</div>
     ${d.scripts && d.scripts.length ? `<div class="f-scr">${d.scripts.map(x => `<a class="btn petit" href="${address("script", {}, x.id)}" data-fermer title="${esc(x.nom)}">${ICN.scripts}Script ${SCRIPT_LANGS[x.langue] || x.langue} <span class="muted">${nf(x.mots)} words</span></a>`).join("")}</div>` : ""}
     <details class="f-plus"><summary>File details</summary><dl><dt>Folder</dt><dd>${c.dossier ? `<code>${esc(c.dossier)}</code>` : `<span class="muted">${IMPORTED_HELP}${c.source_import ? ` Source: ${esc(srcLab(c.source_import))}.` : ""}</span>`}</dd><dt>Render</dt><dd>${c.rendu ? `<code>${esc(c.rendu)}</code>` : "–"}${c.nb_rendus > 1 ? ` <span class="muted">(${c.nb_rendus} versions)</span>` : ""}</dd>
       <dt>Started on</dt><dd>${formatDate(c.date)}</dd>${c.cout != null ? `<dt>Spent</dt><dd>${dollars(c.cout)}</dd>` : ""}${c.duree ? `<dt>Planned length</dt><dd>${esc(c.duree)} s</dd>` : ""}${c.format ? `<dt>Format</dt><dd>${esc(formatLabel(c.format))}</dd>` : ""}</dl></details></div></div>`;
@@ -1398,7 +1434,7 @@ async function guidesView(r) {
     : txt ? `<div class="res-n muted">${plur(d.guides.length, "guide")}, most relevant first</div><div class="card gls">${d.guides.map(g => guideRow(g, txt)).join("")}</div>`
     : `<div class="themes">${byTheme.map(({t, gs}) => `<section class="card theme-g"><h2 title="${esc(t.description || "")}">${esc(t.nom)}</h2><div class="gls">${gs.map(g => guideRow(g)).join("")}</div></section>`).join("")}</div>`;
   const faq = txt || q.plateforme ? "" : `<div class="faq">${FAQ.map(([id, l]) => `<a class="faq-q" href="#/guide/${id}">${esc(l)}</a>`).join("")}</div>`;
-  $("#vue").innerHTML = `<div class="page dense"><div class="titre"><h1>Guides</h1><div class="actions"><span class="muted petit-t">Research of ${formatDate(d.date)}</span><details class="intro"><summary title="Levels of evidence" aria-label="Levels of evidence">i</summary><div><b>Levels of evidence</b><div class="legende-niv">${Object.entries(LEVELS).filter(([k]) => ["vérifié", "annoncé", "disputé", "déduit", "non trouvé"].includes(k)).map(([, [l, c, t]]) => `<span><span class="pill niv ${c}">${l}</span> ${t[0].toLowerCase() + t.slice(1)}</span>`).join("")}</div></div></details></div></div>
+  $("#vue").innerHTML = `<div class="page dense"><div class="titre"><h1>Guides</h1><div class="actions">${isDate(d.date) ? `<span class="muted petit-t">Research of ${formatDate(d.date)}</span>` : ""}<details class="intro intro-text"><summary title="Levels of evidence" aria-label="Levels of evidence">${IC.info}<span>Evidence levels</span></summary><div><b>Levels of evidence</b><div class="legende-niv">${Object.entries(LEVELS).filter(([k]) => ["vérifié", "annoncé", "disputé", "déduit", "non trouvé"].includes(k)).map(([, [l, c, t]]) => `<span><span class="pill niv ${c}">${l}</span> ${t[0].toLowerCase() + t.slice(1)}</span>`).join("")}</div></div></details></div></div>
     ${O.html}${faq}${body}</div>`;
   O.brancher();
 }
@@ -1407,10 +1443,10 @@ async function guideView(r) {
   nav("guide"); GT = g.titre;
   const vo = store.get("guides-vo", false);
   const html = renderMd(g.md, {liens: g.liens, fichier: g.fichier});
-  const neighbor = (x, direction) => x ? `<a class="card hoverable voisin ${direction}" href="#/guide/${encodeURIComponent(x.id)}"><span class="muted">${direction === "prec" ? "‹ Previous" : "Next ›"}</span><b>${esc(x.titre)}</b></a>` : "<span></span>";
+  const neighbor = (x, direction) => x ? `<a class="card hoverable voisin ${direction}" href="#/guide/${encodeURIComponent(x.id)}"><span class="muted">${direction === "prec" ? `${IC.gauche} Previous` : `Next ${IC.droite}`}</span><b>${esc(x.titre)}</b></a>` : "<span></span>";
   $("#vue").innerHTML = `<div class="page guide-page">
-    <div class="fil"><a href="#/guides">Guides</a> › <a href="#/guides">${esc(g.theme_nom)}</a></div>
-    <div class="titre"><div><h1>${esc(g.titre)}</h1><div class="sub guide-meta"><span class="plats-ico">${plats(g.plateformes)}</span><span>${minutes(g.mots)} min read</span><span>Research of ${formatDate(g.date)}</span>${/^https?:/.test(g.github) ? `<a href="${esc(g.github)}" target="_blank" rel="noopener">View the source file ↗</a>` : ""}</div></div>
+    <div class="fil"><a href="#/guides">Guides</a><span class="fil-sep" aria-hidden="true">/</span><a href="#/guides">${esc(g.theme_nom)}</a></div>
+    <div class="titre"><div><h1>${esc(g.titre)}</h1><div class="sub guide-meta"><span class="plats-ico">${plats(g.plateformes)}</span><span>${minutes(g.mots)} min read</span>${isDate(g.date) ? `<span>Research of ${formatDate(g.date)}</span>` : ""}${/^https?:/.test(g.github) ? `<a href="${esc(g.github)}" target="_blank" rel="noopener">View the source file ${IC.ext}</a>` : ""}</div></div>
       <div class="guide-actions"><input type="search" id="gq" placeholder="Search the guides" aria-label="Search the guides" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"><label class="bascule" title="Show every original quote in English"><input type="checkbox" id="vo-tout" ${vo ? "checked" : ""}> Original quotes</label></div></div>
     <div class="guide-corps">
       <aside class="toc" id="toc"></aside>
@@ -1439,7 +1475,7 @@ const titleText = h => { const c = h.cloneNode(true); c.querySelectorAll(".vo, .
  async function settingsView() {
   const d = await api("reglages"); nav("reglages");
   const pj = [...d.projets].sort((a, b) => a.masque - b.masque);
-  const row = p => `<div class="rg ${p.masque ? "cache" : ""}"><i class="dot" style="--c:${esc(p.couleur || "")}"></i><b>${esc(p.nom)}</b><span class="rg-n muted">${plur(p.comptes, "account")} · ${nf(p.contenus)} content · ${plur(p.posts, "post")}</span>${p.statut !== "actif" ? pill(PROJECT_STATUS_ST, p.statut) : ""}${projectCommentButton(p)}${projectHideButton(p, p.masque ? "<span>Show</span>" : "<span>Hide</span>")}</div>`;
+  const row = p => `<div class="rg ${p.masque ? "cache" : ""}"><i class="dot" style="--c:${esc(p.couleur || "var(--mut)")}"></i><b>${esc(p.nom)}</b><span class="rg-n muted">${plur(p.comptes, "account")}, ${nf(p.contenus)} content, ${plur(p.posts, "post")}</span>${p.statut !== "actif" ? pill(PROJECT_STATUS_ST, p.statut) : ""}${projectCommentButton(p)}${projectHideButton(p, p.masque ? "<span>Show</span>" : "<span>Hide</span>")}</div>`;
   $("#vue").innerHTML = `<div class="page dense etroite"><div class="titre"><h1>Settings</h1></div>
     <section><div class="head"><h2 title="A hidden project leaves the whole board: accounts, emails, content, posts, numbers, alerts">Projects</h2></div><div class="card rgs">${pj.map(row).join("")}</div></section>
     <section><div class="head"><h2 title="Out of the lists and the numbers, still in the risk alerts">Hidden accounts <span class="compte-n">${nf(d.comptes_masques.length)}</span></h2></div>
@@ -1452,7 +1488,7 @@ const titleText = h => { const c = h.cloneNode(true); c.querySelectorAll(".vo, .
  const SCRIPT_FORMATS = {revue: "Review text", json: "Production JSON", texte: "Plain text"};
 const SCRIPT_LANGS = {fr: "French", en: "English"};
 const SCRIPT_FLAGS = {avis: ["Notes for the assistant", "run"], tiret: ["Em dash", "warn"], long: ["Too long for a short", "bad"], replique: ["Line or sentence too long", "warn"]};
-const FLAG_HELP = {avis: "Notes you left for the assistant in this text", tiret: "An em dash (—) is not allowed in texts that others read", long: "Longer than the short-video limit once spoken", replique: "Shorts: a line of more than 60 words. Long videos: a sentence of more than 35 words. Hard to follow by ear"};
+const FLAG_HELP = {avis: "Notes you left for the assistant in this text", tiret: "An em dash is not allowed in texts that others read", long: "Longer than the short-video limit once spoken", replique: "Shorts: a line of more than 60 words. Long videos: a sentence of more than 35 words. Hard to follow by ear"};
 const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const scriptWhen = t => { const s = Math.max(0, Date.now() / 1e3 - t); return s < 90 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : s < 172800 ? "yesterday" : s < 30 * 864e2 ? `${Math.round(s / 864e2)} days ago` : formatDate(localDay(t * 1e3)) };
  const flagPill = (r, k) => { const t = k === "replique" ? hardHelp(r) : FLAG_HELP[k]; return `<span class="pill ${SCRIPT_FLAGS[k][1]}" title="${esc(t)}">${k === "replique" ? hardLabels(r) : SCRIPT_FLAGS[k][0]}${k === "avis" ? ` (${r.avis})` : ""}</span>` };
@@ -1465,7 +1501,7 @@ function scriptCard(s, q) {
   return `<a class="scr-carte" href="${address("script", {}, s.id)}"><i class="dot" style="--c:${esc(pj.couleur)}" title="${esc(pj.nom)}"></i>
     <span class="scl-t"><b title="${esc(s.titre)}">${highlight(q ? s.titre : shortTitle(s.titre), q)}</b><span class="sr">${esc(pj.nom)}</span>${(s.extraits || []).map(x => `<span class="extrait">${highlight(x, q)}</span>`).join("")}</span>
     <span class="scl-f">${scriptFlags(s)}</span><span class="scl-l" title="${SCRIPT_LANGS[s.langue] || esc(s.langue)}">${esc(s.langue.toUpperCase())}</span>
-    <span class="scl-d ${s.trop_long ? "trop" : ""}" title="About ${mmss(s.secondes)} once spoken${max ? `, ${mmss(max)} at most` : ""} · ${nf(s.mots)} words · ${esc(formats)}"><b>${mmss(s.secondes)}</b>${max ? `<span class="gbar"><i style="width:${p.toFixed(0)}%"></i></span>` : ""}</span>
+    <span class="scl-d ${s.trop_long ? "trop" : ""}" title="About ${mmss(s.secondes)} once spoken${max ? `, ${mmss(max)} at most` : ""}, ${nf(s.mots)} words, ${esc(formats)}"><b>${mmss(s.secondes)}</b>${max ? `<span class="gbar"><i style="width:${p.toFixed(0)}%"></i></span>` : ""}</span>
     <span class="scl-q muted">${scriptWhen(s.maj)}</span></a>`;
 }
 async function scriptsView(r) {
@@ -1474,7 +1510,7 @@ async function scriptsView(r) {
   await ensureProjects();
   PJ = d.projets; nav("scripts");
   const O = outils({vue: "scripts", q, d, projets: projectFor(r) ? false : undefined, place: "Search the texts: a word or a phrase…", groupes: [["langue", "Language", v => SCRIPT_LANGS[v] || v], ["type", "File", v => SCRIPT_FORMATS[v] || v], ["alerte", "Flags", v => v === NONE_VALUE ? "No flag" : (SCRIPT_FLAGS[v] || [v])[0]]],
-    tri: {def: "recent", options: [["recent", "Most recently changed"], ["mots", "Longest"], ["duree", "Longest to say"], ["titre", "Title (A → Z)"]]}});
+    tri: {def: "recent", options: [["recent", "Most recently changed"], ["mots", "Longest"], ["duree", "Longest to say"], ["titre", "Title (A to Z)"]]}});
   const voiceCost = d.cout_1000 ? ` title="Voice ≈ ${dollars(d.cout_1000)} per 1,000 characters, measured on the episodes already voiced"` : "";
   $("#vue").innerHTML = `<div class="page dense">${headerRow(r, "scripts", `Scripts <span class="compte-n"${voiceCost}>${nf(d.total)}</span>`)}${O.html}
     ${d.total ? `<div class="card scr-rangs">${d.items.map(s => scriptCard(s, txt)).join("")}</div>` : `<div class="card vide">No script matches${txt ? ` “${esc(txt)}”` : " these filters"}. <a href="#/scripts">Show all</a></div>`}
@@ -1531,7 +1567,7 @@ function htmlDiff(a, b) {
 function scriptDialog(html, before) {
   let dl = $("#scr-dlg");
   if (!dl) { dl = document.createElement("dialog"); dl.id = "scr-dlg"; dl.className = "scr-dlg"; dl.setAttribute("aria-label", "Script"); document.body.appendChild(dl); dl.addEventListener("click", e => { if (e.target === dl) dl.close() }) }
-  dl.innerHTML = `<div class="scr-dlg-in"><button class="btn ghost fermer-scr" aria-label="Close">✕</button>${html}</div>`;
+  dl.innerHTML = `<div class="scr-dlg-in"><button class="btn ghost fermer-scr" aria-label="Close">${IC.non}</button>${html}</div>`;
   dl.querySelector(".fermer-scr").onclick = () => dl.close();
   if (!dl.open) dl.showModal();
   if (before) before(dl);
@@ -1659,7 +1695,7 @@ function renderBar() {
   const bar = $("#scr-bar"); if (!bar) return;
   const n = SC.mode === "brut" ? (SC.brut != null && SC.brut !== SC.d.texte ? 1 : 0) : Object.keys(SC.dirty).length;
   bar.hidden = !n;
-  if (n) bar.innerHTML = `<span>${SC.mode === "brut" ? "Raw text changed" : plur(n, "line") + " changed"} · not saved yet</span><span class="grow"></span><button type="button" class="btn ghost" id="scr-annule">Discard</button><button type="button" class="btn pri" id="scr-save" title="Save and commit (Ctrl+S)">Save</button>`;
+  if (n) bar.innerHTML = `<span>${SC.mode === "brut" ? "Raw text changed" : plur(n, "line") + " changed"}, not saved yet</span><span class="grow"></span><button type="button" class="btn ghost" id="scr-annule">Discard</button><button type="button" class="btn pri" id="scr-save" title="Save and commit (Ctrl+S)">Save</button>`;
   const a = $("#scr-annule"), s = $("#scr-save");
   if (a) a.onclick = () => { SC.dirty = {}; SC.brut = null; SC.banniere = ""; SC.base = SC.d.sha; forgetDraft(SC.d.id); renderScript() };
   if (s) s.onclick = () => saveScript();
@@ -1671,10 +1707,10 @@ function renderScript() {
   if (!modes.some(([v]) => v === SC.mode)) SC.mode = "lire";
   const nNotes = d.blocs.filter(b => b.t === "note").length;
   $("#vue").innerHTML = `<div class="page scr-page ${SC.notes ? "notes-on" : ""}">
-    <div class="fil"><a href="#/scripts">Scripts</a> › <a href="${address("scripts", {projet: [d.projet]})}">${esc(d.projet_nom)}</a></div>
+    <div class="fil"><a href="#/scripts">Scripts</a><span class="fil-sep" aria-hidden="true">/</span><a href="${address("scripts", {projet: [d.projet]})}">${esc(d.projet_nom)}</a></div>
     <div class="titre"><div><h1>${esc(d.titre)}</h1>
       <div class="sub scr-meta"><span>${SCRIPT_LANGS[d.langue] || d.langue}</span><span>${SCRIPT_FORMATS[d.format]}</span><span id="scr-meta-stats" class="scr-stats">${scriptMeta()}</span></div>
-      <div class="sub scr-chemin">Changed ${scriptWhen(d.maj)}${d.courant ? "" : ' · <b>older version (read only)</b>'} <details class="intro"><summary title="File and help" aria-label="File and help">i</summary><div><code>${esc(d.chemin)}</code>${d.format === "revue" && d.courant ? `<br>Press <b>Note</b> under a line to leave a note for your assistant; <b>Edit lines</b> changes the text itself.` : ""}</div></details></div></div>
+      <div class="sub scr-chemin">Changed ${scriptWhen(d.maj)}${d.courant ? "" : ', <b>older version (read only)</b>'} <details class="intro"><summary title="File and help" aria-label="File and help">${IC.info}</summary><div><code>${esc(d.chemin)}</code>${d.format === "revue" && d.courant ? `<br>Press <b>Note</b> under a line to leave a note for your assistant; <b>Edit lines</b> changes the text itself.` : ""}</div></details></div></div>
       <div class="scr-actions"><div class="seg" id="scr-modes" role="tablist">${modes.map(([v, l]) => `<button type="button" role="tab" data-m="${v}" class="${SC.mode === v ? "on" : ""}" aria-selected="${SC.mode === v}">${l}</button>`).join("")}</div></div></div>
     ${SC.banniere ? `<div class="scr-banniere card" role="status"><span>${esc(SC.banniere)}</span><button type="button" class="btn ghost petit" id="b-ok">Dismiss</button></div>` : ""}
     ${d.lecture_seule ? `<div class="scr-banniere card">${esc(d.lecture_seule)}</div>` : ""}
@@ -1683,7 +1719,7 @@ function renderScript() {
       <div class="scr-outils">
         <button type="button" class="btn" id="o-copier" title="Copy only the spoken text, ready to paste into a voice tool">Copy spoken text</button>
         <button type="button" class="btn" id="o-telecharger">Download</button>
-        ${(d.memes || []).map(m => `<a class="btn" href="${address("script", {}, m.id)}" title="${esc(m.nom)}: the same script as another file">${SCRIPT_FORMATS[m.format]} ↗</a>`).join("")}
+        ${(d.memes || []).map(m => `<a class="btn" href="${address("script", {}, m.id)}" title="${esc(m.nom)}: the same script as another file">${SCRIPT_FORMATS[m.format]} ${IC.ext}</a>`).join("")}
         ${d.versions.length || d.historique.length ? `<button type="button" class="btn" id="o-versions" aria-haspopup="menu">Versions</button>` : ""}
         ${d.avis_panel.length ? `<button type="button" class="btn" id="o-panel" aria-haspopup="menu" title="What the simulated viewers said about this script">Panel feedback</button>` : ""}
         ${d.contenu ? `<button type="button" class="btn" id="o-contenu" title="Open the video on the board">Open the video</button>` : ""}
@@ -1762,12 +1798,12 @@ function versionMenu(anc) {
 }
 async function compareFile(id) {
   const d = SC.d; let o; try { o = await api("script", {id}) } catch { toast("Cannot read that file.", {erreur: true}); return }
-  scriptDialog(`<h2>${esc(o.nom)} → current</h2><p class="muted">What changed between this older file and the current text.</p>${htmlDiff(textLines(o.format, o.texte), textLines(d.format, d.texte))}<div class="scr-dlg-actions"><a class="btn" href="${address("script", {}, o.id)}" onclick="$('#scr-dlg').close()">Open ${esc(o.nom)}</a></div>`);
+  scriptDialog(`<h2>${esc(o.nom)} to current</h2><p class="muted">What changed between this older file and the current text.</p>${htmlDiff(textLines(o.format, o.texte), textLines(d.format, d.texte))}<div class="scr-dlg-actions"><a class="btn" href="${address("script", {}, o.id)}" onclick="$('#scr-dlg').close()">Open ${esc(o.nom)}</a></div>`);
 }
 function openHistory() {
   const d = SC.d;
   scriptDialog(`<h2>History of ${esc(d.nom)}</h2><p class="muted">Every saved version of this file in git. Restoring writes that version as a new change; nothing is lost.</p>
-    <div class="scr-histo">${d.historique.map(h => `<div class="ligne"><div><b>${esc(h.sujet.replace(/^Script edited in the content board: .*/, "Edited in the content board"))}</b><div class="muted" style="font-size:12.5px">${esc(h.auteur)} · ${formatDate(localDay(h.quand * 1e3))} ${new Date(h.quand * 1e3).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"})} · <code>${h.sha.slice(0, 7)}</code></div></div>
+    <div class="scr-histo">${d.historique.map(h => `<div class="ligne"><div><b>${esc(h.sujet.replace(/^Script edited in the content board: .*/, "Edited in the content board"))}</b><div class="muted" style="font-size:12.5px">${esc(h.auteur)}, ${formatDate(localDay(h.quand * 1e3))} ${new Date(h.quand * 1e3).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"})}, <code>${h.sha.slice(0, 7)}</code></div></div>
       <div class="acts"><button type="button" class="btn petit" data-cmp="${h.sha}">Compare</button>${d.courant && !d.lecture_seule ? `<button type="button" class="btn petit" data-rest="${h.sha}">Restore</button>` : ""}</div></div>`).join("")}</div>`, dl => {
     dl.querySelectorAll("[data-cmp]").forEach(b => b.onclick = () => gitVersion(b.dataset.cmp, false));
     dl.querySelectorAll("[data-rest]").forEach(b => b.onclick = () => gitVersion(b.dataset.rest, true));
@@ -1776,7 +1812,7 @@ function openHistory() {
 async function gitVersion(sha, restore) {
   const d = SC.d; let v; try { v = await api("script-version", {id: d.id, v: sha}) } catch { toast("Cannot read that version.", {erreur: true}); return }
   const before = textLines(d.format, v.texte), after_item = textLines(d.format, d.texte);
-  if (!restore) { scriptDialog(`<h2>Version ${sha.slice(0, 7)} → current</h2>${htmlDiff(before, after_item)}`); return }
+  if (!restore) { scriptDialog(`<h2>Version ${sha.slice(0, 7)} to current</h2>${htmlDiff(before, after_item)}`); return }
   if (scriptDirty()) { toast("Save or discard your edits first.", {erreur: true}); return }
   let body;
   if (d.format === "json") {
@@ -1809,10 +1845,10 @@ addEventListener("beforeunload", e => { if (SC && route().vue === "script" && sc
 let inProgress = 0, keepFocus = null, previousView = null;
  function backTo() {
   if (!history.state?.i) return;
-  NAVH.set("t:" + NAV_I, document.title.replace(/ · Content board$| - Content board$/, ""));
+  NAVH.set("t:" + NAV_I, document.title.replace(/, Content board$| - Content board$/, ""));
   const thread = $("#vue .fil"), de = NAVH.get("de:" + NAV_I), t = de && NAVH.get("t:" + de);
   if (!thread || !t || thread.querySelector(".retour")) return;
-  thread.insertAdjacentHTML("afterbegin", `<button type="button" class="retour" title="Back to where you were (also the browser's Back)">‹ ${esc(t)}</button><span class="fil-sep" aria-hidden="true">·</span>`);
+  thread.insertAdjacentHTML("afterbegin", `<button type="button" class="retour" title="Back to where you were (also the browser's Back)">${IC.gauche} ${esc(t)}</button><span class="fil-sep" aria-hidden="true">/</span>`);
   thread.querySelector(".retour").onclick = () => history.back();
 }
 async function display() {
@@ -1829,7 +1865,7 @@ async function display() {
     if (!NAV.projets?.length) counters();
     updateKeyboard();
     document.querySelectorAll("#vue .onglets, #vue .seg.sous").forEach(o => { const a = o.querySelector("a.on"); if (a && o.scrollWidth > o.clientWidth) o.scrollLeft = a.offsetLeft - o.offsetLeft - (o.clientWidth - a.offsetWidth) / 2 });  // l'onglet ouvert toujours visible
-    document.title = ({"": "Home", calendrier: "Calendar", comptes: "Accounts", compte: r.id, mails: "Login emails", projets: "Projects", projet: PJ[r.id]?.nom || "Project", contenus: "Library", publications: "Posts", guides: "Guides", guide: GT || "Guide", scripts: "Scripts", script: GT || "Script", site: "Website", reglages: "Settings", styles: r.id ? GT || "Styles" : "Styles", ...BOARD.viewTitles}[r.vue] || "Content") + (PROJECT_PAGES.includes(r.vue) && projectOf(projectFor(r)) ? " · " + projectOf(projectFor(r)).nom : "") + " · Content board";
+    document.title = ({"": "Home", calendrier: "Calendar", comptes: "Accounts", compte: r.id, mails: "Login emails", projets: "Projects", projet: PJ[r.id]?.nom || "Project", contenus: "Library", publications: "Posts", guides: "Guides", guide: GT || "Guide", scripts: "Scripts", script: GT || "Script", site: "Website", reglages: "Settings", styles: r.id ? GT || "Styles" : "Styles", ...BOARD.viewTitles}[r.vue] || "Content") + (PROJECT_PAGES.includes(r.vue) && projectOf(projectFor(r)) ? " - " + projectOf(projectFor(r)).nom : "") + " - Content board";
     backTo();
     return true;
   } catch (e) { $("#vue").innerHTML = `<div class="page dense"><div class="card vide">Cannot read the data (${esc(e.message)}).<br><button type="button" class="btn" id="reessayer" style="margin-top:12px">Try again</button></div></div>`; $("#reessayer").onclick = () => display() }
@@ -1841,11 +1877,28 @@ async function counters() {
     LU = d.genere; NAV.comptes = d.kpis.comptes; updateNav(d); nav(route().vue);
   } catch {}
 }
+function themePref() { const v = store.get("theme", null); return v === "light" || v === "dark" ? v : null; }
+function themeName(p = themePref()) { return window.UIPick ? UIPick.themeLabel(p) : p === "light" ? "Light" : p === "dark" ? "Dark" : "System"; }
 const applyTheme = t => {
-  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
-  document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.content = (t || (m.media.includes("dark") ? "dark" : "light")) === "dark" ? "#000000" : "#f5f5f7");
+  const pref = t === "light" || t === "dark" ? t : null;
+  if (pref) document.documentElement.dataset.theme = pref; else delete document.documentElement.dataset.theme;
+  const dark = pref === "dark" || (!pref && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.content = dark ? "#141414" : "#f5f5f6");
+  const b = $("#theme"); if (b) { const l = `Theme: ${themeName(pref)}`; b.title = l; b.setAttribute("aria-label", l); }
 };
-applyTheme(store.get("theme", null));
+function setTheme(v) {
+  const pref = v === "light" || v === "dark" ? v : null;
+  applyTheme(pref);
+  if (pref) store.set("theme", pref); else try { localStorage.removeItem("contenu.theme") } catch {}
+  if (route().vue === "") display();
+}
+function openThemePicker(anc) {
+  const cur = themePref();
+  menu(anc, "Theme", [[null, "System", "Follow the system"], ["light", "Light", "Light background"], ["dark", "Dark", "Dark background"]]
+    .map(([v, l, sub]) => ({v: v || "", l, sub, on: cur === v})), it => setTheme(it.v || null));
+}
+applyTheme(themePref());
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (!themePref()) applyTheme(null) });
  if (IN_HUB) {
   addEventListener("message", e => {
     if (e.origin !== BOARD.frameOrigin || !e.data || e.data.hub !== "theme") return;
@@ -1854,8 +1907,8 @@ applyTheme(store.get("theme", null));
   });
   parent.postMessage({hub: "ready"}, BOARD.frameOrigin || location.origin);
 }
-$("#theme").onclick = () => { const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); const n = cur === "dark" ? "light" : "dark"; applyTheme(n); store.set("theme", n); if (route().vue === "") display() };
-$("#relire").onclick = async () => { $("#relire").disabled = true; fresh.v = true; await counters(); const ok = await display(); $("#relire").disabled = false; if (ok) toast("Data refreshed."); else toast("Refresh failed: the data could not be read.", {erreur: true}) };
+$("#theme").onclick = () => { const anc = $("#theme"); if ($("#menu")?._anc === anc) return closeMenu(true); openThemePicker(anc) };
+$("#relire").onclick = async () => { const b = $("#relire"); b.disabled = true; b.setAttribute("aria-busy", "true"); b.title = "Refreshing..."; fresh.v = true; await counters(); const ok = await display(); b.disabled = false; b.removeAttribute("aria-busy"); b.title = LU ? `Refresh (data read at ${new Date(LU).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"})})` : "Refresh"; if (ok) toast("Data refreshed."); else toast("Refresh failed: the data could not be read.", {erreur: true}) };
 const NAVH = {get: k => { try { return JSON.parse(sessionStorage.getItem("nav:" + k)) } catch { return null } }, set: (k, v) => { try { sessionStorage.setItem("nav:" + k, JSON.stringify(v)) } catch {} }};
 const fresh_one = () => { const i = (NAVH.get("n") || 0) + 1; NAVH.set("n", i); return i };
 function entry_item() {

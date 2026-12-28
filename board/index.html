@@ -7,8 +7,8 @@
 <link rel="icon" href="/favicon.svg">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f5f5f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="/apple-ui.css">
 <link rel="stylesheet" href="/style.css">
 </head>
@@ -19,7 +19,7 @@
     <nav id="nav" aria-label="Pages"></nav>
     <div class="side-bas">
       <span id="outils-bas"></span>
-      <button class="ib" id="theme" title="Switch between light and dark" aria-label="Switch between light and dark"></button>
+      <button class="ib" id="theme" title="Theme: System" aria-label="Theme: System" aria-haspopup="menu"></button>
       <button class="ib" id="relire" title="Refresh" aria-label="Refresh data"></button>
       <span class="lu muted" id="lu"></span>
     </div>
@@ -29,6 +29,7 @@
 <dialog id="fiche" aria-label="Content details" tabindex="-1"></dialog>
 <script src="/vendor/marked.min.js"></script>
 <script src="/instance.js"></script>
+<script src="/ui-core.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

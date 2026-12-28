@@ -95,7 +95,7 @@ class Web(unittest.TestCase):
             return r.read()
 
     def test_pages_and_assets(self):
-        for path in ("/", "/app.js", "/instance.js", "/style.css", "/sw.js", "/vendor/marked.min.js", "/api/resume", "/api/calendrier"):
+        for path in ("/", "/app.js", "/ui-core.js", "/instance.js", "/style.css", "/sw.js", "/vendor/marked.min.js", "/api/resume", "/api/calendrier"):
             with self.subTest(path):
                 self.get(path)
 
