@@ -73,7 +73,7 @@ configure them.
 
 | Platform | Automated | Left to you |
 |---|---|---|
-| TikTok | figures (Display API, or TikTok Studio through browser-agents); comments and messages read; a post or carousel filled in TikTok Studio and read back | **the final Schedule, Publish or Post click** (the module refuses it), the sound, sending replies, logins and captchas |
+| TikTok | figures (Display API, or TikTok Studio through browsie); comments and messages read; a post or carousel filled in TikTok Studio and read back | **the final Schedule, Publish or Post click** (the module refuses it), the sound, sending replies, logins and captchas |
 | YouTube | upload and release (`publish_youtube.py`, Data API); comments read | authorizing the channel, writing and approving replies |
 | Facebook | Reels published or scheduled (`publish_meta.py`, Graph API); comments read | app and tokens, writing and approving replies |
 | Instagram | Reels and carousels (`publish_meta.py`); figures and comments read | app and tokens, writing and approving replies, deciding what to queue |
@@ -101,7 +101,7 @@ python3 board/publish_meta.py --queue-due     # from a timer: publishes the Inst
 
 - Owns the record of what was published where, the dated figures, the comment and message registries, and the publishing commands above.
 - Does not write your posts, send a reply you have not approved, or schedule its own runs.
-- Works with [browser-agents](https://github.com/emoubarak/browser-agents) if present (TikTok Studio, comments and messages). Without it those modules are off; the TikTok Display API still reads figures. `tiktok_prepare.py` reads the browser-agents database, read only, to check that the profile is free.
+- Works with [browsie](https://github.com/emoubarak/browsie) if present (TikTok Studio, comments and messages). Without it those modules are off; the TikTok Display API still reads figures. `tiktok_prepare.py` reads the browsie database, read only, to check that the profile is free.
 - Works with `gh` if `BOARD_TICKETS` is on. Without it, no issue is opened, commented or closed.
 - Commits and pushes your registries with `git` only if `BOARD_AUTOCOMMIT` is on.
 
@@ -115,7 +115,7 @@ Links checked 2026-12-24.
 - Instagram figures without an API token: public pages over plain HTTP, no login. Instagram may block it, and the reader stops when it does. Its terms were not verified (page did not load).
 - Instagram posting through the phone module: the Instagram app over `adb`, for setups without a Facebook Page. The official API has an Instagram Login path for professional accounts, which this tool does not implement. Automating the app can get an account restricted or banned.
 - Facebook Reels: official [Reels publishing API](https://developers.facebook.com/docs/video-api/guides/reels-publishing/), Pages only.
-- TikTok figures: official [Display API](https://developers.tiktok.com/doc/display-api-overview), with TikTok Studio through browser-agents as fallback.
+- TikTok figures: official [Display API](https://developers.tiktok.com/doc/display-api-overview), with TikTok Studio through browsie as fallback.
 - TikTok comments and messages: browser. The Display API does not list them.
 - TikTok post preparation: browser. The official [Content Posting API](https://developers.tiktok.com/doc/content-posting-api-get-started) keeps posts private until the app passes an audit.
 - TikTok risk: its [terms](https://www.tiktok.com/legal/page/row/terms-of-service/en) forbid scraping with automated tools and allow suspending or terminating the account.
@@ -143,7 +143,7 @@ They run offline on generated content. The carousel checks need Pillow.
 
 ## Works with
 
-- Works with [browser-agents](https://github.com/emoubarak/browser-agents) if present: TikTok Studio, comments, messages and post preparation. Without it those modules are off.
+- Works with [browsie](https://github.com/emoubarak/browsie) if present: TikTok Studio, comments, messages and post preparation. Without it those modules are off.
 - Works with `gh` if `BOARD_TICKETS` is on; without it no issue is touched.
 - Works with an Android phone over `adb` for the Instagram phone module; without it that module is off.
 

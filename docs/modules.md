@@ -2,9 +2,9 @@
 
 Everything here is off until configured. Accounts, handles, browser profiles and registries stay in your content folder.
 
-## Browser modules (browser-agents)
+## Browser modules (browsie)
 
-They drive a logged-in worker browser of [browser-agents](https://github.com/emoubarak/browser-agents). The column
+They drive a logged-in worker browser of [browsie](https://github.com/emoubarak/browsie). The column
 `profil_agents` of `comptes.tsv` names the profile of each account.
 
 | Module | Does | Never does |
@@ -15,7 +15,7 @@ They drive a logged-in worker browser of [browser-agents](https://github.com/emo
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `BOARD_BROWSER_ADMIN` | | `bin/admin` of your browser-agents; empty: browser modules off |
+| `BOARD_BROWSER_ADMIN` | | `bin/admin` of your browsie instance; empty: browser modules off |
 | `BOARD_BROWSER_HOME` | two folders above `bin/admin` | instance holding `data/` |
 | `BOARD_BROWSER_CDP` | `127.0.0.1:93` | start of the debugging address of the workers in `podman ps` (`tiktok_inbox.py`) |
 

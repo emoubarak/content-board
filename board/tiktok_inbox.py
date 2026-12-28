@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Optional module, read only: comments and private messages of your TikTok accounts, read through browser-agents in each
+"""Optional module, read only: comments and private messages of your TikTok accounts, read through browsie in each
 account's own logged-in profile (no model), merged into comptes/commentaires/ and comptes/messages/. It never replies,
 likes, accepts or deletes anything; it only expands threads and opens conversations to read them.
 
-It reads a French-language TikTok. Needs browser-agents (BOARD_BROWSER_ADMIN), podman and `pip install websockets`.
+It reads a French-language TikTok. Needs browsie (BOARD_BROWSER_ADMIN), podman and `pip install websockets`.
 
     python3 board/tiktok_inbox.py <account> ...  |  --all  [--dry-run]  |  --replay <folder> <account>
 """
@@ -235,7 +235,7 @@ def cover_key(url):
     return m.group(1) if m else ""
 
 
-# where browser-agents workers publish their debugging port (`podman ps`)
+# where browsie workers publish their debugging port (`podman ps`)
 CDP = config.get("BOARD_BROWSER_CDP", "127.0.0.1:93")
 
 
@@ -945,7 +945,7 @@ def migrate_cid(account, trial=True, journal=print, waiting=()):
 def write(account, res, trial):
     summary = [f"{account['id']}:"]
     if res.get("deconnecte"):
-        summary.append(f"logged out of TikTok in browser-agents profile {account.get('profil_agents') or '?'}"
+        summary.append(f"logged out of TikTok in browsie profile {account.get('profil_agents') or '?'}"
                      " (pages redirected to the login): reconnect it (« Se reconnecter », you type the password);")
     if res["commentaires"] is None:
         summary.append("Comments page unreadable (login? language?)")
@@ -1016,10 +1016,10 @@ def take_reading(account, trial=False):
     global CUT
     CUT = None
     if not account.get("profil_agents"):
-        print(f"{account['id']}: no browser-agents profile")
+        print(f"{account['id']}: no browsie profile")
         return False
     if trial:
-        print(f"{account['id']}: dry run: a browser-agents task (profile {account['profil_agents']}, TikTok Studio comments and messages) "
+        print(f"{account['id']}: dry run: a browsie task (profile {account['profil_agents']}, TikTok Studio comments and messages) "
               f"would read {account.get('identifiant')}; none created, nothing read")
         return True
     try:
@@ -1027,7 +1027,7 @@ def take_reading(account, trial=False):
                         f"[relevé auto] {account.get('identifiant')} : commentaires et messages, lecture seule (tableau du contenu)",
                         "--sites", "tiktok.com", "--egress", "home", "--quiet").strip().splitlines()[-1].strip()
     except Exception as e:
-        print(f"{account['id']}: browser-agents task could not be created ({str(e)[-200:]})")
+        print(f"{account['id']}: browsie task could not be created ({str(e)[-200:]})")
         return False
     moment = datetime.now().strftime("%Y-%m-%d %H:%M")
     raw_value = tempfile.mkdtemp(prefix=f"interactions-{account['id']}-") if trial else os.path.join(

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Optional module, read only: followers, likes and post figures of TikTok accounts.
 
-The official Display API is tried first (tiktok_api.py). Without it, browser-agents reads the public profile and TikTok
+The official Display API is tried first (tiktok_api.py). Without it, browsie reads the public profile and TikTok
 Studio of the account's own logged-in profile (column `profil_agents` of comptes.tsv): no click, no model. TikTok may be
 shown in French or in English; the English wording was written without a live English page to check it against. Raw pages are archived under comptes/releves-bruts/ so a changed parser can be replayed.
 Figures are written through ledger.py. Nothing is ever posted.
@@ -100,7 +100,7 @@ ADMIN_READS = (["task", "list"], ["task", "show"], ["task", "log"], ["profile", 
 def admin(*args, timeout=600):
     args, entry_item = list(args), None
     if DRY_RUN and not any(args[:len(l)] == l for l in ADMIN_READS):
-        raise RuntimeError(f"dry run (--essai): browser-agents call refused (admin {' '.join(map(str, args[:2]))})")
+        raise RuntimeError(f"dry run (--essai): browsie call refused (admin {' '.join(map(str, args[:2]))})")
     if args[:2] == ["task", "result"] and len(args) >= 4:
         entry_item, args[3] = args[3], "-"
     browser.require()
@@ -294,7 +294,7 @@ def take_reading(account, trial=False):
         if ok is not None:
             return ok
     except A.ApiDown as e:
-        print(f"{account['id']}: TikTok API unavailable ({str(e)[:200]})" + ("" if API_ONLY else ", falling back to TikTok Studio through browser-agents"))
+        print(f"{account['id']}: TikTok API unavailable ({str(e)[:200]})" + ("" if API_ONLY else ", falling back to TikTok Studio through browsie"))
         if API_ONLY:
             return False
     except Exception as e:
@@ -309,10 +309,10 @@ def take_reading(account, trial=False):
         return False
     handle = (account.get("identifiant") or "").lstrip("@")
     if not handle or not account.get("profil_agents"):
-        print(f"{account['id']}: no handle or no browser-agents profile, skipped")
+        print(f"{account['id']}: no handle or no browsie profile, skipped")
         return False
     if trial:
-        print(f"{account['id']}: dry run: a browser-agents task (profile {account['profil_agents']}, TikTok Studio) would read "
+        print(f"{account['id']}: dry run: a browsie task (profile {account['profil_agents']}, TikTok Studio) would read "
               f"@{handle}; none created, nothing read")
         return True
     try:
@@ -320,9 +320,9 @@ def take_reading(account, trial=False):
                       f"[relevé auto] @{handle} : abonnés, J'aime, posts et chiffres de chaque post suivi (tableau du contenu)",
                       "--sites", "tiktok.com", "--egress", "home", "--quiet").strip().splitlines()[-1].strip()
     except Exception as e:
-        print(f"{account['id']}: browser-agents task could not be created ({str(e)[-200:]})")
+        print(f"{account['id']}: browsie task could not be created ({str(e)[-200:]})")
         return False
-    print(f"{account['id']}: browser-agents task #{task_item}")
+    print(f"{account['id']}: browsie task #{task_item}")
     try:
         return _read_figures(account, handle, task_item, trial)
     except Exception as e:
@@ -381,7 +381,7 @@ def _read_in(account, handle, task_item, trial, moment, raw_value):
         read_it(task_item, [f"https://www.tiktok.com/tiktokstudio/analytics/{i}" for i in ids], os.path.join(raw_value, "analytique.jsonl"),
              "--scroll", "3", "--text-chars", "6000")
     res = analyze(account, raw_value)
-    source = f"relevé auto browser-agents #{task_item} ({os.path.relpath(raw_value, ROOT) if not trial else 'essai'})"
+    source = f"relevé auto browsie #{task_item} ({os.path.relpath(raw_value, ROOT) if not trial else 'essai'})"
     if not res["besoins"] and (res["abonnes"] is None or (ids and not res["posts"])
                                or (res["likes"] is None and res["nb_posts"] is None)):
         res["besoins"] = ["a readable page (followers or post numbers not found: TikTok language other than French or English?)"]
@@ -453,7 +453,7 @@ def main():
     if API_ONLY:
         cs = [c for c in cs if A.available_flag(c["id"])]
     if not cs:
-        sys.exit("No account to check (TikTok, not hidden, with a browser-agents profile, not stopped, banned, suspended or paused).")
+        sys.exit("No account to check (TikTok, not hidden, with a browsie profile, not stopped, banned, suspended or paused).")
     ok = sum(1 for c in cs if take_reading(c, a.essai))
     print(f"{ok}/{len(cs)} accounts updated")
     V.auto(sys.argv, a.essai)

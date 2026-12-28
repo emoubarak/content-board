@@ -445,7 +445,7 @@ def _run(dry_run):
                 report.append(f"- (dry run) would be liked: {what}")
             elif kind == "ttc" and busy:
                 postponed += 1
-                report.append(f"- like postponed (browser-agents asks to wait: {busy}): {what}")
+                report.append(f"- like postponed (browsie asks to wait: {busy}): {what}")
             else:
                 try:
                     if kind == "fbc":
@@ -466,7 +466,7 @@ def _run(dry_run):
                 except Postponed as e:
                     busy = str(e)
                     postponed += 1
-                    report.append(f"- like postponed (browser-agents asks to wait: {e}): {what}")
+                    report.append(f"- like postponed (browsie asks to wait: {e}): {what}")
                 except Exception as e:  # noqa: BLE001
                     if state_of(like_ref, LIKE, journal())[0] is None:
                         log(like_ref, LIKE, "echec", raison=str(e)[:300])
@@ -518,7 +518,7 @@ def _run(dry_run):
                 log(b["ref"], text_value, "envoye", lien=link)
             elif state is None and busy:
                 postponed += 1
-                report.append(f"- postponed (browser-agents asks to wait: {busy}): {what}")
+                report.append(f"- postponed (browsie asks to wait: {busy}): {what}")
                 continue
             elif state is None:
                 settings = settings_of(account_id)
@@ -555,7 +555,7 @@ def _run(dry_run):
         except Postponed as e:
             busy = str(e)
             postponed += 1
-            report.append(f"- postponed (browser-agents asks to wait: {e}): {what}")
+            report.append(f"- postponed (browsie asks to wait: {e}): {what}")
         except Exception as e:  # noqa: BLE001
             already = state_of(b["ref"], text_value, journal())[0]
             if already is None:
