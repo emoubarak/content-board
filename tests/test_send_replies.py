@@ -104,8 +104,8 @@ class Meta(Base):
         self.valid = [draft(1, "fb-x|fbc|c3")]
         self.outcome["meta"] = RuntimeError("Meta 400: no such object")
         self.assertEqual(self.run_main()[0], 1)
-        # a server refusal is journalled by the send and again by the run: it counts for two attempts
-        self.assertEqual([s for _, s in self.states()], ["tente", "echec", "echec"])
+        # a server refusal is journalled once and counts for one attempt
+        self.assertEqual([s for _, s in self.states()], ["tente", "echec"])
         self.outcome["meta"] = RuntimeError("Meta 500: error")
         self.run_main()
         self.assertEqual(self.states()[-1][1], "tente")
@@ -114,13 +114,13 @@ class Meta(Base):
         self.assertIn("TO CHECK by hand (send attempted", out)
         self.assertEqual((len(self.posts), code), (2, 0))
 
-    def test_refused_twice_then_resume(self):
+    def test_refused_thrice_then_resume(self):
         self.valid = [draft(1, "fb-x|fbc|c3")]
         self.outcome["meta"] = S.M.MetaDown("token")
-        self.run_main()
-        self.run_main()
+        for _ in range(3):
+            self.assertEqual(self.run_main()[0], 1)
         code, out = self.run_main()
-        self.assertEqual(len(self.posts), 2)
+        self.assertEqual(len(self.posts), 3)
         self.assertIn("TO CHECK: 3 failed attempts", out)
         self.assertEqual(self.run_main("--reprendre", "fb-x|fbc|c3")[0], 0)
         self.outcome["meta"] = None
@@ -153,7 +153,7 @@ class YouTube(Base):
         error = urllib.error.HTTPError("u", 403, "quota", {}, io.BytesIO())
         with mock.patch.object(urllib.request, "urlopen", mock.Mock(side_effect=error)):
             self.assertEqual(self.run_main()[0], 1)
-        self.assertEqual([s for r, s in self.states() if r == "yt-x|yt|d"], ["tente", "echec", "echec"])
+        self.assertEqual([s for r, s in self.states() if r == "yt-x|yt|d"], ["tente", "echec"])
 
 
 class TikTok(Base):

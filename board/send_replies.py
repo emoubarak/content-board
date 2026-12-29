@@ -502,6 +502,7 @@ def _run(dry_run):
         if state is None and time.time() - start > MAX_RUN_SECONDS:
             report.append(f"- postponed to the next run (20 min reached): {what}")
             continue
+        refused_logged = False
         try:
             link = ""
             if state is None and kind in ("yt", "fbc", "igc"):
@@ -510,10 +511,12 @@ def _run(dry_run):
                     link = send_youtube(account, ident, text_value) if kind == "yt" else send_meta(account, ident, text_value)
                 except urllib.error.HTTPError as e:   # refused by the server: nothing left
                     log(b["ref"], text_value, "echec", raison=f"HTTP {e.code}")
+                    refused_logged = True
                     raise
                 except (RuntimeError, M.MetaDown) as e:
                     if server_refused(e):   # Meta refused (4xx); a 5xx stays "tente"
                         log(b["ref"], text_value, "echec", raison=str(e)[:200])
+                        refused_logged = True
                     raise
                 log(b["ref"], text_value, "envoye", lien=link)
             elif state is None and busy:
@@ -558,7 +561,7 @@ def _run(dry_run):
             report.append(f"- postponed (browsie asks to wait: {e}): {what}")
         except Exception as e:  # noqa: BLE001
             already = state_of(b["ref"], text_value, journal())[0]
-            if already is None:
+            if already is None and not refused_logged:
                 log(b["ref"], text_value, "echec", raison=str(e)[:300])   # before the send: one more attempt allowed
             failed += 1
             report.append(f"- FAILED: {what}: {str(e)[:250]}" + (" (send attempted: to check, no second send)" if already else ""))
