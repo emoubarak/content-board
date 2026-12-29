@@ -57,13 +57,15 @@ def read_studio_list(page):
     t = page.get("text") or ""
     m = re.search(POSTS, t)
     links = [x.get("u", "") for x in page.get("links") or [] if ID_POST.search(x.get("u", ""))]
+    ids = {id_of(u) for u in links if id_of(u)}
     n = int(m.group(1)) if m else None
-    if n == 0 and links:
-        n = None
-    elif n == 0 and not links:
+    if n == 0:
         n = None
     if m is None and C.studio_empty(t, links):
         n = 0
+    elif n is None and ids:
+        # accounts with posts do not show the "Publications N" counter: count the listed rows instead
+        n = len(ids)
     return {"nb_posts": n, "posts_vus": links}
 
 
@@ -135,8 +137,9 @@ def analyze(account, raw_value):
     studio = max(read_jsonl(os.path.join(raw_value, "studio.jsonl")), key=lambda p: len(p.get("links") or []), default={})
     needs = [p.get("needs") for p in (profile, studio) if p.get("needs")]
     fresh_one = C.studio_empty(studio.get("text"), studio.get("links") or []) and not account_posts(account["id"])
-    if not studio or studio.get("error") or not (fresh_one or re.search(POSTS, studio.get("text") or "")):
-        needs.append("the TikTok Studio list (page missing, in error or without \"Publications N\" / \"Posts N\")")
+    studio_rows = [x.get("u", "") for x in studio.get("links") or [] if id_of(x.get("u", ""))]
+    if not studio or studio.get("error") or not (fresh_one or re.search(POSTS, studio.get("text") or "") or studio_rows):
+        needs.append("the TikTok Studio list (page missing, in error or without posts)")
     pr, st = read_profile(profile), read_studio_list(studio)
     handle = (account.get("identifiant") or "").lstrip("@").lower()
     if handle:
