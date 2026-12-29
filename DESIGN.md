@@ -1,27 +1,28 @@
 ---
 name: content-board
 mode: operate
+design_system: "Harness Design System v2.1 — Monochrome Precision"
 colors:
-  bg-canvas: { light: "#f5f5f6", dark: "#141414" }
-  bg-sidebar: { light: "#efeff1", dark: "#141414" }
-  bg-surface: { light: "#ffffff", dark: "#1a1a1a" }
-  bg-recessed: { light: "#f1f1f3", dark: "#181818" }
-  bg-control: { light: "rgba(20,20,20,0.06)", dark: "rgba(255,255,255,0.07)" }
-  border-hairline: { light: "rgba(20,20,20,0.075)", dark: "rgba(255,255,255,0.065)" }
-  border-strong: { light: "rgba(20,20,20,0.13)", dark: "rgba(255,255,255,0.11)" }
-  text-primary: { light: "#1c1c1e", dark: "#f2f2f2" }
-  text-secondary: { light: "#5f5f64", dark: "#a3a3a7" }
-  text-faint: { light: "#6c6c71", dark: "#8c8c91" }
-  action-primary: { light: "#1a1a1a", dark: "#f0f0f0" }
-  action-primary-ink: { light: "#ffffff", dark: "#141414" }
-  accent: { light: "#0060c0", dark: "#3d9bff" }
-  ok: { light: "#19762f", dark: "#4cc38a" }
-  warn: { light: "#8a4b00", dark: "#e8a13d" }
-  danger: { light: "#b3261e", dark: "#ff6b63" }
+  bg-rail: { light: "#f5f5f5", dark: "#050505" }
+  bg-canvas: { light: "#fcfcfc", dark: "#09090b" }
+  bg-surface: { light: "#f1f1f2", dark: "#121215" }
+  bg-recessed: { light: "#f2f2f4", dark: "#0e0e11" }
+  bg-control: { light: "rgba(9,9,11,0.06)", dark: "#1b1b1f" }
+  border-hairline: { light: "rgba(9,9,11,0.08)", dark: "rgba(255,255,255,0.08)" }
+  border-strong: { light: "rgba(9,9,11,0.15)", dark: "rgba(255,255,255,0.15)" }
+  text-primary: { light: "#09090b", dark: "#fafafa" }
+  text-secondary: { light: "#52525b", dark: "#a1a1aa" }
+  text-faint: { light: "#63636e", dark: "#82828c" }
+  action-primary: { light: "#09090b", dark: "#fafafa" }
+  action-primary-ink: { light: "#fafafa", dark: "#09090b" }
+  focus: { light: "rgba(9,9,11,0.35)", dark: "rgba(250,250,250,0.35)" }
+  ok: { light: "#15803d", dark: "#22c55e" }
+  warn: { light: "#b45309", dark: "#f59e0b" }
+  danger: { light: "#dc2626", dark: "#ef4444" }
   scheduled: { light: "#4f46b8", dark: "#a99bf5" }
 typography:
-  body: "InterVar, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif"
-  mono: "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace"
+  body: '"Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif'
+  mono: '"Geist Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace'
   weights: [400, 500, 600]
   scale: "title 26/600, section 15/600, body 14/400, row title 14/500, meta 12/400-500"
 spacing: [4, 8, 10, 12, 14, 16, 20, 24, 32]
@@ -36,35 +37,40 @@ icons: "inline Lucide-style SVG · 1.6px stroke · 14/16px · currentColor"
 # Design System: content-board
 
 ## North Star
-A calm editorial workbench: flat neutral surfaces, dense scannable rows, and real media and category colors only where they carry meaning.
+A calm monochrome editorial workbench (Harness Design System v2.1 — Monochrome Precision): deep rail and open
+canvas, hairline-separated tables and flat lists, and real media and semantic states only where they carry meaning.
 
 ## Chrome vs Moments
-- **Chrome (95 %)**: one neutral ramp per theme (light canvas `#f5f5f6`, surface `#ffffff`; dark canvas `#141414`, surface `#1a1a1a`),
-  hairline borders, zero shadows on dark cards, one solid neutral primary action per view.
-- **Moment signature**: real video thumbnails and frames, project color dots and chart bars, and state dots (published, scheduled,
-  ready, in progress, alert). Platform glyphs and buttons stay neutral.
+- **Chrome (95 %)**: light rail `#f5f5f5`, canvas `#fcfcfc`, surface `#f1f1f2`; dark rail `#050505`,
+  canvas `#09090b`, surface `#121215`, control `#1b1b1f`; hairline borders at 8% / 15% opacity; monochrome
+  primary actions (`#fafafa` / `#09090b` inverted per theme); zero decorative blue.
+- **Open Canvas**: flat lists (`.list`, `.rangs`, `.accueil .taches`, `.card.gls`, `.rgs`, `.fmts`, `.idls`,
+  `.scr-rangs`, `.muss`), tables (`.tab`), calendar strips (`.sem`, `.cal-w`), and folded accordions
+  (`details.pli>summary`) sit directly on the canvas separated by hairlines. `--bg-surface` is reserved for
+  modals (`dialog`), popovers (`.menu`, `.fpop`), forms, KPI/project cards, and media cards.
+- **Moment signature**: real video thumbnails and frames, project color dots and chart bars, semantic state dots
+  (published, scheduled, ready, alert), and `Geist Mono` tabular counts, dates, IDs and metrics.
 
 ## Token Intent (when to use / never)
-- `action-primary`: one solid neutral action per view (Save, Mix it, Open on a platform). Secondary and ghost actions stay quiet.
-- `accent`: links, focus ring, active nav mark, selected filter border. Never as a fill behind cards, rows or chosen chips.
-- `ok` / `warn` / `danger` / `scheduled`: real state only (published, scheduled, overdue, alert), as a dot, short text or quiet tinted chip.
-- `mono`: script text, code, paths, IDs, emails; never on labels.
+- `action-primary` / `acc`: monochrome primary action (Save, Mix it, Open on a platform), links, focus ring,
+  active nav mark, selected filter border. Zero decorative blue.
+- `ok` / `warn` / `danger` / `scheduled`: real state only (published, scheduled, overdue, alert), as a dot,
+  short text or quiet tinted chip.
+- `Geist Mono` (`tabular-nums`): counts, IDs, dates, metrics, script lines, code, paths, emails; never on prose labels.
 - Chart and project colors come from data; platform chart colors live in tokens.
 
 ## Controls & Components
-- Buttons: 32 px (44 touch), radius 8, weight 500. Pickers: one theme-matched `.menu` popover replacing every status/state/theme
-  choice; keyboard Enter, arrows, Home/End, Escape, aria-haspopup/expanded; date and time inputs may stay native.
-- Rows: flat list items inside one surface separated by hairlines (no nested cards, no colored left stripes). Platform icons are
-  neutral SVG chips; project/category color is a dot.
-- Chips and filter toggles: neutral fill, text contrast and accent border when selected; counts use tabular numbers.
-
-## References Measured (2026-12-28)
-- `openbot-hub/openbot` `packages/brand/src/tokens.css`: canvas `#141414` / `#1a1a1a`, surface `#212121`, borders 3.5–4.5 %,
-  action `#f0f0f0` ink `#141414`, text `#ffffff` / `#dcdcdc` / `#979797`.
-- `shadcn-ui/ui` `apps/v4/app/globals.css`: token-only palette, radius scale, muted foreground for metadata, one primary pair.
+- Buttons: 32 px (44 touch), radius 8, weight 500. Pickers: one theme-matched `.menu` popover replacing every
+  status/state/theme choice; keyboard Enter, arrows, Home/End, Escape, aria-haspopup/expanded; date and time
+  inputs may stay native.
+- Rows: flat list items directly on the canvas separated by hairlines (no nested cards, no colored left stripes).
+  Platform icons are neutral SVG chips; project/category color is a dot.
+- Chips and filter toggles: neutral fill, text contrast and monochrome border when selected; counts use `Geist Mono`
+  tabular numbers.
 
 ## Non-negotiable Don'ts
 - Zero raw color or font-family outside the token blocks (`:root`, `[data-theme]`, dark media block).
+- Zero decorative blue (`#0a84ff`, `#0071e3`, `#2f8fff`, `#54a2ff`, `#0060c0`, `#3d9bff`).
 - Zero Unicode glyph or emoji as a UI icon; zero native `<select>` or visible file input.
 - Zero uppercase + tracked eyebrows, zero weight 800/900, zero em-dash in UI copy, no `A · B · C` chains as design.
 - Zero card-in-card, zero colored left stripe, zero shadow on dark cards, zero gradient or glow.

@@ -26,6 +26,8 @@ plugins.load()
 CACHE = os.path.join(config.CACHE, "thumbnails")
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"), "/apple-ui.css": ("apple-ui.css", "text/css; charset=utf-8"),
             "/app.js": ("app.js", "text/javascript; charset=utf-8"), "/ui-core.js": ("ui-core.js", "text/javascript; charset=utf-8"), "/style.css": ("style.css", "text/css; charset=utf-8"),
+            "/fonts/Geist.woff2": ("fonts/Geist.woff2", "font/woff2"),
+            "/fonts/GeistMono.woff2": ("fonts/GeistMono.woff2", "font/woff2"),
             "/fonts/Inter.woff2": ("fonts/Inter.woff2", "font/woff2"), "/favicon.svg": ("favicon.svg", "image/svg+xml"),
             "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
             "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),

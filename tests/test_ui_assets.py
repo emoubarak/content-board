@@ -68,8 +68,8 @@ class Assets(unittest.TestCase):
 
         light = next(b for b in blocks if b[0].startswith(":root{"))
         dark = next(b for b in blocks if b[0].startswith(':root[data-theme="dark"]'))
-        self.assertEqual(token(light, "--bg"), "#f5f5f6")
-        self.assertEqual(token(dark, "--bg"), "#141414")
+        self.assertEqual(token(light, "--bg"), "#fcfcfc")
+        self.assertEqual(token(dark, "--bg"), "#09090b")
 
         def luminance(hex_colour):
             h = hex_colour.lstrip("#")
@@ -100,7 +100,7 @@ class Assets(unittest.TestCase):
         self.assertRegex(self.style, r"@media\s*\(pointer:coarse\)")
         self.assertIn("min-height:44px", self.style)
         self.assertNotIn("#000000", self.manifest)
-        self.assertIn("#141414", self.manifest)
+        self.assertIn("#09090b", self.manifest)
         self.assertIn('stroke-width="1.6"', self.app)
 
 
