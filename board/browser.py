@@ -1,4 +1,4 @@
-"""Optional bridge to browsie (https://github.com/emoubarak/browsie) for the browser-driven modules.
+"""Optional bridge to browsie (https://github.com/mahdidaemon/browsie) for the browser-driven modules.
 Off until BOARD_BROWSER_ADMIN names its `bin/admin` command."""
 import os
 
@@ -11,7 +11,7 @@ HOME = os.path.expanduser(config.get("BOARD_BROWSER_HOME") or config.get("BROWSI
 DATA = os.path.join(HOME, "data")
 SHARED = os.path.expanduser(config.get("BROWSIE_SHARED") or "~/.local/share/browsie")
 OFF = ("Browser modules are off: set BOARD_BROWSER_ADMIN to the `bin/admin` command of browsie "
-       "(https://github.com/emoubarak/browsie), in instance.env. See docs/modules.md.")
+       "(https://github.com/mahdidaemon/browsie), in instance.env. See docs/modules.md.")
 
 
 def require():

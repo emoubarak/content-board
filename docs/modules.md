@@ -4,7 +4,7 @@ Everything here is off until configured. Accounts, handles, browser profiles and
 
 ## Browser modules (browsie)
 
-They drive a logged-in worker browser of [browsie](https://github.com/emoubarak/browsie). The column
+They drive a logged-in worker browser of [browsie](https://github.com/mahdidaemon/browsie). The column
 `profil_agents` of `comptes.tsv` names the profile of each account.
 
 | Module | Does | Never does |

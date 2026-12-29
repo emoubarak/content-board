@@ -27,7 +27,7 @@
 ## Install
 
 ```sh
-git clone https://github.com/emoubarak/content-board && cd content-board
+git clone https://github.com/mahdidaemon/content-board && cd content-board
 mkdir -p ~/.local/bin
 ln -s "$PWD/content-board" ~/.local/bin/content-board
 content-board install            # config if absent, systemd user unit, not enabled
@@ -101,7 +101,7 @@ python3 board/publish_meta.py --queue-due     # from a timer: publishes the Inst
 
 - Owns the record of what was published where, the dated figures, the comment and message registries, and the publishing commands above.
 - Does not write your posts, send a reply you have not approved, or schedule its own runs.
-- Works with [browsie](https://github.com/emoubarak/browsie) if present (TikTok Studio, comments and messages). Without it those modules are off; the TikTok Display API still reads figures. `tiktok_prepare.py` reads the browsie database, read only, to check that the profile is free.
+- Works with [browsie](https://github.com/mahdidaemon/browsie) if present (TikTok Studio, comments and messages). Without it those modules are off; the TikTok Display API still reads figures. `tiktok_prepare.py` reads the browsie database, read only, to check that the profile is free.
 - Works with `gh` if `BOARD_TICKETS` is on. Without it, no issue is opened, commented or closed.
 - Commits and pushes your registries with `git` only if `BOARD_AUTOCOMMIT` is on.
 
@@ -143,7 +143,7 @@ They run offline on generated content. The carousel checks need Pillow.
 
 ## Works with
 
-- Works with [browsie](https://github.com/emoubarak/browsie) if present: TikTok Studio, comments, messages and post preparation. Without it those modules are off.
+- Works with [browsie](https://github.com/mahdidaemon/browsie) if present: TikTok Studio, comments, messages and post preparation. Without it those modules are off.
 - Works with `gh` if `BOARD_TICKETS` is on; without it no issue is touched.
 - Works with an Android phone over `adb` for the Instagram phone module; without it that module is off.
 
