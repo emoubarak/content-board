@@ -400,6 +400,38 @@ def date_field(rows_list, below_y=-1):
     return None
 
 
+def crop_rows(im, box):
+    """Repli OCR d'une zone (29/12/2026, tâches #2440 à #2443) : sur la page Studio du soir, tesseract rate des mots
+    (« 6 29 + » pour la date, « Programmer » absent des radios) sur l'image entière ; la même zone agrandie se lit bien."""
+    from PIL import Image
+    crop = im.crop(box).convert("L")
+    crop = crop.resize((crop.width * 3, crop.height * 3), Image.LANCZOS)
+    with tempfile.NamedTemporaryFile(suffix=".png") as f:
+        crop.save(f.name)
+        r = subprocess.run(["tesseract", f.name, "-", "-l", "fra+eng", "--psm", "11", "tsv"],
+                           capture_output=True, text=True, timeout=120)
+    words = []
+    for l in r.stdout.splitlines()[1:]:
+        c = l.split("\t")
+        if len(c) == 12 and c[11].strip() and float(c[10]) > 0:
+            x, y, w, h = (int(v) // 3 for v in c[6:10])
+            words.append({"t": c[11].strip(), "x": x + box[0], "y": y + box[1], "w": w, "h": h,
+                          "cle": (c[2], c[3], c[4])})
+    grouped = {}
+    for m in words:
+        grouped.setdefault(m["cle"], []).append(m)
+    rows = []
+    for ms in grouped.values():
+        ms.sort(key=lambda m: m["x"])
+        rows.append({"texte": " ".join(m["t"] for m in ms), "mots": ms, "y": min(m["y"] for m in ms),
+                     "y2": max(m["y"] + m["h"] for m in ms), "x": ms[0]["x"], "x2": max(m["x"] + m["w"] for m in ms)})
+    return sorted(rows, key=lambda l: (l["y"], l["x"]))
+
+
+def crop_date_field(im, y0):
+    return date_field(crop_rows(im, (90, max(0, y0 + 10), min(im.width, 600), min(im.height, y0 + 140))))
+
+
 def time_cell(im, cd):
     cell = im.crop((cd[3] + 120, cd[2] - 8, cd[3] + 225, cd[2] + 22)).convert("L")
     with tempfile.NamedTemporaryFile(suffix=".png") as f:
@@ -428,10 +460,23 @@ def read_screen(file_path):
     else:
         v["option"] = None
     cd = date_field(rows_list, y0)
+    rows_used = rows_list
+    if (v["option"] is None or cd is None) and y0 >= 0:
+        rows_used = crop_rows(im, (90, max(0, y0 - 15), min(im.width, 780), min(im.height, y0 + 170)))
+        if v["option"] is None:
+            l_prog, m_prog = word_value(rows_used, r"Programmer", -1)
+            l_main, m_main = word_value(rows_used, r"Maintenant", -1)
+            if m_prog and m_main and abs(m_prog["y"] - m_main["y"]) < 14:
+                rp = count_up(im, m_prog["x"] - 30, m_prog["y"] - 6, m_prog["x"] - 2, m_prog["y"] + m_prog["h"] + 6, "rouge")
+                rm = count_up(im, m_main["x"] - 30, m_main["y"] - 6, m_main["x"] - 2, m_main["y"] + m_main["h"] + 6, "rouge")
+                v["pixels_option"] = {"Programmer": rp, "Maintenant": rm}
+                v["option"] = "Programmer" if rp > 15 and rm < 5 else "Maintenant" if rm > 15 and rp < 5 else None
+        if cd is None:
+            cd = date_field(rows_used, -1)
     v["date"] = cd[0] if cd else None
     v["heure"] = None
     if cd:
-        neighbors = [m for l in rows_list for m in l["mots"] if abs(m["y"] - cd[2]) < 15 and m["t"].strip(".,") != cd[0][:4]]
+        neighbors = [m for l in rows_used for m in l["mots"] if abs(m["y"] - cd[2]) < 15 and m["t"].strip(".,") != cd[0][:4]]
         for m in sorted(neighbors, key=lambda m: abs(cd[3] - m["x"])):
             t = m["t"].strip(".,v")
             if re.fullmatch(r"\d{1,2}:\d\d", t):
@@ -706,6 +751,10 @@ def shown_time(file_path, now_time):
     if file_path:
         im, rows_list = ocr(file_path)
         cd = date_field(rows_list)
+        if cd is None:
+            quand = row(rows_list, r"Quand publier")
+            if quand:
+                cd = crop_date_field(im, quand["y"])
         alone = time_cell(im, cd) if cd and cd[0] != cd[1] else None
         cands += [alone] if alone else []
         for l in rows_list:
