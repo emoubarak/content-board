@@ -83,9 +83,10 @@ class StudioTime(unittest.TestCase):
 class Calendar(unittest.TestCase):
     def test_month_header(self):
         for text_value, expected in (("Novembre / 2030", (2030, 11)), ("Décembre / 2030", (2030, 12)), ("Decembre / 2030", (2030, 12)),
+                                     ("Décembre 2026", (2026, 12)), ("Décembre 2026 <. >", (2026, 12)),
                                      ("Janvier / 2031", (2031, 1)), ("Aout / 2030", (2030, 8)), ("Juillet / 2030", (2030, 7)),
                                      ("Juin / 2030", (2030, 6)), ("Novembre | 2030", (2030, 11)), ("< Novembre / 2030 >", (2030, 11)),
-                                     ("nothing", None), ("", None), (None, None)):
+                                     ("29 déc. 2026", None), ("nothing", None), ("", None), (None, None)):
             with self.subTest(text_value):
                 self.assertEqual(tiktok.read_month(text_value), expected)
 
@@ -93,6 +94,19 @@ class Calendar(unittest.TestCase):
         for shown, target, count in (((2030, 11), (2030, 11), 0), ((2030, 11), (2030, 12), 1), ((2030, 12), (2031, 1), 1),
                                      ((2030, 11), (2031, 2), 3), ((2030, 12), (2030, 11), -1)):
             self.assertEqual(tiktok.months_to_advance(shown, target), count)
+
+    def test_day_aria_selector_matches_studio_datepicker(self):
+        self.assertEqual(tiktok.day_label_aria(datetime.fromisoformat("2027-01-01")),
+                         "Friday, January 1st, 2027")
+        self.assertEqual(tiktok.day_selector_aria(datetime.fromisoformat("2026-11-29")),
+                         "button.DatePicker__day[aria-label='Sunday, November 29th, 2026']")
+        self.assertEqual(tiktok.ordinal(22), "22nd")
+
+    def test_day_cell_index_in_a_sunday_first_grid(self):
+        for day, expected in (("2027-01-01", 6), ("2027-01-31", 36), ("2026-12-29", 31), ("2027-02-01", 2),
+                              ("2027-05-01", 7)):
+            with self.subTest(day):
+                self.assertEqual(tiktok.day_cell_index(datetime.fromisoformat(day)), expected)
 
     def test_day_in_a_sunday_first_grid(self):
         # December 2026 starts on a Tuesday, after two November days

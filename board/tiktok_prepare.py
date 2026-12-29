@@ -154,12 +154,24 @@ class Task:
                 time.sleep(waiting)
         raise Gap(f"clic « {label} » impossible : {err[-300:]}")
 
-    def click_css(self, selector, name_value):
-        r = admin("click", self.num, selector, "--css", ok_codes=(0, 1))
+    def click_css(self, selector, name_value, nth=None):
+        args = ["click", self.num, selector, "--css"] + (["--nth", str(nth)] if nth else [])
+        r = admin(*args, ok_codes=(0, 1))
         if r.returncode:
-            raise Gap(f"clic « {name_value} » ({selector}) impossible : {(r.stderr or r.stdout).strip()[-300:]}")
+            raise Gap(f"clic « {name_value} » ({selector}{f' #{nth}' if nth else ''}) impossible : {(r.stderr or r.stdout).strip()[-300:]}")
         self.note(f"clic « {name_value} »")
         return self._captured(json_of(r.stdout), name_value)
+
+    def click_css_first(self, selectors, name_value):
+        """Essaie plusieurs sélecteurs CSS dans l'ordre (TikTok Studio change ses classes DatePicker)."""
+        last = ""
+        for selector in selectors:
+            r = admin("click", self.num, selector, "--css", ok_codes=(0, 1))
+            if not r.returncode:
+                self.note(f"clic « {name_value} »")
+                return self._captured(json_of(r.stdout), name_value)
+            last = (r.stderr or r.stdout).strip()[-300:]
+        raise Gap(f"clic « {name_value} » impossible ({', '.join(selectors)}) : {last}")
 
     def choose(self, option):
         r = admin("click", self.num, option, "--option", ok_codes=(0, 1))
@@ -780,7 +792,8 @@ def read_month(text_value):
     import difflib
     import unicodedata
     flat = lambda x: "".join(c for c in unicodedata.normalize("NFD", x.lower()) if not unicodedata.combining(c))
-    m = re.search(r"([A-Za-zÀ-ÿ]{3,10})\s*[/|1l]?\s*[/|]\s*(20\d\d)", text_value or "")
+    # Studio écrit « Décembre 2026 » (parfois « Décembre / 2026 » selon l'OCR) ; on accepte l'espace ou la barre.
+    m = re.search(r"([A-Za-zÀ-ÿ]{3,12})\.?\s*(?:[/|]\s*)?(20\d\d)", text_value or "")
     if not m:
         return None
     near = difflib.get_close_matches(flat(m.group(1)), [flat(x) for x in FULL_MONTHS], n=1, cutoff=0.7)
@@ -792,20 +805,52 @@ def months_to_advance(displayed, target):
 
 
 def screen_month(file_path):
-    _, rows_list = ocr(file_path)
+    im, rows_list = ocr(file_path)
     for l in rows_list:
         month = read_month(l["texte"])
         if month:
             return month
+    # Repli : l'en-tête du calendrier (petit, en haut à gauche du popup) est raté par l'OCR pleine page.
+    for box in ((90, 50, min(im.width, 900), min(im.height, 500)),
+                (0, 0, min(im.width, 600), min(im.height, 450))):
+        for l in crop_rows(im, box):
+            month = read_month(l["texte"])
+            if month:
+                return month
     return None
 
 
-NEXT_MONTH_SELECTOR = ".month-header-wrapper .arrow:last-child"
+NEXT_MONTH_SELECTORS = (
+    "button.DatePicker__nav[aria-label='Next month']",
+    ".month-header-wrapper .arrow:last-child",
+)
+EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+EN_WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def ordinal(n):
+    if 10 <= n % 100 <= 20:
+        return f"{n}th"
+    return f"{n}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th') }".replace(" ", "")
+
+
+def day_label_aria(when_at):
+    return (f"{EN_WEEKDAYS[when_at.weekday()]}, {EN_MONTHS[when_at.month - 1]} "
+            f"{ordinal(when_at.day)}, {when_at.year}")
+
+
+def day_selector_aria(when_at):
+    return f"button.DatePicker__day[aria-label='{day_label_aria(when_at)}']"
 
 
 def day_selector(when_at):
     rank_no = (date(when_at.year, when_at.month, 1).weekday() + 1) % 7 + when_at.day - 1
     return f".calendar-wrapper > div:nth-child({3 + rank_no // 7}) .day-span-container:nth-child({1 + rank_no % 7}) .day.valid"
+
+
+def day_cell_index(when_at):
+    """Nth (1-based) visible .DatePicker__day button in a Sunday-first 6-week grid (includes adjacent-month days)."""
+    return (date(when_at.year, when_at.month, 1).weekday() + 1) % 7 + when_at.day
 
 
 def set_date(t, when_at, view):
@@ -831,11 +876,29 @@ def set_date(t, when_at, view):
         raise Gap(f"le {when_at:%d/%m/%Y} est à {n} mois du calendrier ouvert ({seen_date}) : 0 à {MAX_MONTHS} gérés (capture : {vu})")
     for _ in range(n):
         expected_one = (displayed[0] + displayed[1] // 12, displayed[1] % 12 + 1)
-        capture = t.click_css(NEXT_MONTH_SELECTOR, "mois suivant")
+        capture = t.click_css_first(NEXT_MONTH_SELECTORS, "mois suivant")
         displayed = screen_month(capture) if capture else None
         if displayed != expected_one:
             raise Gap(f"après « mois suivant », le calendrier montre {displayed} au lieu de {expected_one} (capture : {capture})")
-    t.click_css(day_selector(when_at), f"jour {when_at.day}")
+    errors = []
+    try:
+        t.click_css("button.DatePicker__day", f"jour {when_at.day}", nth=day_cell_index(when_at))
+    except Gap as e:
+        errors.append(str(e)[-200:])
+        try:
+            t.click(day_label_aria(when_at))
+            errors = []
+        except Gap as e2:
+            errors.append(str(e2)[-200:])
+            for selector in (day_selector_aria(when_at), day_selector(when_at)):
+                try:
+                    t.click_css(selector, f"jour {when_at.day}")
+                    errors = []
+                    break
+                except Gap as e3:
+                    errors.append(str(e3)[-200:])
+        if errors:
+            raise Gap(f"clic « jour {when_at.day} » impossible : " + " | ".join(errors))
 
 
 def set_time(t, when_at, shown_list):
