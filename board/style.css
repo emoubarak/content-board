@@ -1907,3 +1907,41 @@ details.intro.intro-text summary svg{width:14px;height:14px}
 .accueil .tache+.tache{border-top:1px solid var(--line)}
 details.pli>summary{background:transparent;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0;box-shadow:none}
 #nav a .n,.onglets .n,.chip .n,.o-n,.compte-n,.kpi .v,.hero-v,.tuile b,.st b,.pj-c b,.tab .r,td.r,th.r,.rang b,.cal-per,.ag-h b,.vign .vues,.item .m .d,.c-pubs .k-date,.c-contenus .k-date,.score-f,.scl-d b,.ent-l b,.bl b,.bl-x,.mx-n,.pub .stats,.lu,.aff-n,.pv-h,.cp-l,.vg-l,.av-l b{font-family:var(--font-m);font-variant-numeric:tabular-nums}
+
+/* Open-canvas calm chrome (apply/partial/not-applicable review):
+   - Headers and shell (.onglets, .side-bas): apply, drop divider bars; tabs keep their active underline.
+   - Filters (.fpop-b): apply, drop divider above the popover footer.
+   - Banners (.bande, .scr-banniere): apply, inline dot + text; warn dot only on warnings/read-only.
+   - Script editor (.scr-paire-tete, .scr-bar, .scr-saisie): partial, flat sticky header, compact floating
+     save bar on fine desktop, single-row note composer aligned to the text column; touch rules stay intact.
+   - Detail drawer (dialog#fiche): not applicable, it is a modal surface with no divider bars or status banner.
+   - Reply/draft panels: not applicable, there is no reply composer in this UI (only script drafts, covered above).
+   - Working state: not applicable, loading uses quiet skeleton blocks and the refresh icon, no boxed status card. */
+.onglets{border-bottom:0;margin-bottom:12px}
+.side-bas{border-top:0;padding-top:6px}
+.fpop-b{border-top:0;padding-top:6px}
+.scr-paire-tete{border-bottom:0;padding-bottom:6px}
+
+.bande:not(details),.scr-banniere.card{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-start;gap:6px 8px;padding:2px 0;margin:0 0 10px;background:transparent;border:0;border-radius:0;box-shadow:none;font-size:12.5px;color:var(--mut)}
+.bande:not(details)::before,.scr-banniere.card::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.bande:not(details) b,.bande:not(details) strong{color:var(--fg);font-weight:600}
+.bande.warn{background:transparent;border:0;box-shadow:none;color:var(--mut)}
+.bande.warn b{color:var(--fg)}
+.bande.warn::before{background:var(--warn)}
+.scr-banniere.card.warn{background:transparent;border:0;box-shadow:none;color:var(--mut)}
+.scr-banniere.card.warn::before{background:var(--warn)}
+.scr-banniere.card .btn{margin-left:auto}
+
+.scr-bar.card{border:0;border-radius:12px;background:color-mix(in srgb,var(--bg) 90%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:var(--shadow2)}
+.scr-saisie{align-items:center}
+.scr-saisie:focus-within{box-shadow:0 0 0 2px var(--focus);border-radius:10px}
+
+@media (min-width:821px) and (pointer:fine){
+  .scr-bar.card{width:max-content;max-width:100%;margin:14px auto 0;padding:6px 8px 6px 12px;gap:8px}
+  .scr-saisie{flex-wrap:nowrap;gap:6px;margin:2px 12px 8px 148px;padding:4px 4px 4px 10px;border-radius:10px;background:var(--zone)}
+  .scr-saisie input{flex:1;min-width:0;min-height:30px;border:0;background:transparent;box-shadow:none;padding:3px 2px;font-size:13px}
+  .scr-saisie input:focus{outline:0;box-shadow:none}
+}
+@media (max-width:640px){
+  .scr-bar.card{width:100%;flex-wrap:wrap}
+}
