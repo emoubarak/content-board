@@ -1712,8 +1712,8 @@ function renderScript() {
       <div class="sub scr-meta"><span>${SCRIPT_LANGS[d.langue] || d.langue}</span><span>${SCRIPT_FORMATS[d.format]}</span><span id="scr-meta-stats" class="scr-stats">${scriptMeta()}</span></div>
       <div class="sub scr-chemin">Changed ${scriptWhen(d.maj)}${d.courant ? "" : ', <b>older version (read only)</b>'} <details class="intro"><summary title="File and help" aria-label="File and help">${IC.info}</summary><div><code>${esc(d.chemin)}</code>${d.format === "revue" && d.courant ? `<br>Press <b>Note</b> under a line to leave a note for your assistant; <b>Edit lines</b> changes the text itself.` : ""}</div></details></div></div>
       <div class="scr-actions"><div class="seg" id="scr-modes" role="tablist">${modes.map(([v, l]) => `<button type="button" role="tab" data-m="${v}" class="${SC.mode === v ? "on" : ""}" aria-selected="${SC.mode === v}">${l}</button>`).join("")}</div></div></div>
-    ${SC.banniere ? `<div class="scr-banniere card" role="status"><span>${esc(SC.banniere)}</span><button type="button" class="btn ghost petit" id="b-ok">Dismiss</button></div>` : ""}
-    ${d.lecture_seule ? `<div class="scr-banniere card">${esc(d.lecture_seule)}</div>` : ""}
+    ${SC.banniere ? `<div class="scr-banniere" role="status"><span>${esc(SC.banniere)}</span><button type="button" class="btn ghost petit" id="b-ok">Dismiss</button></div>` : ""}
+    ${d.lecture_seule ? `<div class="scr-banniere warn" role="status">${esc(d.lecture_seule)}</div>` : ""}
     <div class="scr-barre">
       ${(d.signalements || []).length ? `<div class="drapeaux">${scriptFlags({...d})}</div>` : ""}
       <div class="scr-outils">

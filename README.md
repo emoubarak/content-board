@@ -153,6 +153,7 @@ They run offline on generated content. The carousel checks need Pillow.
 - The server only serves files the collector listed: the browser never sends a path.
 - Writes need a custom header, a known host name and a matching origin. There is no login: keep it on a private network.
 - Git commits of registries and follow-up issues are off unless switched on.
+- Calm open-canvas chrome: headers and bottom bars use spacing or a soft canvas fade instead of divider rules, status banners are inline dot and text, and the desktop script composer floats compactly (screenshots in `docs/screenshots/`).
 
 ## Known limits
 
