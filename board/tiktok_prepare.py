@@ -731,8 +731,14 @@ def profile_busy(profile):
     file_path = os.environ.get("BROWSIE_DB") or os.path.join(DATA_JEV, "state.db")
     try:
         con = sqlite3.connect(f"file:{file_path}?mode=ro", uri=True, timeout=5)
-        rows_list = con.execute("select id, status, updated_at from tasks where identity=? and status in (%s) and updated_at > ?"
-                             % ",".join("?" * len(ACTIVE)), (profile, *sorted(ACTIVE), time.time() - 7200)).fetchall()
+        # browsie keeps an old profile name as a link to the browser that holds its accounts now (meta `renamed`)
+        has_meta = con.execute("select 1 from sqlite_master where name='meta'").fetchone()
+        renamed = has_meta and con.execute("select value from meta where key='renamed'").fetchone()
+        browser = (json.loads(renamed[0]) if renamed else {}).get(profile, profile)
+        # that browser may hold many accounts: under another name, only a task about TikTok is in the way
+        other = "" if browser == profile else " and lower(goal || ' ' || coalesce(sites, '')) like '%%tiktok%%'"
+        rows_list = con.execute(("select id, status, updated_at from tasks where identity=? and status in (%s) and updated_at > ?" + other)
+                             % ",".join("?" * len(ACTIVE)), (browser, *sorted(ACTIVE), time.time() - 7200)).fetchall()
     except sqlite3.Error as e:
         sys.exit(f"Base de browsie illisible ({e}) : impossible de vérifier que le profil {profile} est libre")
     return ", ".join(f"#{i} ({s})" for i, s, _ in rows_list) or None
