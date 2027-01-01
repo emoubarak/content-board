@@ -104,6 +104,10 @@ class Trust(Base):
         failed = lambda r: False  # noqa: E731
         series.approve(PROJECT, PIECE)
         series.approve(PROJECT, PIECE)
+        self.assertEqual(series.streak(self.series()), 1, "one piece counts once")
+        series.log(PROJECT, "orbit-nightly", "approved", content="ep91-by-trust", by="trust")
+        self.assertEqual(series.streak(self.series()), 1, "nobody looked at it")
+        series.log(PROJECT, "orbit-nightly", "approved", content="ep92-other", by="you")
         self.assertEqual(series.streak(self.series()), 2)
         self.assertIsNone(series.settle(self.series(), [], failed), "offered, not taken")
         series.change("orbit-nightly", lambda s: s.update(auto_up=True))
@@ -127,13 +131,32 @@ class Orders(Base):
         series.add_rule("orbit-nightly", "two hands on everyone")
         series.order("orbit-nightly", "Country shapes", 2)
         text = series.brief(self.series())
-        for part in ("STOP", "ORDER (2 left): Country shapes", "- Two hands on everyone"):
+        for part in ("waits for a person", "series finish orbit-nightly", "Never schedule or publish", "ORDER (2 left): Country shapes", "- Two hands on everyone"):
             self.assertIn(part, text)
         self.assertEqual(len(self.series()["rules"]), 1)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(series.main(["gate", "orbit-nightly"]), 10)
         series.order_done("orbit-nightly")
         self.assertEqual(series.order_done("orbit-nightly")["orders"], [])
+
+    def test_finish(self):
+        say = lambda *a: series.finish("orbit-nightly", PIECE, *a)  # noqa: E731
+        self.assertIn("Today", say())
+        self.assertIsNone(series.decision(PROJECT, PIECE), "the run never approves its own piece")
+        series.set_trust("orbit-nightly", "own")
+        self.assertIn("goes out", say())
+        self.assertIsNotNone(series.approved(self.series(), PIECE))
+        series.set_trust("orbit-nightly", "asks")
+        self.assertIsNone(series.approved(self.series(), PIECE), "an approval by trust ends with it")
+        self.assertIn("asks first", series.refusal(PROJECT, PIECE))
+        series.set_trust("orbit-nightly", "own")
+        self.assertIn("Today", say("first piece of a new format"))
+        self.assertIn("asks first", series.refusal(PROJECT, PIECE), "whatever the trust")
+        series.approve(PROJECT, PIECE)
+        self.assertIsNone(series.refusal(PROJECT, PIECE))
+        for wrong in ("ep01-something-else", "ep99-missing"):
+            with self.subTest(wrong), self.assertRaises(series.Refused):
+                series.finish("orbit-nightly", wrong)
 
     def test_draw(self):
         path = os.path.join(config.ROOT, PROJECT, "draw.json")
@@ -199,6 +222,15 @@ class Delivery(Base):
         self.assertEqual(self.clicks, [["/bin/browser", "click", "4242", "Programmer", "--final", "yes, schedule it"]])
         self.run_it()
         self.assertEqual(len(self.calls), 3)
+
+    def test_a_trusted_series_goes_out_alone_until_it_loses_its_trust(self):
+        series.set_trust("orbit-nightly", "own")
+        series.finish("orbit-nightly", PIECE)
+        series.set_trust("orbit-nightly", "asks")
+        self.assertEqual(self.run_it(), (False, []))
+        series.set_trust("orbit-nightly", "own")
+        self.run_it()
+        self.assertEqual(self.sent(), [("delivered", "tt-orbit"), ("delivered", "yt-orbit")])
 
     def test_too_late_today_is_tomorrow_and_the_day_asked_for_wins(self):
         series.approve(PROJECT, PIECE)

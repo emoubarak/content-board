@@ -12,7 +12,8 @@ down to "asks" by itself after two failed runs in a row; it goes back up after `
 correction, alone when `auto_up` is set, else when the person accepts it in Today.
 
     content-board series list [--json]
-    content-board series brief <series>        what the next run must know: may it publish, orders, rules
+    content-board series brief <series>        what the next run must know: orders, rules, what becomes of its piece
+    content-board series finish <series> <piece> [--ask "why"]   the piece is complete: it waits in Today, or goes out by trust
     content-board series gate <series>         exit 0 publish, 10 ask first, 20 practice
     content-board series trust <series> practice|asks|own --why "..."
     content-board series rule <series> "..."   keep a correction
@@ -37,6 +38,7 @@ LEVELS = ("practice", "asks", "own")
 SAYS = {"practice": "Practice", "asks": "Asks you", "own": "On its own"}
 GATE = {"own": 0, "asks": 10, "practice": 20}
 GOAL = 5
+TRUST = "trust"   # who approved, when nobody had to
 KINDS = ("video", "carousel", "post", "article")
 STEPS = ("find", "write", "make", "check", "publish", "learn")
 
@@ -165,13 +167,14 @@ def set_trust(ident, level, why="", by="you"):
 
 
 def streak(s, history=None):
-    """Approvals in a row without a correction, since the level last changed."""
-    n = 0
+    """Pieces a person approved in a row without a correction, since the level last changed."""
+    found = set()
     for e in reversed(history if history is not None else events(s["project"], s["id"])):
         if e["event"] in ("trust", "rejected", "corrected", "failed"):
             break
-        n += e["event"] == "approved"
-    return n
+        if e["event"] == "approved" and e.get("by") != TRUST:
+            found.add(e.get("content") or e["at"])
+    return len(found)
 
 
 def goal(s):
@@ -260,6 +263,37 @@ def approve(project, content, render=None, by="you", when=None, targets=None, sh
     return log(project, s["id"] if s else "", "approved", content=content, hash=mark, render=render, by=by, when=when, targets=targets)
 
 
+def finished(project, content, history=None):
+    """The last time a run said this piece was complete, or {}."""
+    return next((e for e in reversed(history if history is not None else events(project)) if e.get("content") == content and e["event"] == "finished"), {})
+
+
+def approved(s, content, history=None):
+    """The approval that still holds at the trust level of today, or None. One given by trust ends with that trust, or when a run
+    asks for a person."""
+    last = decision(s["project"], content, history)
+    if not last or last["event"] != "approved":
+        return None
+    return None if last.get("by") == TRUST and (s["trust"] != "own" or finished(s["project"], content, history).get("ask")) else last
+
+
+def finish(ident, content, ask=""):
+    """The run that made a piece says it is complete. Returns what becomes of it, in words."""
+    s = find(ident)
+    if (owner(s["project"], content) or {}).get("id") != ident:
+        raise Refused(f"{content} is not a piece of {ident}: its folder name must match {', '.join(s['contents']) or 'its contents'}")
+    mark = fingerprint(s["project"], content)
+    if not mark or not any(p.lower().endswith((".mp4", ".jpg", ".jpeg", ".png", ".webp")) for p in _files(os.path.join(config.ROOT, s["project"], content))):
+        raise Refused(f"{s['project']}/{content}/rendu holds no finished picture or video")
+    log(s["project"], ident, "finished", content=content, hash=mark, ask=" ".join(ask.split())[:200] or None)
+    if s["trust"] == "practice":
+        return "kept as a sample: this series is in practice, nothing is published"
+    if s["trust"] == "asks" or ask:
+        return "waits in Today: a person decides, then it is published from there"
+    log(s["project"], ident, "approved", content=content, hash=mark, by=TRUST)
+    return "approved by trust: it goes out at the next delivery"
+
+
 def reject(project, content, why="", by="you"):
     s = owner(project, content)
     return log(project, s["id"] if s else "", "rejected", content=content, why=why or None, by=by)
@@ -268,29 +302,39 @@ def reject(project, content, why="", by="you"):
 def refusal(project, content, made=None):
     """Why this content may not be published, or None. Content that no series owns, or older than the series, is free."""
     s = owner(project, content)
-    if not s or s["trust"] == "own" or (made and s.get("since") and made < s["since"]):
+    if not s or (made and s.get("since") and made < s["since"]):
+        return None
+    history = events(project)
+    if s["trust"] == "own" and not finished(project, content, history).get("ask"):
         return None
     if s["trust"] == "practice":
         return f"the series \"{s['name']}\" is in practice: nothing it makes is published (raise its trust in Content)"
-    last = decision(project, content)
-    if last and last["event"] == "approved" and last.get("hash") == fingerprint(project, content, last.get("render")):
+    last = approved(s, content, history)
+    if last and last.get("hash") == fingerprint(project, content, last.get("render")):
         return None
-    if last and last["event"] == "approved":
+    if last:
         return "it changed since it was approved: approve it again in Today"
-    return f"the series \"{s['name']}\" asks first: approve it in Today, then it is published from there"
+    return f"{'this piece of ' if s['trust'] == 'own' else ''}the series \"{s['name']}\" asks first: approve it in Today, then it is published from there"
 
 
 def brief(s):
     """What a run must know before it starts, as text for a person or an agent."""
-    level = {"own": "PUBLISH: this series publishes on its own.",
-             "asks": "ASK: make the piece, deliver its render and caption, then STOP. Do not schedule or publish it: it is approved in Today "
-                     "and published from there.",
-             "practice": "PRACTICE: make the piece and deliver it. Nothing is ever published."}[s["trust"]]
+    level = {"own": "OWN: a finished piece is published by the board, without a question.",
+             "asks": "ASK: a finished piece waits for a person in Today, then the board publishes it.",
+             "practice": "PRACTICE: a finished piece is kept as a sample. Nothing is published."}[s["trust"]]
     out = [f"SERIES: {s['id']} ({s['name']})", f"DECISION: {level}"]
     for o in s["orders"]:
         out.append(f"ORDER ({o.get('count', 1)} left): {o['text']}")
     if s["rules"]:
         out += ["RULES LEARNED (each is checked before delivery):", *(f"- {r['text']}" for r in s["rules"])]
+    tool = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "content-board")
+    out += ["WHEN THE PIECE IS COMPLETE (render and caption in its folder, checks passed), and only then:",
+            f"  python3 -I {tool} series finish {s['id']} <name of its folder>"]
+    if s.get("draw"):
+        out.append('  add --ask "first piece of a new format" when the draw gave a format to try: a person decides, whatever the trust')
+    if s["orders"]:
+        out.append(f"  python3 -I {tool} series done {s['id']}        when it answers the first ORDER")
+    out.append("Never schedule or publish it yourself: the board does it.")
     return "\n".join(out)
 
 
@@ -409,6 +453,10 @@ def main(argv=None):
     for name, text in (("brief", "what the next run must know"), ("gate", "may it publish? exit 0 yes, 10 ask first, 20 practice"),
                        ("done", "one piece of the waiting order was made"), ("log", "what happened, newest first")):
         sub.add_parser(name, help=text).add_argument("series")
+    p = sub.add_parser("finish", help="a piece is complete: it waits in Today, or goes out by trust")
+    p.add_argument("series")
+    p.add_argument("content", help="name of its folder in the project")
+    p.add_argument("--ask", default="", metavar="WHY", help="a person decides, whatever the trust")
     p = sub.add_parser("trust", help="change the trust level")
     p.add_argument("series")
     p.add_argument("level", choices=LEVELS)
@@ -442,6 +490,8 @@ def main(argv=None):
             print(f"{len(add_rule(a.series, a.text)['rules'])} rules")
         elif a.verb == "order":
             print(f"{len(order(a.series, a.text, a.count)['orders'])} orders waiting")
+        elif a.verb == "finish":
+            print(finish(a.series, a.content.rstrip("/"), a.ask))
         elif a.verb == "done":
             print(f"{len(order_done(a.series)['orders'])} orders waiting")
     except Refused as error:

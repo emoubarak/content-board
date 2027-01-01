@@ -132,7 +132,7 @@ def targets_of(event, series):
 
 def waiting(d, project, series, history):
     """[(content, approval event, all its targets, targets left)] of one project, oldest first."""
-    out, seen = [], set()
+    out, seen, owners = [], set(), {s["id"]: s for s in series}
     online = {(p["contenu"], p.get("compte_id")) for p in d["publications"] if p["projet"] == project and p.get("etat") != "supprimée"}
     made = {c["id"] for c in d["contenus"] if c["projet"] == project}
     for i in range(len(history) - 1, -1, -1):
@@ -143,6 +143,8 @@ def waiting(d, project, series, history):
         seen.add(content)
         if e["event"] != "approved" or content not in made:   # a written post is scheduled by the posts engine
             continue
+        if e.get("by") == series_mod.TRUST and not series_mod.approved(owners.get(e.get("series"), {"project": project, "trust": "asks"}), content, history):
+            continue   # trust went down since
         states = {}
         for x in history[i:]:
             if x.get("content") == content and x["event"] in ("delivered", "blocked", "retry"):

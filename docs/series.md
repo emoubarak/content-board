@@ -53,17 +53,21 @@ What happened is appended to `<project>/series-log.jsonl`.
 
 ## What the maker does
 
-Whatever makes the pieces (an agent, a script, a person) needs two lines:
+Whatever makes the pieces (an agent, a script, a person) needs two commands:
 
 ```sh
-content-board series brief orbit-nightly    # may it publish, orders first, rules to follow
-content-board series done orbit-nightly     # the order of this run was made
+content-board series brief orbit-nightly               # before: orders, rules to follow
+content-board series finish orbit-nightly ep12-rings   # after: the piece is complete
 ```
 
-It then leaves the piece as a folder: `<project>/<content>/` with the video in `rendu/`, `legende.txt` or `caption.txt`, and `video.json`
+`finish` applies the trust level: the piece waits in Today, goes out at the next delivery, or stays a sample. With
+`--ask "first piece of a new format"` a person decides whatever the level. `series done <series>` says that the first order was
+answered.
+
+In between, it leaves the piece as a folder: `<project>/<content>/` with the video in `rendu/`, `legende.txt` or `caption.txt`, and `video.json`
 (`{"titre": "..."}`), listed in `projet.json` with the place of its video: `{"motif": "ep*/video.json", "type": "video", "rendus":
 ["{dossier}/rendu/*.mp4"]}` ([data.md](data.md)). It never publishes: `content-board deliver` does, from a timer, and right after an approval when
-`BOARD_DELIVER_TASK` names that timer's task.
+`BOARD_DELIVER_TASK` names that timer's task. While a run is working, its piece stays out of Today until `finish`.
 
 A finished video can also be dropped on the page: it follows the same path.
 

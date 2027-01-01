@@ -13,7 +13,7 @@ Model: a **series** makes **pieces**; its **trust** (practice, asks, own) decide
 |---|---|
 | What waits for a decision | `content-board today` |
 | Turn a sentence into an order or a new series | `content-board plan "..."`, then `--do` once the person agrees |
-| You are the run that makes a piece | `content-board series brief <series>` first: orders, rules, may it publish. `series done <series>` after an order |
+| You are the run that makes a piece | `content-board series brief <series>` first (orders, rules), `series finish <series> <folder>` once the piece is complete. Never publish it yourself |
 | Ask for pieces, keep a correction | `content-board series order <series> "..." --count 2`, `series rule <series> "..."` |
 | See or change the trust | `content-board series list`, `series trust <series> asks --why "..."` (raising it is the person's decision) |
 | Publish what was approved | `content-board deliver` (`--dry-run` first). It is the only way out for a series' pieces |

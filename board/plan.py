@@ -106,11 +106,11 @@ def instructions(ident, plan, project):
         with open(os.path.join(config.ROOT, "plugs", plan["maker"] + ".json"), encoding="utf-8") as f:
             entry = json.load(f)
         maker = f"Maker: {entry.get('name')}. {entry.get('what', '')} How: {entry.get('use', '')}\n"
-    return (f"First run `python3 -I {board} series brief {ident}` and follow it to the letter: it says whether you may publish, what was asked for and the rules learned.\n"
+    return (f"First run `python3 -I {board} series brief {ident}` and follow it to the letter: it says what was asked for, the rules learned and how to hand over the piece.\n"
             f"You make one {plan['piece']} for the project in {os.path.join(config.ROOT, project)}.\n{maker}{plan['instructions']}\n"
             f"Deliver it in {os.path.join(config.ROOT, project)}/<date>-{ident}-<slug>/ : the render in rendu/, its caption in legende.txt, and video.json with \"titre\".\n"
             "No paid service. Check every picture and every figure before delivering. If a step is blocked, stop there and say exactly why.\n"
-            f"When an ORDER was made, run `python3 -I {board} series done {ident}`.")
+            "Then run the `series finish` command given by the brief. You never publish.")
 
 
 def create(body):

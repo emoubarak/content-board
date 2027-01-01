@@ -89,14 +89,20 @@ def caption(project, content):
 
 def waiting_pieces(view, series):
     """One card per piece a series made and may not publish yet."""
-    out, free = [], {s["id"]: s for s in series if s["trust"] == "asks"}
+    out, free = [], {s["id"]: s for s in series if s["trust"] != "practice"}
+    working = {s["id"] for s in series if s.get("task") and any(r.get("status") == "en_cours" for r in scheduler.runs(s["task"])[:3])}
     history = {p: series_mod.events(p) for p in {s["project"] for s in series}}
     platform = {a["id"]: a["platform"] for a in view["accounts"]}
     for p in view["pieces"]:
         s = free.get(p["series"])
         if not s or p["kind"] == "post" or p["stage"] != "ready" or p["posts"] or (s.get("since") and (p["made"] or "") < s["since"]):
             continue
+        end = series_mod.finished(p["project"], p["id"], history[p["project"]])
+        if s["trust"] == "own" and not end.get("ask") or s["id"] in working and p["made"] == f"{date.today():%Y-%m-%d}" \
+                and end.get("hash") != series_mod.fingerprint(p["project"], p["id"]):
+            continue   # goes out by trust, or the run is still working on it
         last = series_mod.decision(p["project"], p["id"], history[p["project"]])
+        last = None if last and last.get("by") == series_mod.TRUST else last
         mark = series_mod.fingerprint(p["project"], p["id"], p["render"])
         if last and last.get("hash") == mark and last["event"] == "approved" or last and last["event"] == "rejected" and last.get("shown", mark) == mark:
             continue
@@ -108,6 +114,7 @@ def waiting_pieces(view, series):
                     "platforms": [platform.get(t["account"], "") for t in targets], "pilot": pilot,
                     "targets": [{"account": t["account"], "time": deliver.time_of(t)} for t in targets], "changed": bool(last and last["event"] == "approved"),
                     "why": "First piece of a new format. Your yes publishes it and adds the format to the draw." if pilot else
+                           f"Its run asks for your opinion: {end['ask']}." if end.get("ask") else
                            "This series asks you before each piece goes out."})
     return out
 

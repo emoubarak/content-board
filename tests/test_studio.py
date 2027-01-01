@@ -67,6 +67,20 @@ class Queue(Studio):
         self.assertIsNone(series.refusal(PROJECT, PIECE))
         self.assertIsNone(self.piece())
 
+    def test_a_run_still_working_shows_nothing_until_it_is_finished(self):
+        self.runs = [{"task": "orbit-night", "status": "en_cours", "run": "r1", "started": 1}]
+        self.assertIsNone(self.piece())
+        series.finish("orbit-nightly", PIECE)
+        self.assertIsNotNone(self.piece())
+        self.write("rendu/v.mp4", "the run makes it again")
+        self.assertIsNone(self.piece())
+
+    def test_a_trusted_series_asks_only_for_a_new_format(self):
+        series.set_trust("orbit-nightly", "own")
+        self.assertIsNone(self.piece())
+        series.finish("orbit-nightly", PIECE, "first piece of a new format")
+        self.assertIn("first piece of a new format", self.piece()["why"])
+
     def test_the_caption_corrected_here_is_the_approved_one(self):
         self.write("legende.txt", "Title:\nA title\n\nDescription:\nOld words\n\nPublication:\nAI label: yes\n")
         q = self.piece()
@@ -94,8 +108,8 @@ class Queue(Studio):
         self.assertEqual(self.series()["trust"], "asks")
 
     def test_trust_is_offered_when_earned(self):
-        for _ in range(2):
-            series.approve(PROJECT, PIECE)
+        for n in range(2):
+            series.log(PROJECT, "orbit-nightly", "approved", content=f"ep9{n}", by="you")
         self.assertEqual(self.queue("trust")[0]["level"], "own")
 
     def test_later_hides_a_card(self):
