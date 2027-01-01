@@ -11,6 +11,7 @@ import fnmatch
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -246,16 +247,22 @@ def repairs(view):
     names = {a["id"]: a["name"] for a in view["accounts"]}
     home = {a["id"]: a["project"] for a in view["accounts"]}
     platform = {a["id"]: a["platform"] for a in view["accounts"]}
+    profile = {a["id"]: a["url"] or (f"https://www.instagram.com/{a['name'].lstrip('@')}/" if a["platform"] == "instagram" else "") for a in view["accounts"]}
     titles = {p["key"]: p for p in view["pieces"]}
     out = []
     for project in series_mod.projects():
         last, history = {}, series_mod.events(project)
         for e in history:
-            if e.get("content") and e.get("account") and e["event"] in ("delivered", "blocked", "retry"):
+            if e.get("content") and e.get("account") and e["event"] in ("delivered", "blocked", "retry", "unsure"):
                 last[(e["content"], e["account"])] = e
         for (content, account), e in last.items():
-            piece = titles.get(f"{project}:{content}")
-            if series_mod.states(history, content).get(account) != "blocked" or not piece or any(x["account"] == account and x["state"] != "removed" for x in piece["posts"]):
+            piece, state = titles.get(f"{project}:{content}"), series_mod.states(history, content).get(account)
+            if state == "unsure" and piece and not series_mod.link(project, content, account):   # the registry still says planned
+                out.append({"id": f"fix:unsure:{project}:{content}:{account}:{e['at']}", "kind": "fix", "project": project, "series": e.get("series") or None, "image": piece["image"],
+                            "title": f"May be out on {names.get(account, account)}", "text": f"{piece['title']}. {e.get('why') or ''}", "account": account, "content": content,
+                            "platforms": [platform.get(account, "")], "where": names.get(account, account), "do": "unsure", "link": profile.get(account, ""),
+                            "why": "It is not sent again unless you say it is not there."})
+            if state != "blocked" or not piece or any(x["account"] == account and x["state"] != "removed" for x in piece["posts"]):
                 continue
             last_word = series_mod.decision(project, content, history)
             if last_word and refused(last_word, piece):
@@ -472,9 +479,51 @@ def trust(body):
     return f"{s['name']}: {series_mod.SAYS[s['trust']]}"
 
 
-def retry(body):
+def account_of(body):
+    """(project, content, account, what the series log says of it there)."""
     project, c = content_of(body)
-    s, account = series_mod.owner(project, c["id"]), text_of(body, "account", 80, True)
+    account = text_of(body, "account", 80, True)
+    return project, c, account, series_mod.states(series_mod.events(project), c["id"]).get(account)
+
+
+def retry(body):
+    project, c, account, state = account_of(body)
+    if state == "unsure":
+        raise Refused("it may be out already: answer its card first")
+    return send_again(project, c, account)
+
+
+def unsure_of(body):
+    """The account of a card "May be out", refused once it is settled: an old page never sends a second time."""
+    project, c, account, state = account_of(body)
+    if state != "unsure" or series_mod.link(project, c["id"], account):
+        raise Refused("this one is settled already")
+    return project, c, account
+
+
+def it_is_there(body):
+    with _lock:
+        project, c, account = unsure_of(body)
+        s = series_mod.owner(project, c["id"])
+        series_mod.log(project, s["id"] if s else "", "delivered", content=c["id"], account=account, by="you")
+    return "Noted: it is out"
+
+
+def it_is_not_there(body):
+    import phone_instagram
+    with _lock:
+        project, c, account = unsure_of(body)
+        if not phone_instagram.forget_share(project, c["id"], account):
+            raise Refused("the phone is busy: try again in a moment")
+        r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "ledger.py"), "publication", project, c["id"], "--account", account,
+                            "--state", "supprimée", "--source", "Today", "--note", "Not found on the profile"], capture_output=True, text=True)
+        if r.returncode:
+            raise Refused(f"the registry was not written: {(r.stderr or r.stdout).strip()[-200:]}")
+        return send_again(project, c, account)
+
+
+def send_again(project, c, account):
+    s = series_mod.owner(project, c["id"])
     if not series_mod.decision(project, c["id"]):   # handed over outside Today: this click is the yes, for this account
         series_mod.approve(project, c["id"], c["rendu"], targets=[{"account": account}])
     series_mod.log(project, s["id"] if s else "", "retry", content=c["id"], account=account, by="you")
@@ -556,7 +605,8 @@ def stop_post(body):
 
 
 ACTIONS = {"approve_posts": approve_posts, "reject_posts": reject_posts, "approve_piece": approve_piece, "reject_piece": reject_piece, "reply": act_reply,
-           "grow": grow, "drop": drop, "bring_back": bring_back, "trust": trust, "retry": retry, "pause": pause, "run": run, "order": order, "rule": rule,
+           "grow": grow, "drop": drop, "bring_back": bring_back, "trust": trust, "retry": retry, "there": it_is_there, "not_there": it_is_not_there,
+           "pause": pause, "run": run, "order": order, "rule": rule,
            "look": look, "move": move, "later": put_later, "withdraw": stop_post}
 
 

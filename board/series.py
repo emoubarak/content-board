@@ -289,16 +289,17 @@ def targets_of(event, series):
 
 
 def states(history, content):
-    """{account: "delivered", "blocked" or "retry"} of a piece. No new decision sends a delivered or a blocked one again (it may
-    be halfway out): a person says "Try again" for that account, or ticks it by hand."""
+    """{account: "delivered", "blocked", "retry" or "unsure"} of a piece. No new decision sends a delivered or a blocked one again
+    (it may be halfway out): a person says "Try again" for that account, or ticks it by hand. An unsure one may be out: no yes
+    and no delivery sends it again before a person has looked at the profile."""
     out = {}
     for e in history:
         if e.get("content") == content:
             if e["event"] in ("approved", "rejected"):
                 ticked = {t["account"] for t in e.get("targets") or []} if "accounts" not in e else set()
                 again = ticked | set(e.get("accounts", ()))   # one that is out is named by a yes only once it was taken down
-                out = {account: state for account, state in out.items() if account not in {"blocked": ticked, "delivered": again}.get(state, (account,))}
-            elif e["event"] in ("delivered", "blocked", "retry"):
+                out = {account: state for account, state in out.items() if account not in {"blocked": ticked, "delivered": again, "unsure": ()}.get(state, (account,))}
+            elif e["event"] in ("delivered", "blocked", "retry", "unsure"):
                 out[e.get("account")] = e["event"]
     return out
 
@@ -311,17 +312,29 @@ def agreed(event, series, state):
     return targets + [{**known.get(a, {}), "account": a} for a, x in state.items() if x == "retry" and a not in {t["account"] for t in targets}]
 
 
+def _publications(project):
+    try:
+        with open(os.path.join(config.ROOT, project, "publications.tsv"), encoding="utf-8", newline="") as f:
+            return list(storage.rows(csv.DictReader(f, delimiter="\t")))
+    except FileNotFoundError:
+        return []
+
+
 def registry(project, content):
     """(accounts where this piece is out or planned, accounts it was taken down from), by the last line of publications.tsv on
     each account."""
-    try:
-        with open(os.path.join(config.ROOT, project, "publications.tsv"), encoding="utf-8", newline="") as f:
-            rows = storage.rows(csv.DictReader(f, delimiter="\t"))
-    except FileNotFoundError:
-        return set(), set()
-    last = {r["compte"]: r["etat"] for r in rows if r.get("contenu") == content and r.get("compte") and r.get("etat")}
+    last = {r["compte"]: r["etat"] for r in _publications(project) if r.get("contenu") == content and r.get("compte") and r.get("etat")}
     gone = {account for account, state in last.items() if state == "supprimée"}
     return set(last) - gone, gone
+
+
+def link(project, content, account):
+    """The link of the post of a piece on an account, or "". That of a post taken down since does not count."""
+    found = {}
+    for r in _publications(project):
+        if r.get("contenu") == content and r.get("compte") == account and r.get("url"):
+            found[r["url"]] = r.get("etat") or found.get(r["url"], "")
+    return next((url for url, state in found.items() if state != "supprimée"), "")
 
 
 def goes_to(s, content, history, there=(), gone=()):
@@ -334,13 +347,23 @@ def goes_to(s, content, history, there=(), gone=()):
         found = targets_for(s or {}, content)
         before = next((e for e in reversed(history) if e.get("content") == content and e["event"] == "approved"), {})
         found = found + [t for t in before.get("targets") or [] if t["account"] not in {x["account"] for x in found}]
-    return [t for t in found if t["account"] not in there and (state.get(t["account"]) != "delivered" or t["account"] in gone)]
+    return [t for t in found if t["account"] not in there and state.get(t["account"]) != "unsure"
+            and (state.get(t["account"]) != "delivered" or t["account"] in gone)]
+
+
+def _after_hand_over(event, project, content, account, why):
+    if owner(project, content) or states(events(project), content).get(account):
+        log(project, (owner(project, content) or {}).get("id", ""), event, content=content, account=account, why=why[:300])
 
 
 def broke_later(project, content, account, why):
     """A publication that had been handed over (queued, scheduled) did not go out after all: Today says so."""
-    if owner(project, content) or states(events(project), content).get(account):
-        log(project, (owner(project, content) or {}).get("id", ""), "blocked", content=content, account=account, why=why[:300])
+    _after_hand_over("blocked", project, content, account, why)
+
+
+def may_be_out(project, content, account, why):
+    """A publisher stopped after the step that posts, without seeing the post: Today asks whether it is there."""
+    _after_hand_over("unsure", project, content, account, why)
 
 
 def approve(project, content, render=None, by="you", when=None, targets=None, shown=None, edited=False):

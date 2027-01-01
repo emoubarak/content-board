@@ -545,11 +545,17 @@ def online(project, content_item, account_id_value):
     return any(p.get("etat") == "publiée" and not p.get("auto") for p in T.already_posted(project, content_item, account_id_value))
 
 
+def check_by_hand(x, reason):
+    """The entry may be out: never sent again by the queue, a person looks at the profile."""
+    x["fait"] = "à vérifier"
+    T.series_mod.may_be_out(x["projet"], x["contenu"], x["compte"], f"Sent to Instagram without a confirmation: {reason}")
+
+
 def give_up(x, account, word, reason):
     """A queued entry that will not go out: out of the registry, and a person sees it in Today. With a container noted, it may
-    be out already: kept in the registry, never offered again."""
+    be out already: kept in the registry, and Today asks whether it is there."""
     if x.get("conteneur"):
-        x["fait"] = "à vérifier"
+        check_by_hand(x, reason)
         return
     x["fait"] = word
     if account:
@@ -618,7 +624,7 @@ def _due_queue(trial, now_time=None):
                 state, link, gap = send(account, x["fichier"], x["legende"], note_it=note_it, ai_flag=x.get("ia", True))
         except Blocked as e:
             print(f"{name_value}: CHECK BY HAND (it may be published, no retry): {e}")
-            x["fait"] = "à vérifier"
+            check_by_hand(x, str(e))
             ok = False
             continue
         except Exception as e:
