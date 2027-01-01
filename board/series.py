@@ -33,6 +33,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config  # noqa: E402
+import storage  # noqa: E402
 
 LEVELS = ("practice", "asks", "own")
 SAYS = {"practice": "Practice", "asks": "Asks you", "own": "On its own"}
@@ -206,13 +207,25 @@ def owner(project, content, series=None):
     return None
 
 
-def _files(folder):
-    """What the person sees before approving: the render and the caption."""
+def _left_out(project, content):
+    """Names of working files in rendu/ that the project never publishes ("exclure_rendus" of projet.json)."""
+    try:
+        with open(os.path.join(config.ROOT, project, "projet.json"), encoding="utf-8") as f:
+            sheet = storage.keys(json.load(f))
+        return [x for c in sheet.get("contenus") or [] if fnmatch.fnmatchcase(f"{content}/video.json", c.get("motif", "")) for x in c.get("exclure_rendus") or []]
+    except (OSError, ValueError, AttributeError, TypeError):
+        return []   # every file counts
+
+
+def _files(project, content):
+    """What the person sees before approving: the render and the caption. Working files may go away without voiding a yes."""
+    folder, left_out = os.path.join(config.ROOT, project, content), _left_out(project, content)
     out = []
     for name in ("legende.txt", "caption.txt"):
         out.append(os.path.join(folder, name))
     for base, _, names in os.walk(os.path.join(folder, "rendu")):
-        out += [os.path.join(base, n) for n in names if n.lower().endswith((".mp4", ".jpg", ".jpeg", ".png", ".webp"))]
+        out += [os.path.join(base, n) for n in names if n.lower().endswith((".mp4", ".jpg", ".jpeg", ".png", ".webp"))
+                and not any(fnmatch.fnmatch(n, x) for x in left_out)]
     return sorted(p for p in out if os.path.isfile(p))
 
 
@@ -231,8 +244,7 @@ def _digest(path):
 
 def fingerprint(project, content, render=None):
     """Identifies exactly what was shown. A new render or caption voids the approval."""
-    folder = os.path.join(config.ROOT, project, content)
-    files = _files(folder)
+    files = _files(project, content)
     if render:
         p = os.path.join(config.ROOT, render)
         files += [p] if os.path.isfile(p) and p not in files else []
@@ -283,7 +295,7 @@ def finish(ident, content, ask=""):
     if (owner(s["project"], content) or {}).get("id") != ident:
         raise Refused(f"{content} is not a piece of {ident}: its folder name must match {', '.join(s['contents']) or 'its contents'}")
     mark = fingerprint(s["project"], content)
-    if not mark or not any(p.lower().endswith((".mp4", ".jpg", ".jpeg", ".png", ".webp")) for p in _files(os.path.join(config.ROOT, s["project"], content))):
+    if not mark or not any(p.lower().endswith((".mp4", ".jpg", ".jpeg", ".png", ".webp")) for p in _files(s["project"], content)):
         raise Refused(f"{s['project']}/{content}/rendu holds no finished picture or video")
     log(s["project"], ident, "finished", content=content, hash=mark, ask=" ".join(ask.split())[:200] or None)
     if s["trust"] == "practice":

@@ -54,6 +54,21 @@ class Trust(Base):
                 self.write(name, "changed " + name)
                 self.assertIn("changed since", series.refusal(PROJECT, PIECE))
 
+    def test_working_files_may_come_and_go(self):
+        sheet = os.path.join(config.ROOT, PROJECT, "projet.json")
+        with open(sheet) as f:
+            before = f.read()
+        self.addCleanup(lambda: open(sheet, "w").write(before))
+        with open(sheet, "w") as f:
+            json.dump({**json.loads(before), "contenus": [{"motif": "ep*/video.json", "rendus": ["{dossier}/rendu/*.mp4"], "exclure_rendus": ["raw.mp4"]}]}, f)
+        self.write("rendu/raw.mp4", "before the grain")
+        series.approve(PROJECT, PIECE)
+        os.remove(os.path.join(self.folder, "rendu", "raw.mp4"))
+        self.assertIsNone(series.refusal(PROJECT, PIECE))
+        self.write("rendu/other.mp4", "a file that could go out")
+        self.assertIn("changed since", series.refusal(PROJECT, PIECE))
+        os.remove(os.path.join(self.folder, "rendu", "other.mp4"))
+
     def test_what_was_shown_is_what_is_approved(self):
         shown = series.fingerprint(PROJECT, PIECE)
         self.write("legende.txt", "swapped")
