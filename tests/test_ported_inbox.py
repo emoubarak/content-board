@@ -287,6 +287,44 @@ class Register(Folders):
         self.assertLessEqual({"tt-m1", "tt-m2"}, {r["id"] for r in after})
 
 
+class Needed(Folders):
+    """--needed tells a scheduler whether there is an account to read, with the very rules of a real pass."""
+
+    def ask(self, *accounts, flags=("--needed",)):
+        read = mock.Mock(return_value=True)
+        with mock.patch.object(I.T, "targeted_accounts", lambda names, every: list(accounts)), \
+                mock.patch.object(I.Y, "ROOT", self.root), \
+                mock.patch.object(I, "take_reading", read), mock.patch.object(sys, "argv", ["tiktok_inbox.py", *flags, "tt-demo"]), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            try:
+                code = I.main()
+            except SystemExit as stop:
+                code = stop.code
+        return code or 0, read.called, out.getvalue()
+
+    def switch(self, state):
+        with open(os.path.join(self.root, "comptes", "projets-commentaires.tsv"), "w") as f:
+            f.write(f"date\tprojet\tcommentaires\tsource\n2030-01-01\tdemo\t{state}\ttest\n")
+
+    def test_follows_the_comments_switch(self):
+        account = {**ACCOUNT, "projet": "demo"}
+        self.switch("non")
+        code, read, out = self.ask(account)
+        self.assertEqual((code, read), (I.NOTHING_TO_READ, False))
+        self.assertIn("comments switched off for project demo", out)
+        self.switch("oui")
+        self.assertEqual(self.ask(account), (0, False, ""))
+        self.assertEqual(self.ask(account, flags=())[:2], (0, True))
+
+    def test_one_account_left_is_enough(self):
+        down, off = {**ACCOUNT, "hors_service": "banned"}, {**ACCOUNT, "id": "tt-off", "commentaires": "non"}
+        self.assertEqual(self.ask(down, off)[0], I.NOTHING_TO_READ)
+        self.assertEqual(self.ask(down, off, {**ACCOUNT, "id": "tt-on"})[:2], (0, False))
+
+    def test_a_real_pass_with_nothing_to_read_is_still_a_success(self):
+        self.assertEqual(self.ask({**ACCOUNT, "commentaires": "non"}, flags=())[:2], (0, False))
+
+
 class GoneDrafts(Base):
     """A gone comment does not hide what the journal already says about its reply."""
 

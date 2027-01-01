@@ -5,7 +5,7 @@ likes, accepts or deletes anything; it only expands threads and opens conversati
 
 It reads a French-language TikTok. Needs browsie (BOARD_BROWSER_ADMIN), podman and `pip install websockets`.
 
-    python3 board/tiktok_inbox.py <account> ...  |  --all  [--dry-run]  |  --replay <folder> <account>
+    python3 board/tiktok_inbox.py <account> ...  |  --all  [--dry-run | --needed]  |  --replay <folder> <account>
 """
 import argparse, asyncio, glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 from datetime import datetime, timedelta
@@ -38,6 +38,7 @@ TIME_RE = re.compile(r"^(\d{1,2}:\d\d|\d{1,2}/\d{1,2}/\d{4}|hier|Hier|lun\.|mar\
                    r"|Yesterday|Mon|Tue|Wed|Thu|Fri|Sat|Sun)$")
 REQUESTS = r"(?:Tu as reçu|You have) (\d+) (?:demandes?|message requests?)"
 STUDIO = "https://www.tiktok.com/tiktokstudio/comment"
+NOTHING_TO_READ = 3   # the exit code a Routines task (`needed`) reads as "sleep until there is something to do"
 PAGE_LIMIT = 20
 MAX_THREADS = 8
 ALERT_GAP = (5, 0.15)
@@ -1098,6 +1099,8 @@ def main():
     ap.add_argument("comptes", nargs="*", metavar="account")
     ap.add_argument("--all", dest="tous", action="store_true", help="every TikTok account that is not hidden or stopped")
     ap.add_argument("--dry-run", dest="essai", action="store_true", help="no browser task, nothing written")
+    ap.add_argument("--needed", action="store_true",
+                    help="only say whether an account is to be read: exit code 0, or 3 when they are all switched off or down")
     ap.add_argument("--replay", dest="rejouer", metavar="FOLDER", help="read an archived pass again, no browser")
     ap.add_argument("--migrate-cid", dest="migrer_cid", action="store_true",
                     help="one-off: add TikTok comment ids to an older registry and merge duplicates (backup first)")
@@ -1129,9 +1132,13 @@ def main():
         if c.get("hors_service"):
             print(f"{c['id']}: down, skipped ({c['hors_service']})")
     if aimed_ones and not cs:
+        if a.needed:
+            sys.exit(NOTHING_TO_READ)
         return
     if not cs:
         sys.exit("No TikTok account to check.")
+    if a.needed:
+        return
     ok = 0
     for c in cs:
         good_one = take_reading(c, a.essai)
