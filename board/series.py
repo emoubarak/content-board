@@ -273,18 +273,58 @@ def decision(project, content, history=None):
     return None
 
 
+def targets_for(s, content):
+    """The "publish" entries of a series for one piece: an entry may name the pieces it takes ("contents": "en*")."""
+    return [t for t in s.get("publish", []) if fnmatch.fnmatchcase(content, t.get("contents", "*"))]
+
+
+def targets_of(event, series):
+    """Where an approved piece goes: the accounts chosen with the approval, else those its series had that day. An account keeps
+    the options its series gives it."""
+    known = {t["account"]: t for s in series for t in s.get("publish", [])}
+    own = next((s for s in series if s["id"] == event.get("series")), {})
+    chosen = event.get("targets") or targets_for(own, event["content"])
+    return [{**known.get(t["account"], {}), **t} for t in chosen if t["account"] in event.get("accounts", [t["account"]])]
+
+
+def states(history, content):
+    """{account: "delivered", "blocked" or "retry"} of a piece since the last decision on it. Another yes does not send a blocked
+    one again: it may be halfway out, so a person says "Try again" for that account."""
+    out = {}
+    for e in history:
+        if e.get("content") == content:
+            if e["event"] == "rejected":
+                out = {}
+            elif e["event"] == "approved":
+                out = {account: state for account, state in out.items() if state == "blocked"}
+            elif e["event"] in ("delivered", "blocked", "retry"):
+                out[e.get("account")] = e["event"]
+    return out
+
+
+def goes_to(s, content, history, there=()):
+    """Where a yes sends a piece, less where it already went: the accounts agreed on before, else those of its series today."""
+    last, state = decision(None, content, history), states(history, content)
+    found = targets_of(last, [s] if s else []) if last and last["event"] == "approved" else targets_for(s or {}, content)
+    return [t for t in found if t["account"] not in there and state.get(t["account"]) != "delivered"]
+
+
 def approve(project, content, render=None, by="you", when=None, targets=None, shown=None, edited=False):
-    """A person approves a piece. `shown` is the fingerprint the page displayed; `targets` the accounts chosen by hand;
-    `edited` when the person had to correct it first."""
-    s = owner(project, content)
-    if not s and not targets:
-        raise Refused(f"{content} belongs to no series: choose where it goes")
+    """A person approves a piece. `shown` is the fingerprint the page displayed; `targets` the accounts chosen by hand, those of
+    the last yes or of the series otherwise; `edited` when the person had to correct it first."""
+    s, accounts = owner(project, content), None
+    if not targets:
+        history = events(project)
+        last, accounts = decision(project, content, history) or {}, [t["account"] for t in goes_to(s, content, history)]
+        targets = last.get("targets") if last.get("event") == "approved" else None
+        if not accounts:
+            raise Refused(f"{content} has no account left to go to: choose where it goes")
     mark = fingerprint(project, content, render)
     if not mark:
         raise Refused(f"{content} has nothing to approve yet")
     if shown is not None and shown != mark:
         raise Refused("it changed since it was shown: look at it again")
-    return log(project, s["id"] if s else "", "approved", content=content, hash=mark, render=render, by=by, when=when, targets=targets, edited=edited or None)
+    return log(project, s["id"] if s else "", "approved", content=content, hash=mark, render=render, by=by, when=when, targets=targets, accounts=accounts, edited=edited or None)
 
 
 def finished(project, content, history=None):
@@ -318,11 +358,17 @@ def finish(ident, content, ask=""):
     log(s["project"], ident, "finished", content=content, hash=mark, ask=" ".join(ask.split())[:200] or None)
     if s["trust"] == "practice":
         return "kept as a sample: this series is in practice, nothing is published"
+    if last and last["event"] == "approved" and last.get("by") != TRUST and last.get("hash") == fingerprint(s["project"], content, last.get("render")):
+        return "already approved by a person: it goes out as they chose"   # their day and accounts stay
+    history = events(s["project"])
+    left = [t["account"] for t in goes_to(s, content, history)]
+    if not left and "delivered" in states(history, content).values():
+        return "already published: nothing more goes out"
     if s["trust"] == "asks" or ask:
         return "waits in Today: a person decides, then it is published from there"
-    if approved(s, content) and refusal(s["project"], content) is None and last.get("by") != TRUST:
-        return "already approved by a person: it goes out as they chose"   # their day and accounts stay
-    log(s["project"], ident, "approved", content=content, hash=mark, by=TRUST)
+    if not left:
+        return "this series has no account for it: nothing goes out"
+    log(s["project"], ident, "approved", content=content, hash=mark, by=TRUST, accounts=left)
     return "approved by trust: it goes out at the next delivery"
 
 

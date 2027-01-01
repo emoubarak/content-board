@@ -169,6 +169,7 @@ class Trust(Base):
         series.approve(PROJECT, PIECE, when="2031-03-03", targets=[{"account": "yt-orbit"}])
         series.set_trust("orbit-nightly", "own")
         self.assertIn("already approved", series.finish("orbit-nightly", PIECE))
+        self.assertIn("already approved", series.finish("orbit-nightly", PIECE, "a new format"), "asking again does not undo a yes")
         self.assertEqual(series.decision(PROJECT, PIECE)["when"], "2031-03-03")
 
     def test_changed_after_it_was_finished(self):
@@ -304,7 +305,9 @@ class Delivery(Base):
         self.run_it("2031-03-01 18:50")
         self.assertIn("2031-03-02 19:00", self.calls[0])
         self.calls.clear()
-        series.approve(PROJECT, PIECE, when="2031-03-05")
+        with self.assertRaisesRegex(series.Refused, "no account left"):
+            series.approve(PROJECT, PIECE, when="2031-03-05")
+        series.approve(PROJECT, PIECE, when="2031-03-05", targets=[{"account": "tt-orbit", "time": "19:00"}])
         self.run_it()
         self.assertIn("2031-03-05 19:00", self.calls[0])
 
@@ -322,6 +325,36 @@ class Delivery(Base):
             series.approve(PROJECT, content, when="2031-03-05")
         self.run_it()
         self.assertEqual(days()[2:], ["2031-03-05", "2031-03-06"], "the same day asked for twice")
+
+    def test_an_account_added_later_takes_only_the_next_pieces(self):
+        for level in ("asks", "own"):
+            with self.subTest(level):
+                self.write("rendu/v.mp4", "made for " + level)
+                series.reject(PROJECT, PIECE)
+                series.change("orbit-nightly", lambda s: s.update(trust="asks", publish=[{"account": "yt-orbit", "time": "19:00"}]))
+                series.approve(PROJECT, PIECE)
+                if level == "own":
+                    series.reject(PROJECT, PIECE)
+                    series.log(PROJECT, "orbit-nightly", "approved", content=PIECE, by=series.TRUST, hash=series.fingerprint(PROJECT, PIECE), accounts=["yt-orbit"])
+                    series.set_trust("orbit-nightly", "own")
+                series.change("orbit-nightly", lambda s: s["publish"].append({"account": "tt-orbit", "time": "18:00"}))
+                self.calls.clear()
+                self.run_it()
+                self.assertEqual([t["account"] for t in series.targets_of(series.decision(PROJECT, PIECE), [self.series()])], ["yt-orbit"])
+                self.assertEqual({e["account"] for e in series.events(PROJECT) if e["event"] == "delivered"}, {"yt-orbit"})
+                self.assertEqual(series.goes_to(self.series(), PIECE, series.events(PROJECT)), [], "nothing more, whatever the series has now")
+
+    def test_another_yes_does_not_send_a_blocked_account_again(self):
+        series.approve(PROJECT, PIECE)
+        series.log(PROJECT, "orbit-nightly", "blocked", content=PIECE, account="yt-orbit", why="cut after Share")
+        self.write("rendu/v.mp4", "repaired")
+        series.approve(PROJECT, PIECE)
+        sent = lambda: [e["account"] for e in series.events(PROJECT) if e["event"] == "delivered"]  # noqa: E731
+        self.run_it()
+        self.assertEqual(sent(), ["tt-orbit"])
+        series.log(PROJECT, "orbit-nightly", "retry", content=PIECE, account="yt-orbit")
+        self.run_it()
+        self.assertEqual(sent(), ["tt-orbit", "yt-orbit"])
 
     def test_a_piece_changed_after_the_yes_waits_for_another_look(self):
         series.approve(PROJECT, PIECE)

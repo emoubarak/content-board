@@ -116,6 +116,26 @@ class Queue(Studio):
                 series.approve(PROJECT, PIECE)
                 self.assertEqual(card(), [])
 
+    def test_the_card_names_exactly_what_a_yes_sends(self):
+        series.approve(PROJECT, PIECE)
+        series.log(PROJECT, "orbit-nightly", "blocked", content=PIECE, account="yt-orbit", why="no caption")
+        self.write("rendu/v.mp4", "repaired")
+        q = self.piece()
+        self.assertEqual([t["account"] for t in q["targets"]], ["tt-orbit"])
+        self.assertTrue([x for x in studio.view(True)["queue"] if x["kind"] == "fix" and x.get("account") == "yt-orbit"])
+        self.assertEqual(self.act("approve_piece", project=PROJECT, content=PIECE, shown=q["shown"])[0], 200)
+        self.assertEqual(series.states(series.events(PROJECT), PIECE), {"yt-orbit": "blocked"})
+        self.assertEqual(self.act("approve_piece", project=PROJECT, content=PIECE, shown=q["shown"], targets=[{"account": "yt-orbit"}])[0], 200)
+        self.assertEqual(series.states(series.events(PROJECT), PIECE), {"yt-orbit": "retry"}, "ticked by hand")
+
+    def test_the_day_chosen_comes_back_with_the_card(self):
+        series.approve(PROJECT, PIECE, when="2031-03-03")
+        self.write("rendu/v.mp4", "repaired")
+        self.assertEqual(self.piece()["day"], "2031-03-03")
+        series.approve(PROJECT, PIECE, when="2020-03-03")
+        self.write("rendu/v.mp4", "repaired twice")
+        self.assertEqual(self.piece()["day"], "", "a day that is over is not asked for again")
+
     def test_accounts_chosen_by_hand_stay_chosen(self):
         series.approve(PROJECT, PIECE, targets=[{"account": "yt-orbit", "time": "10:00"}])
         self.write("rendu/v.mp4", "repaired")

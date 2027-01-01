@@ -55,6 +55,9 @@ Each account gets one piece a day: a second one takes the next free day, also wh
 when the level goes up keeps waiting. A piece you rejected comes back to you whatever the level, and a piece that changed after
 your yes, or after `finish`, does not go out.
 
+A yes is for the accounts the series has that day: an account added later takes the next pieces, never the ones already agreed on.
+An account where a publication stopped halfway is left out until you press "Try again" for it, or tick it by hand.
+
 What happened is appended to `<project>/series-log.jsonl`.
 
 ## What the maker does

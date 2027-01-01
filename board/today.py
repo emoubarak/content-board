@@ -87,15 +87,6 @@ def caption(project, content):
     return (text, before, after) if text and found and text not in after else (text, None, None)
 
 
-def half_out(piece, s, history):
-    """The accounts an agreed piece has not reached and may still go to. A blocked one has its own card until "Try again"."""
-    last = series_mod.decision(piece["project"], piece["id"], history)
-    if not last or last["event"] != "approved":
-        return []
-    there, state = {x["account"] for x in piece["posts"] if x["state"] != "removed"}, deliver.states(history, piece["id"])
-    return [t for t in deliver.targets_of(last, [s]) if t["account"] not in there and state.get(t["account"], "retry") == "retry"]
-
-
 def waiting_pieces(view, series):
     """One card per piece a series made and may not publish yet."""
     out, free = [], {s["id"]: s for s in series if s["trust"] != "practice"}
@@ -106,28 +97,30 @@ def waiting_pieces(view, series):
         s = free.get(p["series"])
         if not s or p["kind"] == "post" or (s.get("since") and (p["made"] or "") < s["since"]):
             continue
-        before = series_mod.decision(p["project"], p["id"], history[p["project"]])
-        targets = deliver.targets_of(before, [s]) if before and before["event"] == "approved" else deliver.targets_for(s, p["id"])
+        last, state = series_mod.decision(p["project"], p["id"], history[p["project"]]), series_mod.states(history[p["project"]], p["id"])
+        there = {x["account"] for x in p["posts"] if x["state"] != "removed"}
+        targets = [t for t in series_mod.goes_to(s, p["id"], history[p["project"]], there) if state.get(t["account"]) != "blocked"]   # a blocked one has its own card
         if p["posts"]:   # already somewhere: only what is left of an agreed piece can still need a look
-            targets = half_out(p, s, history[p["project"]])
-        if not targets if p["posts"] else p["stage"] != "ready":
+            if not targets or not last or last["event"] != "approved":
+                continue
+        elif p["stage"] != "ready" or state and not targets:
             continue
         end = series_mod.finished(p["project"], p["id"], history[p["project"]])
         as_is = series_mod.fingerprint(p["project"], p["id"])
         if s["id"] in working and p["made"] == f"{date.today():%Y-%m-%d}" and end.get("hash") != as_is:
             continue   # the run is still working on it
         mark = series_mod.fingerprint(p["project"], p["id"], p["render"])
-        agreed, last = series_mod.approved(s, p["id"], history[p["project"]]), series_mod.decision(p["project"], p["id"], history[p["project"]])
+        agreed = series_mod.approved(s, p["id"], history[p["project"]])
         if agreed and agreed.get("hash") == series_mod.fingerprint(p["project"], p["id"], agreed.get("render")):
             continue   # it goes out
         if last and last["event"] == "rejected" and last.get("shown", mark) == mark:
             continue
         text, before, _ = caption(p["project"], p["id"])
-        state = series_mod.draw(s).get(p["format"] or "", {}).get("statut")
-        pilot = state in (series_mod.TO_MAKE, series_mod.TO_APPROVE)
+        pilot = series_mod.draw(s).get(p["format"] or "", {}).get("statut") in (series_mod.TO_MAKE, series_mod.TO_APPROVE)
         out.append({"id": f"piece:{p['key']}", "kind": "approve", "project": p["project"], "series": s["id"], "title": p["title"], "image": p["image"],
                     "video": p["video"], "content": p["id"], "shown": mark, "caption": text, "editable": before is not None, "piece": p["key"], "format": p["format"],
                     "platforms": [platform.get(t["account"], "") for t in targets], "pilot": pilot,
+                    "day": day if last and last["event"] == "approved" and (day := (last.get("when") or "")[:10]) >= f"{date.today():%Y-%m-%d}" else "",
                     "targets": [{"account": t["account"], "time": deliver.time_of(t)} for t in targets], "changed": bool(last and last["event"] == "approved" and last.get("by") != series_mod.TRUST),
                     "why": "First piece of a new format. Your yes publishes it and adds the format to the draw." if pilot else
                            f"Its run asks for your opinion: {end['ask']}." if end.get("ask") else
@@ -250,13 +243,13 @@ def repairs(view):
     titles = {p["key"]: p for p in view["pieces"]}
     out = []
     for project in series_mod.projects():
-        last = {}
-        for e in series_mod.events(project):
+        last, history = {}, series_mod.events(project)
+        for e in history:
             if e.get("content") and e.get("account") and e["event"] in ("delivered", "blocked", "retry"):
                 last[(e["content"], e["account"])] = e
         for (content, account), e in last.items():
             piece = titles.get(f"{project}:{content}")
-            if e["event"] != "blocked" or not piece or any(x["account"] == account and x["state"] != "removed" for x in piece["posts"]):
+            if series_mod.states(history, content).get(account) != "blocked" or not piece or any(x["account"] == account and x["state"] != "removed" for x in piece["posts"]):
                 continue
             out.append({"id": f"fix:blocked:{project}:{content}:{account}:{e['at']}", "kind": "fix", "project": project, "series": e.get("series") or None, "image": piece["image"],
                         "title": f"{piece['title']} did not go out", "text": e.get("why") or "", "account": account, "content": content, "platforms": [platform.get(account, "")],
@@ -405,11 +398,12 @@ def approve_piece(body):
                                                                      for t in targets):
             raise Refused("choose at least one account")
         targets = [{"account": t["account"], "time": t.get("time") or "19:00"} for t in targets]
-    else:   # accounts chosen by hand the first time stay chosen
-        before = series_mod.decision(project, c["id"]) or {}
-        targets = before.get("targets") if before.get("event") == "approved" else None
     event = series_mod.approve(project, c["id"], c["rendu"], when=day_of(body), targets=targets, shown=shown, edited=edited)
     s = series_mod.owner(project, c["id"])
+    state = series_mod.states(series_mod.events(project), c["id"])
+    for t in targets or []:   # ticking a blocked account by hand is saying "Try again" for it
+        if state.get(t["account"]) == "blocked":
+            series_mod.log(project, s["id"] if s else "", "retry", content=c["id"], account=t["account"], by="you")
     fmt = body.get("format")
     if s and fmt and series_mod.draw(s).get(fmt, {}).get("statut") in (series_mod.TO_MAKE, series_mod.TO_APPROVE):
         series_mod.set_draw(s["id"], fmt, statut=series_mod.ON)
@@ -526,7 +520,7 @@ def move(body):
     sent = [e for e in series_mod.events(project) if e.get("content") == c["id"] and e["event"] == "delivered"]
     if not last or last["event"] != "approved" or sent:
         raise Refused("it is already on its platforms: change the day there")
-    series_mod.approve(project, c["id"], last.get("render"), by=last.get("by") or "you", when=when, targets=last.get("targets"), shown=last.get("hash"), edited=bool(last.get("edited")))
+    series_mod.approve(project, c["id"], last.get("render"), by=last.get("by") or "you", when=when, shown=last.get("hash"), edited=bool(last.get("edited")))
     return f"Moved to {when}"
 
 
@@ -604,7 +598,7 @@ def main(argv=None):
     if a.verb == "later":
         body = {"do": "later", "key": q["id"]}
     elif q["kind"] == "approve" and a.verb == "approve":
-        body = {"do": "approve_posts", "posts": q["batch"]} if q.get("batch") else {"do": "approve_piece", **{k: q[k] for k in ("project", "content", "shown", "format")}}
+        body = {"do": "approve_posts", "posts": q["batch"]} if q.get("batch") else {"do": "approve_piece", "date": q["day"], **{k: q[k] for k in ("project", "content", "shown", "format")}}
     elif q["kind"] == "approve":
         body = {"do": "reject_posts", "refs": [r["ref"] for r in q["batch"]]} if q.get("batch") else {"do": "reject_piece", "project": q["project"], "content": q["content"], "redo": a.redo}
         body.update(why=a.why, rule=a.rule)

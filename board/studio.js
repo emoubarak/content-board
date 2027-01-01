@@ -237,7 +237,7 @@ if (typeof document !== "undefined") (() => {
       return `<div class="vin">${q.video ? `<video class="hero" src="${esc(q.video)}" poster="${esc(q.image)}" controls playsinline preload="metadata"></video>` : `<img class="hero" src="${esc(q.image)}" alt="">`}<div class="vtxt">${top(q)}<h1>${esc(q.title)}</h1>${q.changed ? `<p class="warn" style="margin-bottom:10px">It changed since you approved it.</p>` : ""}
         <div class="lab">Caption</div>${q.editable ? `<textarea class="inp cap" data-text="${esc(q.id)}" aria-label="Caption">${esc(text)}</textarea>` : `<div class="body">${esc(text || "No caption file")}</div>`}
         <div class="field"><div class="lab">Goes to</div><div class="goes">${to.map(t => `<span class="chip on">${platform(account(t.account)?.platform)}${esc(account(t.account)?.name || t.account)}<span class="num">${esc(t.time)}</span></span>`).join("") || `<span class="warn">This series has no account yet. Add one in the series first.</span>`}</div></div>
-        <div class="field"><div class="lab">Day</div><div class="goes" role="group" aria-label="Day">${[["", "First free day"], ...[1, 2, 3, 4, 5].map(k => [addDays(D.today, k), day(addDays(D.today, k))])].map(([v, l]) => { const on = (S.day[q.id] || "") === v, busy = v && taken(q, v); return `<button class="chip ${on ? "on" : ""}" data-day="${v}" aria-pressed="${on}" ${busy ? `disabled title="Already a post that day"` : ""}>${l}</button>` }).join("")}</div></div>${why(q.why)}</div></div>${bar(q.pilot ? "Approve, keep this format" : "Approve", askBack(), "Not now", !to.length)}`;
+        <div class="field"><div class="lab">Day</div><div class="goes" role="group" aria-label="Day">${[["", "First free day"], ...[...new Set([...[1, 2, 3, 4, 5].map(k => addDays(D.today, k)), ...(q.day ? [q.day] : [])])].sort().map(v => [v, day(v)])].map(([v, l]) => { const on = dayOf(q) === v, busy = v && taken(q, v); return `<button class="chip ${on ? "on" : ""}" data-day="${v}" aria-pressed="${on}" ${busy ? `disabled title="Already a post that day"` : ""}>${l}</button>` }).join("")}</div></div>${why(q.why)}</div></div>${bar(q.pilot ? "Approve, keep this format" : "Approve", askBack(), "Not now", !to.length)}`;
     }
     if (q.kind === "reply") return `<div class="vin one"><div class="vtxt">${top(q)}<h1>${esc(q.account || "Replies")}</h1>${q.replies.map((r, i) => { const k = replyKey(r), text = S.text[k] ?? r.text, said = r.thread.slice(-3); return `<div class="reply">${said.length ? said.map(m => `<div><p class="small mut">${esc(m.them ? m.author || "Them" : "You")}</p><p>${esc(m.text)}</p></div>`).join("") : `<p class="small mut">${esc(r.title)}</p><p class="body">${esc(r.context)}</p>`}
         <textarea class="inp" rows="2" data-text="${esc(k)}" data-limit="${r.limit || ""}" aria-label="Your reply">${esc(text)}</textarea>
@@ -258,12 +258,13 @@ if (typeof document !== "undefined") (() => {
   }
   const room = (text, limit) => limit ? `<span class="num${text.length > limit ? " warn" : ""}">${number(text.length)} of ${number(limit)} characters</span>` : "";
   const taken = (q, v) => D.pieces.some(c => c.key !== q.piece && c.posts.some(p => p.date === v && p.state !== "removed" && q.targets.some(t => t.account === p.account)));
+  const dayOf = q => S.day[q.id] ?? q.day ?? "";
   const replyKey = r => `${r.task}/${r.run}/${r.draft}`;
 
   async function yes(q) {
     if (!q) return;
     if (q.batch) return kept(q).length && act({do: "approve_posts", posts: kept(q).map(b => ({ref: b.ref, shown: b.shown, text: S.text[b.ref] ?? b.text}))}, `${plural(kept(q).length, "post")} approved`);
-    if (q.kind === "approve") return q.targets.length && act({do: "approve_piece", project: q.project, content: q.content, shown: q.shown, format: q.format, date: S.day[q.id] || "", ...(S.text[q.id] != null && q.editable ? {caption: S.text[q.id]} : {})});
+    if (q.kind === "approve") return q.targets.length && act({do: "approve_piece", project: q.project, content: q.content, shown: q.shown, format: q.format, date: dayOf(q), ...(S.text[q.id] != null && q.editable ? {caption: S.text[q.id]} : {})});
     if (q.kind === "grow") return act({do: "grow", series: q.series, format: q.format, count: 3});
     if (q.kind === "drop") return act({do: "drop", series: q.series, format: q.format});
     if (q.kind === "trust") return act({do: "trust", series: q.series, level: q.level});

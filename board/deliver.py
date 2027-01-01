@@ -15,7 +15,6 @@ Exit status: 0 nothing wrong, 1 something needs a person.
 """
 import argparse
 import fcntl
-import fnmatch
 import os
 import re
 import subprocess
@@ -119,32 +118,6 @@ def free_day(d, targets, now, content=None, wanted=""):
     raise Blocked(f"no free day in the next {DAYS_AHEAD} days")
 
 
-def targets_for(s, content):
-    """The "publish" entries of a series for one piece: an entry may name the pieces it takes ("contents": "en*")."""
-    return [t for t in s.get("publish", []) if fnmatch.fnmatchcase(content, t.get("contents", "*"))]
-
-
-def targets_of(event, series):
-    """Where an approved piece goes: the accounts chosen with the approval, else those of its series. A chosen account keeps
-    the options its series gives it."""
-    known = {t["account"]: t for s in series for t in s.get("publish", [])}
-    own = next((s for s in series if s["id"] == event.get("series")), {})
-    chosen = event.get("targets") or targets_for(own, event["content"])
-    return [{**known.get(t["account"], {}), **t} for t in chosen]
-
-
-def states(history, content):
-    """{account: "delivered", "blocked" or "retry"} of a piece since the last decision on it."""
-    out = {}
-    for e in history:
-        if e.get("content") == content:
-            if e["event"] in ("approved", "rejected"):
-                out = {}
-            elif e["event"] in ("delivered", "blocked", "retry"):
-                out[e.get("account")] = e["event"]
-    return out
-
-
 def waiting(d, project, series, history):
     """[(content, approval event, all its targets, targets left)] of one project, oldest first."""
     out, seen, owners = [], set(), {s["id"]: s for s in series}
@@ -161,7 +134,7 @@ def waiting(d, project, series, history):
             continue   # trust went down since
         if series_mod.owner(project, content, series) and series_mod.refusal(project, content, made[content]):
             continue   # it changed since: Today shows it again
-        targets, state = targets_of(e, series), states(history, content)
+        targets, state = series_mod.targets_of(e, series), series_mod.states(history, content)
         left = [t for t in targets if (content, t["account"]) not in online and state.get(t["account"], "retry") == "retry"]
         if left:
             out.append((content, e, targets, left))
