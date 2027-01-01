@@ -311,17 +311,50 @@ def agreed(event, series, state):
     return targets + [{**known.get(a, {}), "account": a} for a, x in state.items() if x == "retry" and a not in {t["account"] for t in targets}]
 
 
+def _publications(project):
+    """Lines of publications.tsv, oldest first."""
+    try:
+        with open(os.path.join(config.ROOT, project, "publications.tsv"), encoding="utf-8", newline="") as f:
+            return storage.rows(csv.DictReader(f, delimiter="\t"))
+    except FileNotFoundError:
+        return []
+
+
 def registry(project, content):
     """(accounts where this piece is out or planned, accounts it was taken down from), by the last line of publications.tsv on
     each account."""
-    try:
-        with open(os.path.join(config.ROOT, project, "publications.tsv"), encoding="utf-8", newline="") as f:
-            rows = storage.rows(csv.DictReader(f, delimiter="\t"))
-    except FileNotFoundError:
-        return set(), set()
-    last = {r["compte"]: r["etat"] for r in rows if r.get("contenu") == content and r.get("compte") and r.get("etat")}
+    last = {r["compte"]: r["etat"] for r in _publications(project) if r.get("contenu") == content and r.get("compte") and r.get("etat")}
     gone = {account for account, state in last.items() if state == "supprimée"}
     return set(last) - gone, gone
+
+
+def taken_down(project):
+    """{content: {account: how many lines of publications.tsv say it was taken down there}}. The lines carry no time: a yes keeps
+    these counts, and a higher one later is a removal that came after it."""
+    out = {}
+    for r in _publications(project):
+        if r.get("etat") == "supprimée" and r.get("contenu") and r.get("compte"):
+            counts = out.setdefault(r["contenu"], {})
+            counts[r["compte"]] = counts.get(r["compte"], 0) + 1
+    return out
+
+
+def remember(project, series, online=(), write=True):
+    """An agreed piece that reached an account by another way counts as delivered there: taken down later, it does not go again.
+    `online` holds the (content, account) the registry shows there now; a removal newer than the yes says the same when nothing
+    saw the piece in between. Returns the history with what it noted, which `write` also appends to the log."""
+    history, found = events(project), set(online)
+    for content, counts in taken_down(project).items():
+        before = (decision(project, content, history) or {}).get("taken_down")
+        if before is not None:   # a yes that kept no counts cannot tell an old removal from a new one
+            found |= {(content, account) for account, n in counts.items() if n > before.get(account, 0)}
+    for content, account in sorted(found):
+        last = decision(project, content, history)
+        if last and last["event"] == "approved" and account not in states(history, content) \
+                and account in {t["account"] for t in targets_of(last, series)}:
+            note = {"content": content, "account": account, "by": "registry"}
+            history.append(log(project, last.get("series", ""), "delivered", **note) if write else {"event": "delivered", **note})
+    return history
 
 
 def goes_to(s, content, history, there=(), gone=()):
@@ -360,7 +393,8 @@ def approve(project, content, render=None, by="you", when=None, targets=None, sh
         raise Refused(f"{content} has nothing to approve yet")
     if shown is not None and shown != mark:
         raise Refused("it changed since it was shown: look at it again")
-    return log(project, s["id"] if s else "", "approved", content=content, hash=mark, render=render, by=by, when=when, targets=targets, accounts=accounts, edited=edited or None)
+    return log(project, s["id"] if s else "", "approved", content=content, hash=mark, render=render, by=by, when=when, targets=targets, accounts=accounts, edited=edited or None,
+               taken_down=taken_down(project).get(content, {}))
 
 
 def finished(project, content, history=None):
@@ -394,12 +428,13 @@ def finish(ident, content, ask=""):
     log(s["project"], ident, "finished", content=content, hash=mark, ask=" ".join(ask.split())[:200] or None)
     if s["trust"] == "practice":
         return "kept as a sample: this series is in practice, nothing is published"
-    if last and last["event"] == "approved" and last.get("by") != TRUST and last.get("hash") == fingerprint(s["project"], content, last.get("render")):
-        return "already approved by a person: it goes out as they chose"   # their day and accounts stay
-    history = events(s["project"])
+    history = remember(s["project"], read(s["project"]))
     there, gone = registry(s["project"], content)
     left, state = [t["account"] for t in goes_to(s, content, history, there, gone)], states(history, content)
-    stuck = ", ".join(a for a, x in state.items() if x == "blocked")
+    if last and last["event"] == "approved" and last.get("by") != TRUST and last.get("hash") == fingerprint(s["project"], content, last.get("render")) \
+            and (left or not gone):
+        return "already approved by a person: it goes out as they chose"   # their day and accounts stay
+    stuck =", ".join(a for a, x in state.items() if x == "blocked")
     if not left and (there or state):
         return f"already out, but it stopped halfway on {stuck}: \"Try again\" waits in Today" if stuck else \
                "already published" + (f", then taken down from {', '.join(sorted(gone))}" if gone else "") + ": nothing more goes out"
@@ -408,7 +443,7 @@ def finish(ident, content, ask=""):
                "waits in Today, but its series has no account for it yet: nothing can go out before one is added"
     if not left:
         return "this series has no account for it: nothing goes out"
-    log(s["project"], ident, "approved", content=content, hash=mark, by=TRUST, accounts=left)
+    log(s["project"], ident, "approved", content=content, hash=mark, by=TRUST, accounts=left, taken_down=taken_down(s["project"]).get(content, {}))
     return f"approved by trust, but it stopped halfway on {stuck}: \"Try again\" waits in Today" if all(state.get(a) == "blocked" for a in left) else \
            "approved by trust: it goes out at the next delivery"
 

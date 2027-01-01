@@ -398,7 +398,7 @@ def approve_piece(body):
     if text and text != caption(project, c["id"])[0]:
         write_caption(project, c["id"], text)
         shown, edited = None, True
-    targets = body.get("targets")
+    targets, skipped = body.get("targets"), []
     if targets is not None:
         import accounts as registry
         import collect
@@ -407,6 +407,7 @@ def approve_piece(body):
                                                                      for t in targets):
             raise Refused("choose at least one account")
         there = series_mod.registry(project, c["id"])[0]
+        skipped = sorted({t["account"] for t in targets} & there)
         targets = [{"account": t["account"], "time": t.get("time") or "19:00"} for t in targets if t["account"] not in there]
         if not targets:
             raise Refused("it is already on these accounts: take it down there first")
@@ -416,7 +417,8 @@ def approve_piece(body):
     if s and fmt and series_mod.draw(s).get(fmt, {}).get("statut") in (series_mod.TO_MAKE, series_mod.TO_APPROVE):
         series_mod.set_draw(s["id"], fmt, statut=series_mod.ON)
     deliver_now()
-    return "Approved. It goes out " + (f"on {event['when']}, or the next free day" if event.get("when") else "at the first free slot")
+    return "Approved. It goes out " + (f"on {event['when']}, or the next free day" if event.get("when") else "at the first free slot") \
+        + (f". Left out, it is already on {', '.join(skipped)}" if skipped else "")
 
 
 def reject_piece(body):
@@ -525,8 +527,9 @@ def move(body):
         approval.move(text_of(body, "ref", 200, True), when)
         return f"Moved to {when}"
     project, c = content_of(body)
-    last = series_mod.decision(project, c["id"])
-    sent = [e for e in series_mod.events(project) if e.get("content") == c["id"] and e["event"] == "delivered"]
+    history = series_mod.remember(project, series_mod.read(project))   # the new yes counts removals afresh: note the past ones
+    last = series_mod.decision(project, c["id"], history)
+    sent = [e for e in history if e.get("content") == c["id"] and e["event"] == "delivered"]
     if not last or last["event"] != "approved" or sent:
         raise Refused("it is already on its platforms: change the day there")
     series_mod.approve(project, c["id"], last.get("render"), by=last.get("by") or "you", when=when, shown=last.get("hash"), edited=bool(last.get("edited")))

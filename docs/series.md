@@ -59,6 +59,9 @@ A yes is for the accounts the series has that day: an account added later takes 
 An account where a publication stopped halfway is left out until you press "Try again" for it, or tick it by hand.
 That also covers what breaks after the hand over (a phone that gives up, a queue that runs too late): it comes back to Today.
 What is already out never goes out twice: the registry (`publications.tsv`) and the log of the series are both checked.
+An account where the piece was taken down after your yes counts as delivered, even if no delivery pass saw it there; one
+taken down before your yes gets it again. An account you tick while it already has the piece is left out, and the answer
+says so.
 
 What happened is appended to `<project>/series-log.jsonl`.
 

@@ -71,7 +71,8 @@ BOARD_ROOT=/tmp/board-demo python3 board/server.py     # http://127.0.0.1:8430
 - Reply drafts for comments and messages, written by the model you configure, for you to approve.
 - A command line (`board/ledger.py`) that writes the same files, for your scripts and agents.
 
-The page records your decisions; `content-board deliver` publishes what you approved, and nothing else. Publishing and
+The page records your decisions; `content-board deliver` publishes what you approved, and nothing else. A piece that reached
+an account another way after your yes does not go there again, even once taken down. Publishing and
 collection are separate command line tools: official APIs first, plus [optional modules](docs/modules.md) that drive a browser or a phone and are off until you
 configure them.
 
