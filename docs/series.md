@@ -60,6 +60,15 @@ An account where a publication stopped halfway is left out until you press "Try 
 That also covers what breaks after the hand over (a phone that gives up, a queue that runs too late): it comes back to Today.
 What is already out never goes out twice: the registry (`publications.tsv`) and the log of the series are both checked.
 
+A publisher may also stop after the step that posts, without seeing the post (the phone tapped "Share" but the profile shows
+nothing new, or Instagram did not confirm a queued publication). Today then shows "May be out on <account>", with a link to
+the profile, and nothing sends it again before you answer:
+
+- "It is there": it is noted as delivered;
+- "It is not there, send it again": its registry line becomes deleted, then it goes the same way as "Try again".
+
+The card goes away by itself when a reading writes the link of the post in the registry.
+
 What happened is appended to `<project>/series-log.jsonl`.
 
 ## What the maker does
@@ -93,7 +102,7 @@ Only decisions appear there.
 | Trust | a series earned the next level, or a practice series has samples |
 | Drop | a format stays under half the usual views after six tries |
 | Reply | an answer was drafted in your name |
-| Needs you | a login, a click or a choice only you can do |
+| Needs you | a login, a click or a choice only you can do, a publication that may already be out |
 
 "Later" hides a card for a week, or until what it says changes. The same queue works from a terminal:
 `content-board today`.

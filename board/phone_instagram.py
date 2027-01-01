@@ -525,6 +525,27 @@ def block_it(x, reason):
     series.broke_later(x["projet"], x["contenu"], x["compte"], reason)
 
 
+def ask_today(x, reason):
+    """Share was tapped and the post was not seen: a person looks at the profile."""
+    import series
+    series.may_be_out(x["projet"], x["contenu"], x["compte"], reason)
+
+
+def forget_share(project, content_item, account_id_value):
+    """The person did not find the post: the entry whose Share was tapped leaves the queue, so that the piece can be queued
+    again. False while a pass is running."""
+    def tapped(x):
+        return (x["projet"], x["contenu"], x["compte"], x.get("etat")) == (project, content_item, account_id_value, "partage")
+    if not any(map(tapped, read_queue())):
+        return True
+    lock_path = lock_it()
+    if not lock_path:
+        return False
+    with lock_path:
+        write_queue([x for x in read_queue() if not tapped(x)])
+    return True
+
+
 def due_queue(now_time=None):
     lock_path = lock_it()
     if not lock_path:
@@ -534,6 +555,7 @@ def due_queue(now_time=None):
         was_cut = next((x for x in read_queue() if x.get("etat") == "partage" and not x.get("signalee")), None)
         if was_cut:
             update_entry(was_cut, signalee=True)
+            ask_today(was_cut, "\"Share\" was tapped on the phone, then the pass was cut")
             print(f"{was_cut['contenu']} : passage coupé après « Share ». À regarder sur le profil, jamais renvoyé seul")
             return False
         now_time = now_time or datetime.now(PARIS)
@@ -556,6 +578,7 @@ def due_queue(now_time=None):
         except (Exception, SystemExit) as e:
             if x.get("etat") == "partage":
                 update_entry(x, signalee=True, note=str(e)[:300])
+                ask_today(x, "\"Share\" was tapped on the phone, but what followed could not be read")
                 print(f"  « Share » touché, mais la suite n'a pas pu être lue : {e}. À regarder sur le profil, jamais renvoyé seul")
                 return False
             if isinstance(e, Busy):
@@ -572,6 +595,7 @@ def due_queue(now_time=None):
             return True
         if not ok:
             update_entry(x, signalee=True, note="aucun post en plus au profil")
+            ask_today(x, "\"Share\" was tapped on the phone, but the profile shows no new post")
             print(f"  « Share » touché, mais le profil n'a pas de post en plus après {SENT_DELAY // 60} min. À regarder, jamais renvoyé seul")
             return False
         when_at = datetime.now(PARIS).strftime("%Y-%m-%d %H:%M")

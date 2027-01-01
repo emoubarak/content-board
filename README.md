@@ -58,7 +58,8 @@ BOARD_ROOT=/tmp/board-demo python3 board/server.py     # http://127.0.0.1:8430
 
 ## What it does
 
-- Today: what waits for your decision, what is being made, what goes out next.
+- Today: what waits for your decision, what is being made, what goes out next. A publication that may already be out is
+  never sent again until you have looked at the profile and answered.
 - Series: who makes what, the formats that work, your corrections kept as rules, orders, trust ([docs/series.md](docs/series.md)).
 - Pieces: calendar and library of every video and post; drop a finished video to send it down the same path.
 - Results: views and followers gained over 7 or 28 days, by account and by format.

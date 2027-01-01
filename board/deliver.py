@@ -143,11 +143,14 @@ def waiting(d, project, series, history):
 
 
 def remember(d, project, series):
-    """An agreed piece that reached an account by another way counts as delivered there: taken down later, it does not go again."""
+    """An agreed piece that reached an account by another way counts as delivered there: taken down later, it does not go again.
+    So does one that may have been out, once a reading found the link of its post."""
     history = series_mod.events(project)
     for content, account in sorted({(p["contenu"], p.get("compte_id") or "") for p in d["publications"] if p["projet"] == project and p.get("etat") != "supprimée"}):
-        last = series_mod.decision(project, content, history)
-        if last and last["event"] == "approved" and account not in series_mod.states(history, content) \
+        last, state = series_mod.decision(project, content, history), series_mod.states(history, content)
+        if state.get(account) == "unsure" and series_mod.link(project, content, account):
+            series_mod.log(project, (series_mod.owner(project, content, series) or {}).get("id", ""), "delivered", content=content, account=account, by="registry")
+        elif last and last["event"] == "approved" and account not in state \
                 and account in {t["account"] for t in series_mod.targets_of(last, series)}:
             series_mod.log(project, last.get("series", ""), "delivered", content=content, account=account, by="registry")
 
@@ -201,7 +204,7 @@ def run(dry_run=False, now=None, say=print):
                 s["trust"] = e["level"]
     d = None
     for project in series_mod.projects():
-        if any(e["event"] == "approved" for e in series_mod.events(project)):
+        if any(e["event"] in ("approved", "unsure") for e in series_mod.events(project)):
             d = d or (lambda found: {**found, "publications": list(found["publications"])})(collector.collect_all())
             wrong = deliver(project, [s for s in every if s["project"] == project], d, now, dry_run, say) or wrong
     return wrong
