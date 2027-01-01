@@ -183,6 +183,8 @@ class Management(BaseHTTPRequestHandler):
             if u.path == "/api/studio":
                 return self.send(200, json.dumps(studio.view("fresh" in q, "after" in q), ensure_ascii=False).encode(), "application/json; charset=utf-8",
                                     {"Cache-Control": "no-store"})
+            if u.path == "/api/waiting":   # for a hub or a morning message: how many decisions wait, and which
+                return self.send(200, json.dumps(studio.waiting(), ensure_ascii=False).encode(), "application/json; charset=utf-8", {"Cache-Control": "no-store"})
             if u.path.startswith(("/post-media/", "/avatar/", "/thumb/")):   # files of the written posts
                 src = studio.post_file(u.path)
                 return self.flux(src) if src else self.send(404, b"", "text/plain")

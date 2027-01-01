@@ -59,6 +59,9 @@ secrets may be kept apart in `secrets.env`. In `config.toml`, `root = "~/content
 | `BOARD_POSTS` | `$BOARD_ROOT/posts` | folder of the written posts ([posts.md](posts.md)) |
 | `BOARD_PUBLISH_CHECK` | | command run before a YouTube upload (account, project, content, caption file); non-zero refuses |
 
+`GET /api/waiting` says what Today holds, for a hub or a morning message:
+`{"count": 2, "items": [{"kind": "approve", "project": "Orbit Facts", "title": "Rain made of glass"}]}`.
+
 ## UI script
 
 It may set `window.BOARD`:

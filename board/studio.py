@@ -372,6 +372,14 @@ def _work(fresh, quick=False):
     _cache.update(d=build(fresh, quick), t=time.time())
 
 
+def waiting():
+    """What Today holds, short, for a hub or a morning message: {"count", "items": [{"kind", "project", "title"}]}."""
+    d = view()
+    names = {p["id"]: p["name"] for p in d["projects"]}
+    items = [{"kind": q["kind"], "project": names.get(q["project"], ""), "title": q["title"]} for q in d["queue"]]
+    return {"count": len(items), "items": items}
+
+
 def view(fresh=False, quick=False):
     """The page's data. An old reading is given at once and read again behind ("stale")."""
     if fresh or quick or not _cache["d"]:

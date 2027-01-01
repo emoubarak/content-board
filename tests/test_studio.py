@@ -58,6 +58,11 @@ class Queue(Studio):
         self.assertEqual((card["platforms"], card["paused"], card["when"]), (["tiktok", "youtube"], False, "every night"))
         self.assertTrue(all(p["stage"] in ("idea", "progress", "ready", "planned", "published", "aside") for p in view["pieces"]))
 
+    def test_what_waits_in_short(self):
+        d = studio.waiting()
+        self.assertEqual(d["count"], len(self.queue()))
+        self.assertIn({"kind": "approve", "project": "Orbit Facts", "title": "Made tonight"}, d["items"])
+
     def test_a_piece_is_approved_once_as_shown(self):
         q = self.piece()
         self.assertEqual((q["caption"], q["editable"], [t["account"] for t in q["targets"]]), ("A caption", True, ["tt-orbit", "yt-orbit"]))
