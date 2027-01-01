@@ -97,20 +97,23 @@ def publisher(target, platform):
     return found
 
 
-def busy_days(d, accounts):
-    return {p["date_pub"] for p in d["publications"] if p.get("compte_id") in accounts and p.get("etat") != "supprimée" and p.get("date_pub")}
+def busy_days(d, accounts, content=None):
+    """Days when one of these accounts already has something else than this piece."""
+    return {p["date_pub"] for p in d["publications"] if p.get("compte_id") in accounts and p.get("contenu") != content
+            and p.get("etat") != "supprimée" and p.get("date_pub")}
 
 
 def time_of(target):
     return target.get("time") or "19:00"
 
 
-def free_day(d, targets, now):
-    """First day when none of the accounts has a post yet, far enough ahead for the earliest time."""
-    taken = busy_days(d, {t["account"] for t in targets})
+def free_day(d, targets, now, content=None, wanted=""):
+    """First day, from the one asked for, when none of the accounts has another post, far enough ahead for the earliest time."""
+    taken = busy_days(d, {t["account"] for t in targets}, content)
     first = min(map(time_of, targets))
+    start = max(now, datetime.fromisoformat(wanted)) if wanted else now
     for k in range(DAYS_AHEAD):
-        day = (now + timedelta(days=k)).strftime("%Y-%m-%d")
+        day = (start + timedelta(days=k)).strftime("%Y-%m-%d")
         if day not in taken and datetime.fromisoformat(f"{day} {first}") > now + LEAD:
             return day
     raise Blocked(f"no free day in the next {DAYS_AHEAD} days")
@@ -134,7 +137,7 @@ def waiting(d, project, series, history):
     """[(content, approval event, all its targets, targets left)] of one project, oldest first."""
     out, seen, owners = [], set(), {s["id"]: s for s in series}
     online = {(p["contenu"], p.get("compte_id")) for p in d["publications"] if p["projet"] == project and p.get("etat") != "supprimée"}
-    made = {c["id"] for c in d["contenus"] if c["projet"] == project}
+    made = {c["id"]: c.get("date") for c in d["contenus"] if c["projet"] == project}
     for i in range(len(history) - 1, -1, -1):
         e = history[i]
         content = e.get("content")
@@ -145,6 +148,8 @@ def waiting(d, project, series, history):
             continue
         if e.get("by") == series_mod.TRUST and not series_mod.approved(owners.get(e.get("series"), {"project": project, "trust": "asks"}), content, history):
             continue   # trust went down since
+        if series_mod.owner(project, content, series) and series_mod.refusal(project, content, made[content]):
+            continue   # it changed since: Today shows it again
         states = {}
         for x in history[i:]:
             if x.get("content") == content and x["event"] in ("delivered", "blocked", "retry"):
@@ -167,14 +172,14 @@ def deliver(project, series, d, now, dry_run, say):
         folder = os.path.join(config.ROOT, project, content)
         caption = next((["--caption", p] for p in (os.path.join(folder, n) for n in ("legende.txt", "caption.txt")) if os.path.isfile(p)), [])
         try:
-            wanted = (event.get("when") or "")[:10]
-            day = wanted if wanted and datetime.fromisoformat(f"{wanted} {min(map(time_of, left))}") > now + LEAD else free_day(d, targets, now)
+            day = free_day(d, left, now, content, (event.get("when") or "")[:10])
         except (Blocked, ValueError) as error:
             say(f"{content}: {error}")
             wrong = True
             continue
         for t in left:
             when = f"{day} {time_of(t)}"
+            d["publications"].append({"projet": project, "contenu": content, "compte_id": t["account"], "etat": "programmée", "date_pub": day})   # the next piece takes another day
             if dry_run:
                 say(f"(dry run) {content} -> {t['account']} {when}")
                 continue
@@ -204,7 +209,7 @@ def run(dry_run=False, now=None, say=print):
     d = None
     for project in series_mod.projects():
         if any(e["event"] == "approved" for e in series_mod.events(project)):
-            d = d or collector.collect_all()
+            d = d or (lambda found: {**found, "publications": list(found["publications"])})(collector.collect_all())
             wrong = deliver(project, [s for s in every if s["project"] == project], d, now, dry_run, say) or wrong
     return wrong
 

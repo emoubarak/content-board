@@ -1,5 +1,5 @@
 """Series, trust, approval of a piece and its delivery, on the demo content and a fake scheduler."""
-import contextlib, http.server, io, json, os, sys, threading, unittest
+import contextlib, http.server, io, json, os, shutil, sys, threading, unittest
 from datetime import datetime
 from unittest import mock
 
@@ -128,6 +128,52 @@ class Trust(Base):
         series.change("orbit-nightly", lambda s: s.update(auto_up=True))
         self.assertEqual(series.settle(self.series(), [], failed)["level"], "own")
 
+    def test_what_counts_as_one_more(self):
+        series.change("orbit-nightly", lambda s: s.update(counts=["ep9*"], contents=["ep9*", "en9*"]))
+        for content in ("ep91-a", "en91-a", "ep92-b", "en92-b"):
+            series.log(PROJECT, "orbit-nightly", "approved", content=content, by="you")
+        self.assertEqual(series.streak(self.series()), 2, "a translation is not one more piece")
+        week = {**self.series(), "posts": "orbit"}
+        history = [{"event": "approved", "content": f"orbit/{w}/{k}", "by": "you", "at": "x"} for w in ("2030-01-07", "2030-01-14") for k in ("text", "image")]
+        self.assertEqual(series.streak(week, history), 2, "a week of posts counts once")
+
+    def test_except_leaves_some_out(self):
+        series.change("orbit-nightly", lambda s: s.update({"except": ["ep90-*"]}))
+        self.assertIsNone(series.refusal(PROJECT, PIECE))
+        self.assertIsNone(series.owner(PROJECT, PIECE))
+        self.assertIsNotNone(series.owner(PROJECT, "ep91-other"))
+
+    def test_a_caption_kept_in_the_script_is_part_of_the_piece(self):
+        os.remove(os.path.join(self.folder, "legende.txt"))
+        self.write("script.md", "Description: one")
+        self.addCleanup(os.remove, os.path.join(self.folder, "script.md"))
+        series.approve(PROJECT, PIECE)
+        self.write("script.md", "Description: two")
+        self.assertIn("changed since", series.refusal(PROJECT, PIECE))
+
+    def test_only_the_approved_files_go_out(self):
+        other = os.path.join(config.ROOT, "elsewhere.mp4")
+        with open(other, "w") as f:
+            f.write("something else")
+        self.addCleanup(os.remove, other)
+        piece, mine = (PROJECT, PIECE), os.path.join(self.folder, "rendu", "v.mp4")
+        ask = lambda *files: posting.refusal({"id": "yt-orbit"}, os.path.dirname(other), "x", piece, files)  # noqa: E731
+        self.assertIn("asks first", ask(other), "the series decides, wherever the file is")
+        series.approve(PROJECT, PIECE)
+        self.assertIsNone(ask(mine, None))
+        self.assertIn("elsewhere.mp4 is not part of the piece", ask(other))
+        series.set_trust("orbit-nightly", "own")
+        self.assertIsNone(ask(other))
+
+    def test_changed_after_it_was_finished(self):
+        series.set_trust("orbit-nightly", "own")
+        series.finish("orbit-nightly", PIECE)
+        self.assertIsNone(series.refusal(PROJECT, PIECE))
+        self.write("rendu/v.mp4", "changed afterwards")
+        self.assertIn("changed since it was finished", series.refusal(PROJECT, PIECE))
+        self.assertIn("goes out", series.finish("orbit-nightly", PIECE))
+        self.assertIsNone(series.refusal(PROJECT, PIECE))
+
     def test_a_correction_starts_the_count_again(self):
         series.approve(PROJECT, PIECE)
         series.reject(PROJECT, PIECE, "an arm is missing")
@@ -255,6 +301,27 @@ class Delivery(Base):
         series.approve(PROJECT, PIECE, when="2031-03-05")
         self.run_it()
         self.assertIn("2031-03-05 19:00", self.calls[0])
+
+    def test_one_a_day_on_each_account(self):
+        other = os.path.join(config.ROOT, PROJECT, "ep91-second")
+        shutil.copytree(self.folder, other)
+        self.addCleanup(shutil.rmtree, other)
+        days = lambda: [e["when"][:10] for e in series.events(PROJECT) if e["event"] == "delivered" and e["account"] == "yt-orbit"]  # noqa: E731
+        series.approve(PROJECT, PIECE)
+        series.approve(PROJECT, "ep91-second")
+        self.run_it()
+        self.assertEqual(days(), ["2031-03-01", "2031-03-02"])
+        for content in (PIECE, "ep91-second"):
+            series.log(PROJECT, "orbit-nightly", "retry", content=content, account="yt-orbit")
+            series.approve(PROJECT, content, when="2031-03-05")
+        self.run_it()
+        self.assertEqual(days()[2:], ["2031-03-05", "2031-03-06"], "the same day asked for twice")
+
+    def test_a_piece_changed_after_the_yes_waits_for_another_look(self):
+        series.approve(PROJECT, PIECE)
+        self.write("rendu/v.mp4", "swapped")
+        self.assertEqual(self.run_it(), (False, []))
+        self.assertEqual(self.calls, [])
 
     def test_busy_waits_and_a_failure_is_never_retried_alone(self):
         series.approve(PROJECT, PIECE)

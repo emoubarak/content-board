@@ -400,9 +400,10 @@ def unschedule_one(account, project, content_item, trial=False):
     return " ; ".join(fact) or "nothing to remove"
 
 
-def checks(account, project, content_item, folder, caption, when_at, trial=False, file_name=None, images=None, replace_it=False):
-    """Refusal text or None. remplacer: the former schedule will be removed, the registry is then no refusal."""
-    r = T.refusal(account, folder, caption)
+def checks(account, project, content_item, folder, caption, when_at, trial=False, file_name=None, images=None, replace_it=False, chosen=()):
+    """Refusal text or None. remplacer: the former schedule will be removed, the registry is then no refusal. `chosen`: the
+    video and the caption given by hand."""
+    r = T.refusal(account, folder, caption, (project, content_item), [*chosen, *(images or [])])
     if r:
         return r
     if images is not None:
@@ -466,7 +467,7 @@ def handle_it(a):
             ok = False
             continue
         # checks (and rehearsal) before removing anything: a refusal keeps the former schedule
-        refusals = checks(account, a.projet, a.contenu, folder, caption, a.quand, a.essai, file_name, images, a.remplacer)
+        refusals = checks(account, a.projet, a.contenu, folder, caption, a.quand, a.essai, file_name, images, a.remplacer, [a.fichier, a.legende])
         if refusals:
             print(f"{cid}: REFUSED: {refusals}")
             ok = False
@@ -567,7 +568,8 @@ def _due_queue(trial, now_time=None):
                 if not trial:
                     x["attente"] = "compte hors service"
             continue
-        refusals = T.refusal(account, x.get("dossier"), x.get("legende")) if account else "unknown account"
+        refusals = T.refusal(account, x.get("dossier"), x.get("legende"), (x["projet"], x["contenu"]), [x.get("fichier"), *(x.get("fichiers") or [])]) \
+            if account else "unknown account"
         if refusals:
             print(f"{name_value}: REFUSED: {refusals}")
             x["fait"] = "refusé"

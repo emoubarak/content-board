@@ -158,8 +158,9 @@ def video_has_bio_call(folder):
         return False
 
 
-def series_refusal(folder):
-    """Why the series of this content folder keeps it from going out (practice, not approved yet), or None."""
+def series_refusal(folder, files=()):
+    """Why the series of this content folder keeps it from going out (practice, not approved yet), or None. `files`: what is
+    about to be sent, when the caller chose it (a video or a caption given by hand)."""
     parts = os.path.relpath(os.path.join(ROOT, folder), ROOT).split(os.sep)   # an absolute folder stays as it is
     if len(parts) < 2 or parts[0] == "..":
         return None
@@ -169,15 +170,18 @@ def series_refusal(folder):
             return None
         pdir = os.path.join(ROOT, project)
         sheet = storage.keys(collector.read_json(os.path.join(pdir, "projet.json")))
-        made = next((c["date"] for c in collector.content_list(project, pdir, sheet) if c["id"] == ident), None) if isinstance(sheet, dict) else None
-        return series_mod.refusal(project, ident, made)
+        found = next((c for c in collector.content_list(project, pdir, sheet) if c["id"] == ident), {}) if isinstance(sheet, dict) else {}
+        held = series_mod.refusal(project, ident, found.get("date"))
+        other = None if held or series_mod.older(project, ident, found.get("date")) else series_mod.stranger(project, ident, found.get("rendu"), files)
+        return held or (f"{os.path.basename(other)} is not part of the piece that was approved: put it in its folder and approve it in Today" if other else None)
     except series_mod.Refused as error:   # an unreadable file is never an approval
         return str(error)
 
 
-def refusal(account, folder=None, caption=None):
+def refusal(account, folder=None, caption=None, piece=None, files=()):
     """Why nothing may be posted on this account, or None: the account is stopped or down, the series of the content asks
-    first, or the content sends viewers to a bio link the account does not have."""
+    first, or the content sends viewers to a bio link the account does not have. `piece`: (project, content) named by the
+    caller, whose series decides even when the file sent comes from another folder."""
     status = (account or {}).get("statut") or ""
     name_value = (account or {}).get("identifiant") or (account or {}).get("id") or "this account"
     if status in out_of_service.STOPPED_SET:
@@ -185,7 +189,7 @@ def refusal(account, folder=None, caption=None):
             return f"{name_value} is down ({account['hors_service']}): nothing is posted until it is back"
         return (f"{name_value} is marked \"{status}\" in comptes/comptes.tsv: nothing is posted on this account "
                 "(to resume it: ledger.py edit-account <account> --status active)")
-    held = series_refusal(folder) if folder else None
+    held = (series_refusal(os.path.join(ROOT, *piece), files) if piece else None) or (series_refusal(folder) if folder else None)
     if held:
         return held
     if str((account or {}).get("lien_bio") or "").strip():

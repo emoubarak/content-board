@@ -98,13 +98,14 @@ def waiting_pieces(view, series):
         if not s or p["kind"] == "post" or p["stage"] != "ready" or p["posts"] or (s.get("since") and (p["made"] or "") < s["since"]):
             continue
         end = series_mod.finished(p["project"], p["id"], history[p["project"]])
-        if s["trust"] == "own" and not end.get("ask") or s["id"] in working and p["made"] == f"{date.today():%Y-%m-%d}" \
-                and end.get("hash") != series_mod.fingerprint(p["project"], p["id"]):
-            continue   # goes out by trust, or the run is still working on it
-        last = series_mod.decision(p["project"], p["id"], history[p["project"]])
-        last = None if last and last.get("by") == series_mod.TRUST else last
+        as_is = series_mod.fingerprint(p["project"], p["id"])
+        if s["id"] in working and p["made"] == f"{date.today():%Y-%m-%d}" and end.get("hash") != as_is:
+            continue   # the run is still working on it
         mark = series_mod.fingerprint(p["project"], p["id"], p["render"])
-        if last and last.get("hash") == mark and last["event"] == "approved" or last and last["event"] == "rejected" and last.get("shown", mark) == mark:
+        agreed, last = series_mod.approved(s, p["id"], history[p["project"]]), series_mod.decision(p["project"], p["id"], history[p["project"]])
+        if agreed and agreed.get("hash") == series_mod.fingerprint(p["project"], p["id"], agreed.get("render")):
+            continue   # it goes out
+        if last and last["event"] == "rejected" and last.get("shown", mark) == mark:
             continue
         text, before, _ = caption(p["project"], p["id"])
         state = series_mod.draw(s).get(p["format"] or "", {}).get("statut")
@@ -112,9 +113,12 @@ def waiting_pieces(view, series):
         out.append({"id": f"piece:{p['key']}", "kind": "approve", "project": p["project"], "series": s["id"], "title": p["title"], "image": p["image"],
                     "video": p["video"], "content": p["id"], "shown": mark, "caption": text, "editable": before is not None, "piece": p["key"], "format": p["format"],
                     "platforms": [platform.get(t["account"], "") for t in targets], "pilot": pilot,
-                    "targets": [{"account": t["account"], "time": deliver.time_of(t)} for t in targets], "changed": bool(last and last["event"] == "approved"),
+                    "targets": [{"account": t["account"], "time": deliver.time_of(t)} for t in targets], "changed": bool(last and last["event"] == "approved" and last.get("by") != series_mod.TRUST),
                     "why": "First piece of a new format. Your yes publishes it and adds the format to the draw." if pilot else
                            f"Its run asks for your opinion: {end['ask']}." if end.get("ask") else
+                           "It changed since it was agreed on: look at it again." if last and last["event"] == "approved" and (agreed or last.get("by") != series_mod.TRUST) else
+                           "Nobody said it was complete: watch it to the end before you approve it." if s.get("task") and end.get("hash") != as_is else
+                           "It was already waiting for you when this series went on its own." if s["trust"] == "own" else
                            "This series asks you before each piece goes out."})
     return out
 
@@ -373,10 +377,10 @@ def approve_piece(body):
     shown = text_of(body, "shown", 100, True)
     if series_mod.fingerprint(project, c["id"], c["rendu"]) != shown:
         raise Refused("it changed since it was shown: look at it again")
-    text = text_of(body, "caption", 5000)
+    text, edited = text_of(body, "caption", 5000), False
     if text and text != caption(project, c["id"])[0]:
         write_caption(project, c["id"], text)
-        shown = None
+        shown, edited = None, True
     targets = body.get("targets")
     if targets is not None:
         import accounts as registry
@@ -386,13 +390,13 @@ def approve_piece(body):
                                                                      for t in targets):
             raise Refused("choose at least one account")
         targets = [{"account": t["account"], "time": t.get("time") or "19:00"} for t in targets]
-    event = series_mod.approve(project, c["id"], c["rendu"], when=day_of(body), targets=targets, shown=shown)
+    event = series_mod.approve(project, c["id"], c["rendu"], when=day_of(body), targets=targets, shown=shown, edited=edited)
     s = series_mod.owner(project, c["id"])
     fmt = body.get("format")
     if s and fmt and series_mod.draw(s).get(fmt, {}).get("statut") in (series_mod.TO_MAKE, series_mod.TO_APPROVE):
         series_mod.set_draw(s["id"], fmt, statut=series_mod.ON)
     deliver_now()
-    return "Approved. It goes out " + (f"on {event['when']}" if event.get("when") else "at the first free slot")
+    return "Approved. It goes out " + (f"on {event['when']}, or the next free day" if event.get("when") else "at the first free slot")
 
 
 def reject_piece(body):
@@ -502,7 +506,7 @@ def move(body):
     sent = [e for e in series_mod.events(project) if e.get("content") == c["id"] and e["event"] == "delivered"]
     if not last or last["event"] != "approved" or sent:
         raise Refused("it is already on its platforms: change the day there")
-    series_mod.approve(project, c["id"], last.get("render"), when=when, targets=last.get("targets"))
+    series_mod.approve(project, c["id"], last.get("render"), by=last.get("by") or "you", when=when, targets=last.get("targets"), shown=last.get("hash"), edited=bool(last.get("edited")))
     return f"Moved to {when}"
 
 

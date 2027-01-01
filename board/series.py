@@ -167,6 +167,14 @@ def set_trust(ident, level, why="", by="you"):
     return s
 
 
+def _counts_as(s, content):
+    """What one approval counts for. The pieces matching "counts" when the series has it (a translation is not one more piece),
+    one week of written posts as one."""
+    if s.get("posts"):
+        return "/".join(content.split("/")[:2])
+    return content if any(fnmatch.fnmatchcase(content, m) for m in s.get("counts") or ["*"]) else None
+
+
 def streak(s, history=None):
     """Pieces a person approved in a row without a correction, since the level last changed."""
     found = set()
@@ -174,8 +182,10 @@ def streak(s, history=None):
         if e["event"] in ("trust", "rejected", "corrected", "failed"):
             break
         if e["event"] == "approved" and e.get("by") != TRUST:
-            found.add(e.get("content") or e["at"])
-    return len(found)
+            if e.get("edited"):
+                break
+            found.add(_counts_as(s, e.get("content") or e["at"]))
+    return len(found - {None})
 
 
 def goal(s):
@@ -200,9 +210,10 @@ def settle(s, runs, failed):
 # ---- pieces -------------------------------------------------------------------------------------------------------
 
 def owner(project, content, series=None):
-    """The series a content item belongs to: the first whose pattern matches."""
+    """The series a content item belongs to: the first whose "contents" match it and whose "except" do not."""
     for s in series if series is not None else read(project):
-        if s["project"] == project and any(fnmatch.fnmatchcase(content, m) for m in s["contents"]):
+        if s["project"] == project and any(fnmatch.fnmatchcase(content, m) for m in s["contents"]) \
+                and not any(fnmatch.fnmatchcase(content, m) for m in s.get("except") or []):
             return s
     return None
 
@@ -220,9 +231,9 @@ def _left_out(project, content):
 def _files(project, content):
     """What the person sees before approving: the render and the caption. Working files may go away without voiding a yes."""
     folder, left_out = os.path.join(config.ROOT, project, content), _left_out(project, content)
-    out = []
-    for name in ("legende.txt", "caption.txt"):
-        out.append(os.path.join(folder, name))
+    out = [os.path.join(folder, name) for name in ("legende.txt", "caption.txt")]
+    if not any(map(os.path.isfile, out)):
+        out = [os.path.join(folder, "script.md")]   # the caption is a section of it
     for base, _, names in os.walk(os.path.join(folder, "rendu")):
         out += [os.path.join(base, n) for n in names if n.lower().endswith((".mp4", ".jpg", ".jpeg", ".png", ".webp"))
                 and not any(fnmatch.fnmatch(n, x) for x in left_out)]
@@ -262,8 +273,9 @@ def decision(project, content, history=None):
     return None
 
 
-def approve(project, content, render=None, by="you", when=None, targets=None, shown=None):
-    """A person approves a piece. `shown` is the fingerprint the page displayed; `targets` the accounts chosen by hand."""
+def approve(project, content, render=None, by="you", when=None, targets=None, shown=None, edited=False):
+    """A person approves a piece. `shown` is the fingerprint the page displayed; `targets` the accounts chosen by hand;
+    `edited` when the person had to correct it first."""
     s = owner(project, content)
     if not s and not targets:
         raise Refused(f"{content} belongs to no series: choose where it goes")
@@ -272,7 +284,7 @@ def approve(project, content, render=None, by="you", when=None, targets=None, sh
         raise Refused(f"{content} has nothing to approve yet")
     if shown is not None and shown != mark:
         raise Refused("it changed since it was shown: look at it again")
-    return log(project, s["id"] if s else "", "approved", content=content, hash=mark, render=render, by=by, when=when, targets=targets)
+    return log(project, s["id"] if s else "", "approved", content=content, hash=mark, render=render, by=by, when=when, targets=targets, edited=edited or None)
 
 
 def finished(project, content, history=None):
@@ -297,6 +309,10 @@ def finish(ident, content, ask=""):
     mark = fingerprint(s["project"], content)
     if not mark or not any(p.lower().endswith((".mp4", ".jpg", ".jpeg", ".png", ".webp")) for p in _files(s["project"], content)):
         raise Refused(f"{s['project']}/{content}/rendu holds no finished picture or video")
+    last = decision(s["project"], content)
+    if not ask and last and (last["event"] == "rejected" or last.get("by") != TRUST
+                             and last.get("hash") != fingerprint(s["project"], content, last.get("render"))):
+        ask = "you rejected its last version" if last["event"] == "rejected" else "it changed after your approval"
     log(s["project"], ident, "finished", content=content, hash=mark, ask=" ".join(ask.split())[:200] or None)
     if s["trust"] == "practice":
         return "kept as a sample: this series is in practice, nothing is published"
@@ -306,22 +322,43 @@ def finish(ident, content, ask=""):
     return "approved by trust: it goes out at the next delivery"
 
 
+def stranger(project, content, render, files):
+    """The first of these files that is not part of the piece a person approves, or None when the series asks nobody."""
+    s = owner(project, content)
+    if not s or s["trust"] == "own" and not finished(project, content).get("ask"):
+        return None
+    known = {os.path.realpath(p) for p in [*_files(project, content), *([os.path.join(config.ROOT, render)] if render else [])]}
+    return next((p for p in files if p and os.path.realpath(p) not in known), None)
+
+
 def reject(project, content, why="", by="you"):
     s = owner(project, content)
     return log(project, s["id"] if s else "", "rejected", content=content, why=why or None, by=by)
 
 
+def older(project, content, made):
+    """True for what no series decides about: nobody's content, or made before the series began."""
+    s = owner(project, content)
+    return not s or bool(made and s.get("since") and made < s["since"])
+
+
 def refusal(project, content, made=None):
     """Why this content may not be published, or None. Content that no series owns, or older than the series, is free."""
+    if older(project, content, made):
+        return None
     s = owner(project, content)
-    if not s or (made and s.get("since") and made < s["since"]):
-        return None
     history = events(project)
-    if s["trust"] == "own" and not finished(project, content, history).get("ask"):
-        return None
     if s["trust"] == "practice":
         return f"the series \"{s['name']}\" is in practice: nothing it makes is published (raise its trust in Content)"
+    last, end = decision(project, content, history), finished(project, content, history)
+    if last and last["event"] == "rejected":
+        return "it was rejected in Today: make it again, then a person approves it"
     last = approved(s, content, history)
+    if s["trust"] == "own" and not end.get("ask"):
+        agreed = last or end
+        if agreed.get("hash") and agreed["hash"] != fingerprint(project, content, agreed.get("render")):
+            return "it changed since it was finished: run \"content-board series finish\" again, or approve it in Today"
+        return None
     if last and last.get("hash") == fingerprint(project, content, last.get("render")):
         return None
     if last:

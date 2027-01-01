@@ -82,9 +82,30 @@ class Queue(Studio):
 
     def test_a_trusted_series_asks_only_for_a_new_format(self):
         series.set_trust("orbit-nightly", "own")
+        self.assertIn("Nobody said it was complete", self.piece()["why"])
+        series.finish("orbit-nightly", PIECE)
         self.assertIsNone(self.piece())
+        self.write("rendu/v.mp4", "changed afterwards")
+        self.assertIn("changed since", self.piece()["why"])
         series.finish("orbit-nightly", PIECE, "first piece of a new format")
         self.assertIn("first piece of a new format", self.piece()["why"])
+
+    def test_what_waits_keeps_waiting_when_the_trust_goes_up(self):
+        series.finish("orbit-nightly", PIECE)
+        self.assertEqual(self.act("trust", series="orbit-nightly", level="own")[0], 200)
+        q = self.piece()
+        self.assertIn("already waiting", q["why"])
+        self.assertEqual(self.act("approve_piece", project=PROJECT, content=PIECE, shown=q["shown"])[0], 200)
+        self.assertIsNone(self.piece())
+
+    def test_a_no_holds_for_a_trusted_series(self):
+        series.set_trust("orbit-nightly", "own")
+        series.finish("orbit-nightly", PIECE)
+        self.assertEqual(self.act("reject_piece", project=PROJECT, content=PIECE, why="too dark")[0], 200)
+        self.assertIn("rejected", series.refusal(PROJECT, PIECE))
+        self.write("rendu/v.mp4", "made again")
+        self.assertIn("Today", series.finish("orbit-nightly", PIECE))
+        self.assertIn("you rejected its last version", self.piece()["why"])
 
     def test_the_caption_corrected_here_is_the_approved_one(self):
         self.write("legende.txt", "Title:\nA title\n\nDescription:\nOld words\n\nPublication:\nAI label: yes\n")
@@ -94,6 +115,7 @@ class Queue(Studio):
         with open(os.path.join(self.folder, "legende.txt")) as f:
             self.assertEqual(f.read(), "Title:\nA title\n\nDescription:\nNew words\n\nPublication:\nAI label: yes\n")
         self.assertIsNone(series.refusal(PROJECT, PIECE))
+        self.assertEqual(series.streak(self.series()), 0, "corrected by hand is not approved without a correction")
 
     def test_a_rejection_becomes_a_rule_and_an_order(self):
         self.assertEqual(self.act("reject_piece", project=PROJECT, content=PIECE, why="Two hands on everyone", rule=True, redo=True)[0], 200)
@@ -180,6 +202,9 @@ class Queue(Studio):
         series.approve(PROJECT, PIECE)
         self.assertEqual(self.act("move", project=PROJECT, content=PIECE, date="2031-05-01")[0], 200)
         self.assertEqual(series.decision(PROJECT, PIECE)["when"], "2031-05-01")
+        self.write("rendu/v.mp4", "swapped")
+        self.assertEqual(self.act("move", project=PROJECT, content=PIECE, date="2031-05-03")[0], 400, "another day is not another look")
+        self.assertIn("changed since", series.refusal(PROJECT, PIECE))
         series.log(PROJECT, "orbit-nightly", "delivered", content=PIECE, account="tt-orbit")
         self.assertEqual(self.act("move", project=PROJECT, content=PIECE, date="2031-05-02")[0], 400)
 

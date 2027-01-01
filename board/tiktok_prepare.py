@@ -940,7 +940,7 @@ def prepare_it(a):
                  "Rien n'est préparé : la légende vient du dossier du contenu, jamais écrite ici.")
     if len(caption) > 4000:
         sys.exit(f"Légende de {len(caption)} caractères : TikTok en accepte 4000")
-    cta_refusal = posting.refusal(account, folder, caption)
+    cta_refusal = posting.refusal(account, folder, caption, (a.projet, a.contenu), [a.fichier, a.legende])
     if cta_refusal:
         sys.exit(f"{a.projet}/{a.contenu} sur {account['id']} : {cta_refusal}. Rien n'est préparé.")
     disclosure, ai_flag = settings_of(source_text, a.divulgation, a.ia)

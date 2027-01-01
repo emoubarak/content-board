@@ -245,7 +245,7 @@ def prepare(a):
     caption, found_title, note_list, _src = posting.request_of(folder, a.legende)
     if not caption:
         raise Refused(f"no caption for {a.contenu} (legende.txt or --caption)")
-    why = posting.refusal(account, folder, caption)
+    why = posting.refusal(account, folder, caption, (a.projet, a.contenu), [a.fichier, a.legende])
     if why:
         raise Refused(why)
     if not youtube_api.available(account["id"]):

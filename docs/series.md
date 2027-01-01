@@ -41,6 +41,8 @@ also edit the file by hand.
 | `kind` | `video`, `carousel`, `post` or `article` |
 | `task` | the task of your scheduler that makes the pieces |
 | `contents` | names of the content folders it owns (`*` allowed). `except` leaves some out |
+| `counts` | which of them count toward the next level, all by default: `["ep*"]` leaves the translations out. A week of written posts counts once |
+| `goal`, `auto_up` | approvals in a row without a correction that earn "On its own" (5), and whether it goes up alone or asks you |
 | `posts` | for written posts: the account of [the posts engine](posts.md) |
 | `since` | older content is left alone |
 | `draw` | the file the maker draws its format from: the page reads and changes each format's share and state there |
@@ -48,6 +50,10 @@ also edit the file by hand.
 | `publish[].click`, `words` | TikTok only: the button to press and your own words allowing it. Without both, the last click stays yours |
 | `rules` | your corrections, given to every later run |
 | `orders` | pieces you asked for, made before the usual draw |
+
+Each account gets one piece a day: a second one takes the next free day, also when a day was asked for. What was waiting for you
+when the level goes up keeps waiting. A piece you rejected comes back to you whatever the level, and a piece that changed after
+your yes, or after `finish`, does not go out.
 
 What happened is appended to `<project>/series-log.jsonl`.
 
