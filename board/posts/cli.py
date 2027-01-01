@@ -27,6 +27,8 @@ def cmd_generate(a):
         drafts = hub.week_drafts(cfg, week["week"])
         hub.deposit(drafts, f"{len(drafts)} posts drafted for {cfg['name']}, week of {week['week']}. "
                                       "Nothing goes out before approval.")
+    elif os.environ.get("DRAFTS_DIR"):
+        Path(os.environ["DRAFTS_DIR"], "result.md").write_text(f"{len(week['posts'])} posts drafted for {cfg['name']}, week of {week['week']}. They wait for you in Content, page Today.")
 
 
 def cmd_list(a):
