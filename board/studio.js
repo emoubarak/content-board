@@ -70,7 +70,7 @@ const IC = {
   pieces: '<rect x="4" y="4" width="7" height="9" rx="2"/><rect x="13" y="4" width="7" height="5" rx="2"/><rect x="4" y="15" width="7" height="5" rx="2"/><rect x="13" y="11" width="7" height="9" rx="2"/>',
   results: '<path d="M5 20V11M12 20V4M19 20v-6"/>', plus: '<path d="M12 5v14M5 12h14"/>', plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
   sun: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', left: '<path d="M14.5 6l-6 6 6 6"/>', right: '<path d="M9.5 6l6 6-6 6"/>',
-  down: '<path d="M7 10l5 5 5-5"/>', search: '<circle cx="11" cy="11" r="6"/><path d="M15.5 15.5L20 20"/>', reply: '<path d="M5 6h14v10h-7l-4 4v-4H5z"/>', warn: '<path d="M12 4l9 16H3zM12 10v4M12 17v.01"/>',
+  down: '<path d="M7 10l5 5 5-5"/>', search: '<circle cx="11" cy="11" r="6"/><path d="M15.5 15.5L20 20"/>', reply: '<path d="M5 6h14v10h-7l-4 4v-4H5z"/>', heart: '<path d="M12 19.5C7 16 4 13 4 9.5A4 4 0 0 1 12 8a4 4 0 0 1 8 1.5c0 3.5-3 6.5-8 10z"/>', warn: '<path d="M12 4l9 16H3zM12 10v4M12 17v.01"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', file: '<path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 19h14"/>',
   all: '<circle cx="7" cy="7" r="2.2"/><circle cx="17" cy="7" r="2.2"/><circle cx="7" cy="17" r="2.2"/><circle cx="17" cy="17" r="2.2"/>', pen: '<path d="M5 19l1-4L16 5l3 3L9 18z"/>',
   eye: '<path d="M3 12c3-5 15-5 18 0-3 5-15 5-18 0z"/><circle cx="12" cy="12" r="2.5"/>', spark: '<path d="M12 4l1.8 6.2L20 12l-6.2 1.8L12 20l-1.8-6.2L4 12l6.2-1.8z"/>', send: '<path d="M4 12l16-7-6 15-3-6z"/>',
@@ -148,7 +148,7 @@ if (typeof document !== "undefined") (() => {
     if (b.do === "approve_posts" || b.do === "reject_posts") S.out.clear();   // what was left out is now the whole batch
     if (b.do === "approve_posts" || b.do === "reject_posts") for (const q of D.queue) if (q.batch) q.batch = q.batch.filter(x => !b.posts?.some(p => p.ref === x.ref) && !b.refs?.includes(x.ref));
     if (gone) D.queue = D.queue.filter(q => !gone(q));
-    if (b.do === "reply") D.queue = D.queue.filter(q => q.kind !== "reply" || (q.replies = q.replies.filter(r => r.task !== b.task || r.run !== b.run || r.draft !== b.draft)).length);
+    if (b.do === "reply" && !["like", "unlike", "restore"].includes(b.action)) D.queue = D.queue.filter(q => q.kind !== "reply" || (q.replies = q.replies.filter(r => r.task !== b.task || r.run !== b.run || r.draft !== b.draft)).length);
     if (s && b.do === "trust") s.trust = b.level;
     if (s && b.do === "pause") s.paused = b.paused;
     if (s && b.do === "run") s.running = true;
@@ -158,7 +158,7 @@ if (typeof document !== "undefined") (() => {
   }
 
   /* One button: sends, shows the result, reads the page again behind. Returns the answer, or null when refused. */
-  async function act(body, done) {
+  async function act(body, done, undo) {
     if (S.busy) return null;
     S.busy = body.do;
     document.body.setAttribute("aria-busy", "true");
@@ -167,7 +167,7 @@ if (typeof document !== "undefined") (() => {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || d.erreur || `The server answered ${r.status}`);
       S.busy = "";
-      if (done !== false) { clicks++; expect(body); show(); toast(done || d.said || "Done"); load("after") }
+      if (done !== false) { clicks++; expect(body); show(); toast(done || d.said || "Done", false, undo); load("after") }
       return d;
     } catch (e) {
       toast(navigator.onLine ? e.message : "You are offline: nothing was sent", true);
@@ -239,8 +239,11 @@ if (typeof document !== "undefined") (() => {
         <div class="field"><div class="lab">Goes to</div><div class="goes">${to.map(t => `<span class="chip on">${platform(account(t.account)?.platform)}${esc(account(t.account)?.name || t.account)}<span class="num">${esc(t.time)}</span></span>`).join("") || `<span class="warn">This series has no account yet. Add one in the series first.</span>`}</div></div>
         <div class="field"><div class="lab">Day</div><div class="goes" role="group" aria-label="Day">${[["", "First free day"], ...[1, 2, 3, 4, 5].map(k => [addDays(D.today, k), day(addDays(D.today, k))])].map(([v, l]) => `<button class="chip ${(S.day[q.id] || "") === v ? "on" : ""}" data-day="${v}" aria-pressed="${(S.day[q.id] || "") === v}">${l}</button>`).join("")}</div></div>${why(q.why)}</div></div>${bar(q.pilot ? "Approve, keep this format" : "Approve", askBack(), "Not now", !to.length)}`;
     }
-    if (q.kind === "reply") return `<div class="vin one"><div class="vtxt">${top(q)}<h1>${esc(q.account || "Replies")}</h1>${q.replies.map((r, i) => { const them = r.thread.filter(x => x.them).at(-1), k = replyKey(r); return `<div class="reply"><p class="small mut">${esc(them?.author || r.title)}</p><p>${esc(them?.text || r.context)}</p>
-        <textarea class="inp" rows="2" data-text="${esc(k)}" aria-label="Your reply">${esc(S.text[k] ?? r.text)}</textarea><div class="foot">${r.link ? `<a class="btn ghost" href="${esc(r.link)}" target="_blank" rel="noreferrer">Open</a><span class="grow"></span>` : ""}<button class="btn ghost" data-drop="${i}">Do not reply</button><button class="btn" data-send="${i}">Send</button></div></div>` }).join("")}${why(q.why)}</div></div>${bar(q.replies.length > 1 ? `Send all ${q.replies.length}` : "Send")}`;
+    if (q.kind === "reply") return `<div class="vin one"><div class="vtxt">${top(q)}<h1>${esc(q.account || "Replies")}</h1>${q.replies.map((r, i) => { const k = replyKey(r), text = S.text[k] ?? r.text, said = r.thread.slice(-3); return `<div class="reply">${said.length ? said.map(m => `<div><p class="small mut">${esc(m.them ? m.author || "Them" : "You")}</p><p>${esc(m.text)}</p></div>`).join("") : `<p class="small mut">${esc(r.title)}</p><p class="body">${esc(r.context)}</p>`}
+        <textarea class="inp" rows="2" data-text="${esc(k)}" data-limit="${r.limit || ""}" aria-label="Your reply">${esc(text)}</textarea>
+        <p class="small mut room">${room(text, r.limit)}${r.note ? `<span class="warn">${esc(r.note)}</span>` : ""}</p>
+        ${said.length && r.context ? `<details><summary>What the draft was based on</summary><p class="body small">${esc(r.context)}</p></details>` : ""}
+        <div class="foot">${r.link ? `<a class="btn ghost" href="${esc(r.link)}" target="_blank" rel="noreferrer">Open</a>` : ""}${r.likeable ? `<button class="btn ghost" data-like="${i}" aria-pressed="${r.like}">${icon("heart")}${r.like ? "Liked too" : "Like too"}</button>` : ""}<span class="grow"></span>${r.talk ? `<button class="btn ghost" data-stop="${i}">Stop conversation</button>` : ""}<button class="btn ghost" data-drop="${i}">${r.like ? "Like only" : "Do not reply"}</button><button class="btn" data-send="${i}">Send</button></div></div>` }).join("")}${why(q.why)}</div></div>${bar(q.replies.length > 1 ? `Send all ${q.replies.length}` : "Send")}`;
     if (q.kind === "grow" || q.kind === "drop") {
       const s = oneSeries(q.series), up = q.kind === "grow";
       return `<div class="vin"><img class="hero dec" src="${esc(q.image)}" alt=""><div class="vtxt">${top(q)}<h1>${esc(title(q))}</h1>${table([...q.accounts.map(a => [`${platformName(account(a.account)?.platform)} ${account(a.account)?.name || ""}`, `${number(a.views)} views, usually about ${number(Math.round(a.usual || 0))}`]), ["Measured on", `${plural(q.posts, "post")}${q.posts < 4 ? ": a good sign, not a proof" : ""}`]])}
@@ -253,6 +256,7 @@ if (typeof document !== "undefined") (() => {
     }
     return `<div class="vin one"><div class="vtxt">${top(q)}<h1>${esc(q.title)}</h1><p>${esc(q.text)}</p>${q.where ? table([["Account", q.where]]) : ""}${(q.accounts || []).length ? `<div class="rows" style="margin-top:16px">${q.accounts.map(i => `<button class="acc" style="width:100%" data-tool="account/${esc(encodeURIComponent(i))}"><span class="who"><span class="ic">${platform(account(i).platform, 16)}</span><b>${esc(account(i).name)}</b></span>${icon("right", 16)}</button>`).join("")}</div>` : ""}${why(q.why)}</div></div>${{retry: bar("Try again"), link: bar("Open it"), series: bar("Open the series"), accounts: bar("Open the accounts"), none: bar("Seen it", "", "")}[q.do] || bar("Seen it", "", "")}`;
   }
+  const room = (text, limit) => limit ? `<span class="num${text.length > limit ? " warn" : ""}">${number(text.length)} of ${number(limit)} characters</span>` : "";
   const replyKey = r => `${r.task}/${r.run}/${r.draft}`;
 
   async function yes(q) {
@@ -269,7 +273,17 @@ if (typeof document !== "undefined") (() => {
     if (q.do === "accounts") return openTool("accounts?alert=stale");
     return act({do: "later", key: q.id}, "Hidden for a week");
   }
-  const reply = (r, action, done) => act({do: "reply", task: r.task, run: r.run, draft: r.draft, action, text: S.text[replyKey(r)] ?? r.text}, done);
+  async function reply(r, action, done) {
+    const who = {do: "reply", task: r.task, run: r.run, draft: r.draft}, card = D.queue.find(q => q.replies?.includes(r)), at = card?.replies.indexOf(r);
+    const back = async () => {
+      if (!await act({...who, action: "restore"}) || !card || D.queue.some(q => q.replies?.some(x => replyKey(x) === replyKey(r)))) return;
+      const q = D.queue.find(x => x.id === card.id) || (D.queue.push({...card, replies: []}), D.queue.at(-1));
+      q.replies.splice(at, 0, r);
+      S.q = q.id;
+      keep();
+    };
+    return act({...who, action, text: S.text[replyKey(r)] ?? r.text}, done, back);
+  }
 
   /* Say what to change: once, and it can stay as a rule. */
   function changes(q) {
@@ -509,16 +523,17 @@ if (typeof document !== "undefined") (() => {
   addEventListener("popstate", () => { $$("dialog[open]").forEach(d => d.close()); Object.assign(S, readAddress(location.hash), {open: false}); draw() });
   addEventListener("hashchange", () => { const a = readAddress(location.hash); if (a.view !== S.view || a.id !== S.id || a.p !== S.p) { Object.assign(S, a); draw() } });
 
-  function toast(text, bad) {
+  function toast(text, bad, undo) {
     $(".toast")?.remove();
     const e = document.createElement("div");
     e.className = "toast";
     e.popover = "manual";
     e.setAttribute("role", bad ? "alert" : "status");
     e.textContent = text;
+    if (undo) { const b = document.createElement("button"); b.textContent = "Undo"; b.onclick = () => { e.remove(); undo() }; e.append(b) }
     document.body.append(e);
     e.showPopover();
-    setTimeout(() => e.remove(), bad ? 7000 : 4000);
+    setTimeout(() => e.remove(), bad || undo ? 7000 : 4000);
   }
   function dialog(html, cls = "") {
     const d = document.createElement("dialog");
@@ -649,7 +664,8 @@ if (typeof document !== "undefined") (() => {
     if (s.tick) { S.out.has(s.tick) ? S.out.delete(s.tick) : S.out.add(s.tick); return keep() }
     if (s.read) return readPost(q, s.read);
     if (s.day != null) { S.day[q.id] = s.day; return keep() }
-    if (s.send || s.drop) return reply(q.replies[+(s.send || s.drop)], s.send ? "approve" : "reject");
+    if (s.send || s.drop || s.stop) { const r = q.replies[+(s.send || s.drop || s.stop)]; return reply(r, s.send ? "approve" : s.stop ? "stop" : r.like ? "like_only" : "reject") }
+    if (s.like) { const r = q.replies[+s.like]; return act({do: "reply", task: r.task, run: r.run, draft: r.draft, action: r.like ? "unlike" : "like"}, false).then(ok => { if (ok) { r.like = !r.like; keep() } }) }
     if (s.c) return piece(s.c) && pieceSheet(piece(s.c));
     if (s.more) { S.more.add(s.more); return keep() }
     if (s.level) return s.level !== oneSeries(S.id).trust && act({do: "trust", series: S.id, level: s.level});
@@ -672,6 +688,7 @@ if (typeof document !== "undefined") (() => {
   $("#app").addEventListener("input", e => {
     if (e.target.id === "find") { S.find = e.target.value; keep() }
     if (e.target.dataset.text) S.text[e.target.dataset.text] = e.target.value;
+    if (e.target.dataset.limit) $(".room .num", e.target.closest(".reply")).outerHTML = room(e.target.value, +e.target.dataset.limit);
   });
   $("#app").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "site") DO.read() });
   document.addEventListener("keydown", e => {

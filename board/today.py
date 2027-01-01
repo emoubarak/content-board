@@ -205,7 +205,8 @@ def answers(view):
         if any(fnmatch.fnmatchcase(d["task"], p) for p in patterns) and str(d.get("kind") or "").lower() != "post":
             groups.setdefault((d.get("project") or "", d.get("account") or d.get("platform") or ""), []).append(
                 {"task": d["task"], "run": d["run"], "draft": d["id"], "text": d.get("text") or "", "link": d.get("link") or "",
-                 "title": d.get("title") or "", "context": d.get("context") or "", "thread": [{"them": x.get("from") == "eux", "author": x.get("author") or "", "text": x.get("text") or ""}
+                 "title": d.get("title") or "", "context": d.get("context") or "", "note": (re.search(r" \(([^()]+)\)$", d.get("title") or "") or ["", ""])[1],
+                 "limit": d.get("limit") or 0, "like": bool(d.get("like")), "likeable": bool(d.get("likeable")), "talk": bool(d.get("ref")), "thread": [{"them": x.get("from") == "eux", "author": x.get("author") or "", "text": x.get("text") or ""}
                                                                                                 for x in d.get("thread") or []][-6:]})
     known = {p["id"] for p in view["projects"]}
     by_name = {a["id"]: a for a in view["accounts"]}
@@ -407,15 +408,20 @@ def reject_piece(body):
     return "Rejected"
 
 
+REPLY_SAID = {"approve": "Sent with the next pass", "reject": "Dropped", "stop": "Conversation stopped: nothing more is prepared for it",
+              "like_only": "Liked with the next pass, no reply", "like": "Will be liked", "unlike": "Not liked", "restore": "Back in the list"}
+
+
 def act_reply(body):
-    action = {"approve": "approve", "reject": "reject"}.get(body.get("action"))
-    if not action:
+    """What the scheduler lets a person do with a drafted reply. "restore" undoes it until the sender has passed."""
+    action = body.get("action")
+    if not isinstance(action, str) or action not in REPLY_SAID:
         raise Refused("unknown action")
     task = text_of(body, "task", 100, True)
     if not any(fnmatch.fnmatchcase(task, p) for p in config.names("BOARD_REVIEW_TASKS")):
         raise Refused("this one is decided in the scheduler")
     scheduler.decide(task, text_of(body, "run", 60, True), text_of(body, "draft", 40, True), action, text_of(body, "text", 4000, True) if action == "approve" else None)
-    return "Sent with the next pass" if action == "approve" else "Dropped"
+    return REPLY_SAID[action]
 
 
 def grow(body):

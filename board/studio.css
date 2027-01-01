@@ -74,6 +74,7 @@ kbd{font:500 12px var(--mono);border:1px solid var(--line2);border-radius:5px;pa
 .fact{display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid var(--line)}.fact>:last-child{margin-left:auto;text-align:right}
 .reply{padding:16px 0;border-bottom:1px solid var(--line);display:grid;gap:8px}
 .reply .ans{background:var(--surface);border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:start}.reply .ans p{flex:1}
+.room{display:flex;gap:12px;flex-wrap:wrap}.room:empty{display:none}.reply .foot{flex-wrap:wrap}.reply [aria-pressed=true] svg{fill:currentColor}
 .strip{display:flex;gap:10px;margin:18px 0}.strip img{width:86px;height:140px;object-fit:cover;border-radius:8px}
 .empty{display:grid;justify-items:center;align-content:center;gap:12px;text-align:center;padding:60px 24px;min-height:50vh;color:var(--mut)}.empty h2{font-size:18px;color:var(--fg)}
 /* calendar */
@@ -128,6 +129,7 @@ dialog.side{margin:0 0 0 auto;height:100dvh;max-height:none;border-radius:16px 0
 .tabbar,.mtop,.back{display:none}
 .tile{display:flex;flex-direction:column;align-self:start;min-width:0}.tile>*{width:100%}
 .wk{display:inline-flex;align-items:center;gap:4px}
+summary::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translate(-2px,-2px);margin-left:10px}details[open]>summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
 details{margin-top:4px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mut);font-size:13px}
 @media(max-width:860px){.day.gone{display:none}.wk{width:100%;justify-content:space-between}.qi.on{background:none}
 

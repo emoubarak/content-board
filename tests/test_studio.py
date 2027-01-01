@@ -139,6 +139,16 @@ class Queue(Studio):
         self.assertEqual(self.sent, [("answers", "r1", "1", "approve", "Thank you")])
         self.assertEqual(self.act("reply", task="something-else", run="r1", draft="1", action="approve", text="x")[0], 400)
 
+    def test_a_reply_keeps_every_choice_of_the_scheduler(self):
+        self.drafts = [{**DRAFT, "title": "TikTok: reply to @a (too long: 178 chars)", "ref": "tt|ttc|1", "likeable": True, "limit": 150}]
+        row = self.queue("reply")[0]["replies"][0]
+        self.assertEqual((row["note"], row["talk"], row["likeable"], row["like"], row["limit"]), ("too long: 178 chars", True, True, False, 150))
+        for action in ("like", "unlike", "like_only", "stop", "restore"):
+            self.assertEqual(self.act("reply", task="answers", run="r1", draft="1", action=action)[0], 200)
+        self.assertEqual([x[3] for x in self.sent], ["like", "unlike", "like_only", "stop", "restore"])
+        for bad in ("publish", None, ["stop"]):
+            self.assertEqual(self.act("reply", task="answers", run="r1", draft="1", action=bad)[0], 400)
+
     def test_growing_and_weak_formats(self):
         path = os.path.join(config.ROOT, PROJECT, "draw.json")
         self.addCleanup(os.remove, path)
