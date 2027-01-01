@@ -22,6 +22,7 @@ correction, alone when `auto_up` is set, else when the person accepts it in Toda
 """
 import argparse
 import contextlib
+import csv
 import fcntl
 import fnmatch
 import hashlib
@@ -288,25 +289,49 @@ def targets_of(event, series):
 
 
 def states(history, content):
-    """{account: "delivered", "blocked" or "retry"} of a piece since the last decision on it. Another yes does not send a blocked
-    one again: it may be halfway out, so a person says "Try again" for that account."""
+    """{account: "delivered", "blocked" or "retry"} of a piece. No new decision sends a delivered or a blocked one again (it may
+    be halfway out): a person says "Try again" for that account, or ticks it by hand."""
     out = {}
     for e in history:
         if e.get("content") == content:
-            if e["event"] == "rejected":
-                out = {}
-            elif e["event"] == "approved":
-                out = {account: state for account, state in out.items() if state == "blocked"}
+            if e["event"] in ("approved", "rejected"):
+                ticked = {t["account"] for t in e.get("targets") or []} if "accounts" not in e else set()
+                out = {account: state for account, state in out.items() if state != "retry" and account not in ticked}
             elif e["event"] in ("delivered", "blocked", "retry"):
                 out[e.get("account")] = e["event"]
     return out
 
 
+def agreed(event, series, state):
+    """The accounts of a yes, plus those a person said "Try again" for since: one that had already gone out is not in the last
+    yes, and its publication can still break afterwards."""
+    targets = targets_of(event, series)
+    known = {t["account"]: t for s in series for t in s.get("publish", [])}
+    return targets + [{**known.get(a, {}), "account": a} for a, x in state.items() if x == "retry" and a not in {t["account"] for t in targets}]
+
+
+def online(project, content):
+    """Accounts where the registry (publications.tsv) has this piece, out or planned. The last line on an account wins."""
+    try:
+        with open(os.path.join(config.ROOT, project, "publications.tsv"), encoding="utf-8", newline="") as f:
+            rows = storage.rows(csv.DictReader(f, delimiter="\t"))
+    except FileNotFoundError:
+        return set()
+    last = {r["compte"]: r["etat"] for r in rows if r.get("contenu") == content and r.get("compte") and r.get("etat")}
+    return {account for account, state in last.items() if state != "supprimée"}
+
+
 def goes_to(s, content, history, there=()):
-    """Where a yes sends a piece, less where it already went: the accounts agreed on before, else those of its series today."""
+    """Where a yes sends a piece, less where it already is: the accounts agreed on before, else those of its series today."""
     last, state = decision(None, content, history), states(history, content)
-    found = targets_of(last, [s] if s else []) if last and last["event"] == "approved" else targets_for(s or {}, content)
+    found = agreed(last, [s] if s else [], state) if last and last["event"] == "approved" else targets_for(s or {}, content)
     return [t for t in found if t["account"] not in there and state.get(t["account"]) != "delivered"]
+
+
+def broke_later(project, content, account, why):
+    """A publication that had been handed over (queued, scheduled) did not go out after all: Today says so."""
+    if owner(project, content) or states(events(project), content).get(account):
+        log(project, (owner(project, content) or {}).get("id", ""), "blocked", content=content, account=account, why=why[:300])
 
 
 def approve(project, content, render=None, by="you", when=None, targets=None, shown=None, edited=False):
@@ -315,8 +340,10 @@ def approve(project, content, render=None, by="you", when=None, targets=None, sh
     s, accounts = owner(project, content), None
     if not targets:
         history = events(project)
-        last, accounts = decision(project, content, history) or {}, [t["account"] for t in goes_to(s, content, history)]
-        targets = last.get("targets") if last.get("event") == "approved" else None
+        last, left = decision(project, content, history) or {}, goes_to(s, content, history, online(project, content))
+        accounts = [t["account"] for t in left]
+        if last.get("event") == "approved" and (last.get("targets") or set(accounts) - {t["account"] for t in targets_for(s or {}, content)}):
+            targets = [{k: t[k] for k in ("account", "time") if k in t} for t in left]
         if not accounts:
             raise Refused(f"{content} has no account left to go to: choose where it goes")
     mark = fingerprint(project, content, render)
@@ -361,15 +388,19 @@ def finish(ident, content, ask=""):
     if last and last["event"] == "approved" and last.get("by") != TRUST and last.get("hash") == fingerprint(s["project"], content, last.get("render")):
         return "already approved by a person: it goes out as they chose"   # their day and accounts stay
     history = events(s["project"])
-    left = [t["account"] for t in goes_to(s, content, history)]
-    if not left and "delivered" in states(history, content).values():
-        return "already published: nothing more goes out"
+    there = online(s["project"], content)
+    left, state = [t["account"] for t in goes_to(s, content, history, there)], states(history, content)
+    stuck = ", ".join(a for a, x in state.items() if x == "blocked")
+    if not left and (there or state):
+        return f"already out, but it stopped halfway on {stuck}: \"Try again\" waits in Today" if stuck else "already published: nothing more goes out"
     if s["trust"] == "asks" or ask:
-        return "waits in Today: a person decides, then it is published from there"
+        return "waits in Today: a person decides, then it is published from there" if left else \
+               "waits in Today, but its series has no account for it yet: nothing can go out before one is added"
     if not left:
         return "this series has no account for it: nothing goes out"
     log(s["project"], ident, "approved", content=content, hash=mark, by=TRUST, accounts=left)
-    return "approved by trust: it goes out at the next delivery"
+    return f"approved by trust, but it stopped halfway on {stuck}: \"Try again\" waits in Today" if all(state.get(a) == "blocked" for a in left) else \
+           "approved by trust: it goes out at the next delivery"
 
 
 def stranger(project, content, render, files):
@@ -381,9 +412,9 @@ def stranger(project, content, render, files):
     return next((p for p in files if p and os.path.realpath(p) not in known), None)
 
 
-def reject(project, content, why="", by="you"):
+def reject(project, content, why="", by="you", render=None):
     s = owner(project, content)
-    return log(project, s["id"] if s else "", "rejected", content=content, why=why or None, by=by)
+    return log(project, s["id"] if s else "", "rejected", content=content, why=why or None, by=by, shown=fingerprint(project, content, render) or None, render=render)
 
 
 def older(project, content, made):

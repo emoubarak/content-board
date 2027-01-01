@@ -267,6 +267,9 @@ def main():
         ok(apres["lot-deja"]["fait"] == "déjà publiée" and apres["lot-futur"]["fait"] is False and apres["lot-retard"]["fait"] == "en retard"
            and apres["lot-a"]["fait"] is True and apres["reel-ancien"]["fait"] is True and not res,
            "file : vraiment publié jamais republié, futur laissé, plus de 6 h de retard pas publié, et la routine le signale (code 1)")
+        gone = [(a, b) for a, b in zip(inscrits[::2], inscrits[1::2]) if a[4] == "supprimée"]
+        ok([a[1] for a, _ in gone] == ["lot-retard"], "file : trop en retard, sorti du registre")
+        inscrits = [x for pair in zip(inscrits[::2], inscrits[1::2]) if pair not in gone for x in pair]
         pubs = [i for i in inscrits if i[0] != "fait déjà écrit"]
         ok([(i[1], i[4], i[5]) for i in pubs] == [("reel-ancien", "publiée", "https://ig/reel"), ("lot-a", "publiée", "https://ig/p/1")]
            and "carousel of 3 photos" in pubs[1][7], "file : chaque publication inscrite au registre avec son lien")

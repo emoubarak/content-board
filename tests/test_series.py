@@ -330,7 +330,8 @@ class Delivery(Base):
         for level in ("asks", "own"):
             with self.subTest(level):
                 self.write("rendu/v.mp4", "made for " + level)
-                series.reject(PROJECT, PIECE)
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(series.log_path(PROJECT))
                 series.change("orbit-nightly", lambda s: s.update(trust="asks", publish=[{"account": "yt-orbit", "time": "19:00"}]))
                 series.approve(PROJECT, PIECE)
                 if level == "own":
@@ -343,6 +344,76 @@ class Delivery(Base):
                 self.assertEqual([t["account"] for t in series.targets_of(series.decision(PROJECT, PIECE), [self.series()])], ["yt-orbit"])
                 self.assertEqual({e["account"] for e in series.events(PROJECT) if e["event"] == "delivered"}, {"yt-orbit"})
                 self.assertEqual(series.goes_to(self.series(), PIECE, series.events(PROJECT)), [], "nothing more, whatever the series has now")
+
+    def registry(self, *rows):
+        """Lines of publications.tsv for the piece: (account, state)."""
+        path = os.path.join(config.ROOT, PROJECT, "publications.tsv")
+        with open(path, encoding="utf-8") as f:
+            before = f.read()
+        self.addCleanup(lambda: open(path, "w", encoding="utf-8").write(before))
+        head = before.split("\n")[0].split("\t")
+        fr = {"content": "contenu", "account": "compte", "state": "etat", "status": "etat"}
+        with open(path, "a", encoding="utf-8") as f:
+            for account, state in rows:
+                row = {"contenu": PIECE, "compte": account, "etat": state}
+                f.write("\t".join(row.get(h, row.get(fr.get(h, h), "")) for h in head) + "\n")
+
+    def test_what_the_registry_has_is_not_part_of_a_yes(self):
+        self.registry(("yt-orbit", "publiée"))
+        self.assertEqual(series.online(PROJECT, PIECE), {"yt-orbit"})
+        series.approve(PROJECT, PIECE)
+        self.assertEqual(series.decision(PROJECT, PIECE)["accounts"], ["tt-orbit"])
+        self.registry(("yt-orbit", "supprimée"))   # taken down by hand later
+        self.assertEqual(series.online(PROJECT, PIECE), set())
+        self.run_it()
+        self.assertEqual(self.sent(), [("delivered", "tt-orbit")])
+
+    def test_a_no_forgets_neither_what_is_out_nor_what_is_blocked(self):
+        series.approve(PROJECT, PIECE)
+        series.log(PROJECT, "orbit-nightly", "delivered", content=PIECE, account="tt-orbit")
+        series.log(PROJECT, "orbit-nightly", "blocked", content=PIECE, account="yt-orbit", why="cut")
+        series.reject(PROJECT, PIECE)
+        self.write("rendu/v.mp4", "made again")
+        series.approve(PROJECT, PIECE)
+        self.assertEqual(series.states(series.events(PROJECT), PIECE), {"tt-orbit": "delivered", "yt-orbit": "blocked"})
+        self.assertEqual(self.run_it(), (False, []))
+        series.approve(PROJECT, PIECE, targets=[{"account": "tt-orbit", "time": "19:00"}])
+        self.run_it()
+        self.assertEqual(self.sent()[-1], ("delivered", "tt-orbit"), "ticked by hand, it goes out again")
+
+    def test_a_publication_that_breaks_later_can_be_tried_again(self):
+        series.approve(PROJECT, PIECE)
+        self.run_it()
+        series.broke_later(PROJECT, PIECE, "yt-orbit", "the phone gave up")
+        self.assertEqual(series.states(series.events(PROJECT), PIECE)["yt-orbit"], "blocked")
+        self.write("rendu/v.mp4", "same piece, repaired")
+        series.set_trust("orbit-nightly", "own")
+        series.reject(PROJECT, PIECE)
+        self.write("rendu/v.mp4", "made again")
+        series.approve(PROJECT, PIECE)
+        self.assertIn("already approved", series.finish("orbit-nightly", PIECE))
+        series.log(PROJECT, "orbit-nightly", "retry", content=PIECE, account="yt-orbit")
+        self.run_it()
+        self.assertEqual(self.sent()[-1], ("delivered", "yt-orbit"))
+
+    def test_what_breaks_after_a_second_yes_can_be_tried_again(self):
+        series.approve(PROJECT, PIECE)
+        series.log(PROJECT, "orbit-nightly", "delivered", content=PIECE, account="yt-orbit")
+        self.write("rendu/v.mp4", "repaired")
+        series.approve(PROJECT, PIECE)
+        self.assertEqual(series.decision(PROJECT, PIECE)["accounts"], ["tt-orbit"])
+        self.run_it()
+        series.broke_later(PROJECT, PIECE, "yt-orbit", "the queue ran too late")
+        series.log(PROJECT, "orbit-nightly", "retry", content=PIECE, account="yt-orbit")
+        self.write("rendu/v.mp4", "repaired twice")
+        self.assertEqual([t["account"] for t in series.goes_to(self.series(), PIECE, series.events(PROJECT))], ["yt-orbit"])
+        series.approve(PROJECT, PIECE)
+        self.run_it()
+        self.assertEqual([a for e, a in self.sent() if e == "delivered"], ["yt-orbit", "tt-orbit", "yt-orbit"])
+
+    def test_finish_says_when_the_series_has_no_account(self):
+        series.change("orbit-nightly", lambda s: s.update(publish=[]))
+        self.assertIn("no account", series.finish("orbit-nightly", PIECE))
 
     def test_another_yes_does_not_send_a_blocked_account_again(self):
         series.approve(PROJECT, PIECE)

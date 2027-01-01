@@ -545,6 +545,14 @@ def online(project, content_item, account_id_value):
     return any(p.get("etat") == "publiée" and not p.get("auto") for p in T.already_posted(project, content_item, account_id_value))
 
 
+def give_up(x, account, word, reason):
+    """A queued entry that surely did not go out: out of the registry, and a person sees it in Today."""
+    x["fait"] = word
+    if account:
+        register_it(x["projet"], x["contenu"], account, "instagram", "supprimée", "", None, f"Not posted: {reason[:150]}")
+    T.series_mod.broke_later(x["projet"], x["contenu"], x["compte"], reason)
+
+
 def due_queue(trial=False):
     """Publish the queue entries whose time passed (run from a timer)."""
     with lock_file():
@@ -572,7 +580,8 @@ def _due_queue(trial, now_time=None):
             if account else "unknown account"
         if refusals:
             print(f"{name_value}: REFUSED: {refusals}")
-            x["fait"] = "refusé"
+            if not trial:
+                give_up(x, account, "refusé", refusals)
             ok = False
             continue
         if not x.get("conteneur") and online(x["projet"], x["contenu"], x["compte"]):
@@ -584,7 +593,7 @@ def _due_queue(trial, now_time=None):
         if not x.get("conteneur") and (now_time - planned).total_seconds() > MAX_DELAY:
             print(f"{name_value}: planned on {x['quand']}, more than 6 h late (machine off?): not published off schedule, schedule it again")
             if not trial:
-                x["fait"] = "en retard"
+                give_up(x, account, "en retard", f"planned on {x['quand']}, more than 6 h late (computer off?)")
             ok = False
             continue
         carousel = x.get("sorte") == "carrousel"
@@ -628,7 +637,10 @@ def _due_queue(trial, now_time=None):
             x["essais"] = x.get("essais", 0) + 1
             print(f"{name_value}: FAILED ({x['essais']}): {type(e).__name__} {e}")
             if x["essais"] >= 3:
-                x["fait"] = "à vérifier" if x.get("conteneur") else "échec"
+                if x.get("conteneur"):
+                    x["fait"] = "à vérifier"
+                else:
+                    give_up(x, account, "échec", f"failed 3 times: {e}")
             ok = False
             continue
         x["fait"] = True

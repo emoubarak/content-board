@@ -57,6 +57,8 @@ your yes, or after `finish`, does not go out.
 
 A yes is for the accounts the series has that day: an account added later takes the next pieces, never the ones already agreed on.
 An account where a publication stopped halfway is left out until you press "Try again" for it, or tick it by hand.
+That also covers what breaks after the hand over (a phone that gives up, a queue that runs too late): it comes back to Today.
+What is already out never goes out twice: the registry (`publications.tsv`) and the log of the series are both checked.
 
 What happened is appended to `<project>/series-log.jsonl`.
 

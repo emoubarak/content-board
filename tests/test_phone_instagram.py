@@ -56,6 +56,13 @@ class Phone(unittest.TestCase):
         publish.assert_not_called()
         self.assertEqual(phone.read_queue()[0]["etat"], "bloquée")
 
+    def test_a_post_the_phone_gave_up_on_is_told_to_today(self):
+        import series
+        with mock.patch.object(phone, "releve", return_value=True), mock.patch.object(series, "broke_later") as told:
+            phone.write_queue([self.entry()])
+            phone.block_it(phone.read_queue()[0], "caption typed wrong")
+        told.assert_called_once_with("demo", "c1", "ig-demo", "caption typed wrong")
+
     def test_a_connect_timeout_still_tries_the_usb_wake(self):
         expired = subprocess.TimeoutExpired("adb connect", 30)
         answered = mock.Mock(stdout="device\n")

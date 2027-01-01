@@ -126,7 +126,36 @@ class Queue(Studio):
         self.assertEqual(self.act("approve_piece", project=PROJECT, content=PIECE, shown=q["shown"])[0], 200)
         self.assertEqual(series.states(series.events(PROJECT), PIECE), {"yt-orbit": "blocked"})
         self.assertEqual(self.act("approve_piece", project=PROJECT, content=PIECE, shown=q["shown"], targets=[{"account": "yt-orbit"}])[0], 200)
-        self.assertEqual(series.states(series.events(PROJECT), PIECE), {"yt-orbit": "retry"}, "ticked by hand")
+        self.assertEqual(series.states(series.events(PROJECT), PIECE), {}, "ticked by hand, it goes again")
+
+    def test_half_out_rejected_then_made_again_comes_back(self):
+        online = [{"account": "tt-orbit", "platform": "tiktok", "date": "2031-01-01", "time": "19:00", "state": "planned"}]
+
+        def cards():
+            view = studio.view(True)
+            view["pieces"] = [{**p, "posts": online, "stage": "planned"} if p["id"] == PIECE else p for p in view["pieces"]]
+            mine = [q for q in today.waiting_pieces(view, series.every()) + today.repairs(view) if q.get("content") == PIECE]
+            return [(q["kind"], [t["account"] for t in q.get("targets", [])] or q.get("account")) for q in mine]
+        for blocked in (False, True):
+            with self.subTest(blocked=blocked):
+                self.write("rendu/v.mp4", f"first {blocked}")
+                series.approve(PROJECT, PIECE, targets=[{"account": "tt-orbit"}, {"account": "yt-orbit"}])
+                series.log(PROJECT, "orbit-nightly", "delivered", content=PIECE, account="tt-orbit")
+                if blocked:
+                    series.log(PROJECT, "orbit-nightly", "blocked", content=PIECE, account="yt-orbit", why="cut")
+                self.assertEqual(self.act("reject_piece", project=PROJECT, content=PIECE, why="too dark")[0], 200)
+                self.assertEqual(cards(), [], "a no needs nothing more")
+                self.write("rendu/v.mp4", f"again {blocked}")
+                if blocked:
+                    self.assertEqual(cards(), [("fix", "yt-orbit")])
+                    self.act("retry", project=PROJECT, content=PIECE, account="yt-orbit")
+                self.assertEqual(cards(), [("approve", ["yt-orbit"])])
+
+    def test_try_again_on_what_was_handed_over_outside_today(self):
+        series.broke_later(PROJECT, PIECE, "yt-orbit", "the phone gave up")
+        self.assertTrue([q for q in studio.view(True)["queue"] if q["kind"] == "fix" and q.get("account") == "yt-orbit"])
+        self.assertEqual(self.act("retry", project=PROJECT, content=PIECE, account="yt-orbit")[1]["said"], "Trying again")
+        self.assertEqual([t["account"] for t in series.decision(PROJECT, PIECE)["targets"]], ["yt-orbit"])
 
     def test_the_day_chosen_comes_back_with_the_card(self):
         series.approve(PROJECT, PIECE, when="2031-03-03")

@@ -87,6 +87,11 @@ def caption(project, content):
     return (text, before, after) if text and found and text not in after else (text, None, None)
 
 
+def refused(last, piece):
+    """True while a piece is still the version a person said no to."""
+    return last["event"] == "rejected" and last.get("shown") in (None, series_mod.fingerprint(piece["project"], piece["id"], last.get("render")))
+
+
 def waiting_pieces(view, series):
     """One card per piece a series made and may not publish yet."""
     out, free = [], {s["id"]: s for s in series if s["trust"] != "practice"}
@@ -100,8 +105,8 @@ def waiting_pieces(view, series):
         last, state = series_mod.decision(p["project"], p["id"], history[p["project"]]), series_mod.states(history[p["project"]], p["id"])
         there = {x["account"] for x in p["posts"] if x["state"] != "removed"}
         targets = [t for t in series_mod.goes_to(s, p["id"], history[p["project"]], there) if state.get(t["account"]) != "blocked"]   # a blocked one has its own card
-        if p["posts"]:   # already somewhere: only what is left of an agreed piece can still need a look
-            if not targets or not last or last["event"] != "approved":
+        if p["posts"]:   # already somewhere: only the rest of a piece that went through here can still need a look
+            if not targets or not last:
                 continue
         elif p["stage"] != "ready" or state and not targets:
             continue
@@ -113,7 +118,7 @@ def waiting_pieces(view, series):
         agreed = series_mod.approved(s, p["id"], history[p["project"]])
         if agreed and agreed.get("hash") == series_mod.fingerprint(p["project"], p["id"], agreed.get("render")):
             continue   # it goes out
-        if last and last["event"] == "rejected" and last.get("shown", mark) == mark:
+        if last and refused(last, p):
             continue
         text, before, _ = caption(p["project"], p["id"])
         pilot = series_mod.draw(s).get(p["format"] or "", {}).get("statut") in (series_mod.TO_MAKE, series_mod.TO_APPROVE)
@@ -251,6 +256,9 @@ def repairs(view):
             piece = titles.get(f"{project}:{content}")
             if series_mod.states(history, content).get(account) != "blocked" or not piece or any(x["account"] == account and x["state"] != "removed" for x in piece["posts"]):
                 continue
+            last_word = series_mod.decision(project, content, history)
+            if last_word and refused(last_word, piece):
+                continue   # a no needs nothing more; the next version brings this back
             out.append({"id": f"fix:blocked:{project}:{content}:{account}:{e['at']}", "kind": "fix", "project": project, "series": e.get("series") or None, "image": piece["image"],
                         "title": f"{piece['title']} did not go out", "text": e.get("why") or "", "account": account, "content": content, "platforms": [platform.get(account, "")],
                         "where": names.get(account, account), "do": "retry", "why": "A publication that stopped halfway is never sent again without you."})
@@ -400,10 +408,6 @@ def approve_piece(body):
         targets = [{"account": t["account"], "time": t.get("time") or "19:00"} for t in targets]
     event = series_mod.approve(project, c["id"], c["rendu"], when=day_of(body), targets=targets, shown=shown, edited=edited)
     s = series_mod.owner(project, c["id"])
-    state = series_mod.states(series_mod.events(project), c["id"])
-    for t in targets or []:   # ticking a blocked account by hand is saying "Try again" for it
-        if state.get(t["account"]) == "blocked":
-            series_mod.log(project, s["id"] if s else "", "retry", content=c["id"], account=t["account"], by="you")
     fmt = body.get("format")
     if s and fmt and series_mod.draw(s).get(fmt, {}).get("statut") in (series_mod.TO_MAKE, series_mod.TO_APPROVE):
         series_mod.set_draw(s["id"], fmt, statut=series_mod.ON)
@@ -415,8 +419,7 @@ def reject_piece(body):
     project, c = content_of(body)
     why = text_of(body, "why", 400)
     s = series_mod.owner(project, c["id"])
-    series_mod.log(project, s["id"] if s else "", "rejected", content=c["id"], why=why or None, by="you",
-                   shown=series_mod.fingerprint(project, c["id"], c["rendu"]), render=c["rendu"])
+    series_mod.reject(project, c["id"], why, render=c["rendu"])
     keep(body, s and s["id"], why)
     if s and body.get("redo"):
         series_mod.order(s["id"], f"Redo {c['id']} ({c['titre']}): {why or 'not good enough'}")
@@ -467,8 +470,10 @@ def trust(body):
 
 def retry(body):
     project, c = content_of(body)
-    s = series_mod.owner(project, c["id"])
-    series_mod.log(project, s["id"] if s else "", "retry", content=c["id"], account=text_of(body, "account", 80, True), by="you")
+    s, account = series_mod.owner(project, c["id"]), text_of(body, "account", 80, True)
+    if not series_mod.decision(project, c["id"]):   # handed over outside Today: this click is the yes, for this account
+        series_mod.approve(project, c["id"], c["rendu"], targets=[{"account": account}])
+    series_mod.log(project, s["id"] if s else "", "retry", content=c["id"], account=account, by="you")
     if series_mod.refusal(project, c["id"], c.get("date")):
         return "It changed since it was approved: look at it again in Today"
     deliver_now()

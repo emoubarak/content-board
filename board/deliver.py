@@ -134,7 +134,8 @@ def waiting(d, project, series, history):
             continue   # trust went down since
         if series_mod.owner(project, content, series) and series_mod.refusal(project, content, made[content]):
             continue   # it changed since: Today shows it again
-        targets, state = series_mod.targets_of(e, series), series_mod.states(history, content)
+        state = series_mod.states(history, content)
+        targets = series_mod.agreed(e, series, state)
         left = [t for t in targets if (content, t["account"]) not in online and state.get(t["account"], "retry") == "retry"]
         if left:
             out.append((content, e, targets, left))

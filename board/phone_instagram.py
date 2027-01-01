@@ -521,6 +521,8 @@ def block_it(x, reason):
     update_entry(x, etat="bloquée", note=reason[:300])
     reading(x["projet"], x["contenu"], "--compte", x["compte"], "--etat", "supprimée",
            "--source", "phone_instagram.py (bloquée)", "--note", f"Not posted: {reason[:150]}")
+    import series
+    series.broke_later(x["projet"], x["contenu"], x["compte"], reason)
 
 
 def due_queue(now_time=None):
