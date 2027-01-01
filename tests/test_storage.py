@@ -10,6 +10,7 @@ import unittest
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(REPO, "board"), os.path.join(REPO, "demo")]
 
+import test_board  # noqa: E402,F401  (a temporary instance, never the one of this computer)
 import make_demo  # noqa: E402
 import storage  # noqa: E402
 

@@ -14,7 +14,7 @@ def read(name):
 class Assets(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.index = read("index.html")
+        cls.index = read("classic.html")
         cls.style = read("style.css") + "\n" + read("apple-ui.css")
         cls.app = read("app.js")
         cls.manifest = read("manifest.webmanifest")
@@ -102,6 +102,54 @@ class Assets(unittest.TestCase):
         self.assertNotIn("#000000", self.manifest)
         self.assertIn("#09090b", self.manifest)
         self.assertIn('stroke-width="1.6"', self.app)
+
+
+class Studio(unittest.TestCase):
+    """The main page: index.html, studio.css, studio.js."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.index, cls.style, cls.page = read("index.html"), read("studio.css"), read("studio.js")
+
+    def test_no_native_select_time_field_or_glyph_icon(self):
+        self.assertNotRegex(self.index + self.page, r"<select\b")
+        self.assertNotRegex(self.page, r"<input[^>]*type=[\"']?(time|date|file)")   # the device picks the format of these: 19:00 read as 07:00
+        self.assertEqual(sorted({c for c in "\u2715\u2713\u2605\u2191\u2193\u2192\u2190\u2039\u203a\u2014\u00b7" if c in self.page + self.index}), [])
+        for call in ("alert(", "confirm(", "prompt("):
+            self.assertNotRegex(self.page, r"(?<![\w.])" + re.escape(call))
+
+    def test_every_value_written_in_the_page_is_escaped(self):
+        for name in ("title", "text", "name", "why", "caption", "about", "tool", "note", "error", "url", "link", "image", "video", "file"):
+            for found in re.finditer(r"\$\{(?!esc\()([a-z]{1,2}\." + name + r")\}", self.page):
+                line = self.page[self.page.rfind("\n", 0, found.start()):self.page.find("\n", found.end())]
+                self.assertRegex(line, r"toast\(|dialogHead\(|document\.title|textDialog\(|ask\(|title = |toLowerCase\(\)|has\(", found[0])
+
+    def test_every_button_of_the_page_exists_on_the_server(self):
+        import sys
+        sys.path.insert(0, BOARD)
+        import plan  # noqa: F401  (adds its actions)
+        import today
+        used = set(re.findall(r'\bdo: "([a-z_]+)"', self.page)) | {"bring_back", "grow", "drop"}
+        self.assertGreater(len(used), 15)
+        self.assertEqual(sorted(used - set(today.ACTIONS)), [])
+
+    def test_colors_only_in_tokens_with_readable_contrast(self):
+        head, rest = self.style[:self.style.index("*{box-sizing")], self.style[self.style.index("*{box-sizing"):]
+        self.assertNotRegex(re.sub(r"/\*.*?\*/", "", rest), r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(")
+        blocks = re.findall(r"(:root[^{]*)\{([^}]*)\}", head)
+        tokens = [dict(re.findall(r"(--[\w-]+):\s*([^;]+);", body)) for _, body in blocks]
+        light, dark, system = tokens
+        self.assertEqual(dark, system)
+
+        def light_of(h):
+            v = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            v = [c / 12.92 if c <= .03928 else ((c + .055) / 1.055) ** 2.4 for c in v]
+            return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]
+        for t in (light, dark):
+            for ink in ("--fg", "--mut", "--faint", "--ok", "--warn", "--bad", "--plan"):
+                for ground in ("--bg", "--surface", "--rail"):
+                    a, b = sorted((light_of(t[ink]), light_of(t[ground])), reverse=True)
+                    self.assertGreaterEqual((a + .05) / (b + .05), 4.5, f"{ink} on {ground}")
 
 
 if __name__ == "__main__":

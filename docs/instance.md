@@ -49,6 +49,14 @@ secrets may be kept apart in `secrets.env`. In `config.toml`, `root = "~/content
 | `BOARD_ENGINE_LOCAL`, `BOARD_ENGINE_PROBE`, `BOARD_ENGINE_LOCAL_SORT`, `BOARD_ENGINE_LOCAL_DRAFT` | | a second command (a local model), used for a task when the probe's output is in that task's list |
 | `BOARD_REPLY_TEXTS` | | TOML file of your own prompts, field names and guard patterns, over `board/reply_texts.toml` |
 | `BOARD_EMBEDDINGS_URL`, `BOARD_EMBEDDINGS_MODEL`, `BOARD_EMBEDDINGS_CACHE` | off | `/v1/embeddings` endpoint to catch near-duplicate comments |
+| `BOARD_SCHEDULER_URL` | off | address of the scheduler that runs your series ([series.md](series.md)) |
+| `BOARD_SCHEDULER_LINK` | `BOARD_SCHEDULER_URL` | its address in links shown to you, when the server reaches it by another name |
+| `BOARD_REVIEW_TASKS` | | tasks of the scheduler whose drafts are decided in Today, patterns separated by commas |
+| `BOARD_DELIVER_TASK` | | task of the scheduler that runs `content-board deliver`, started right after an approval |
+| `BOARD_SERIES_ENGINE` | | engine name given to the scheduler for a series created from the page |
+| `BOARD_STUDIO_HOURS` | `02:00-08:00` | when your makers run, drawn in Today |
+| `BOARD_BROWSER_URL` | | address of your browser tool, linked from Connections |
+| `BOARD_POSTS` | `$BOARD_ROOT/posts` | folder of the written posts ([posts.md](posts.md)) |
 | `BOARD_PUBLISH_CHECK` | | command run before a YouTube upload (account, project, content, caption file); non-zero refuses |
 
 ## UI script

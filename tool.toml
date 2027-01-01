@@ -1,5 +1,5 @@
 name = "content-board"
-summary = "A self-hosted board that follows what a creator publishes, from one folder of plain files."
+summary = "One self-hosted place for everything you publish: series make it, you approve it, it goes out and learns."
 command = "content-board"
 skill = "skills/content-board"
 approvals = false

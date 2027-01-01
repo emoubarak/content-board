@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "board"))
+import test_board  # noqa: E402,F401  (a temporary instance, never the one of this computer)
 import collect  # noqa: E402
 import styles  # noqa: E402
 

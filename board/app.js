@@ -154,7 +154,9 @@ const IC = {
 const SECONDARY = ["scripts", "styles", "projets", "guides", "reglages"], PROJECT_NAV = 8;
 let ACTIVE_NAV = "";
 const IN_HUB = window.top !== window;
+const INSIDE = IN_HUB && new URLSearchParams(location.search).has("inside");   // opened by the Content page (studio.js), which keeps its own menu
 if (IN_HUB) document.documentElement.classList.add("in-hub");
+if (INSIDE) document.documentElement.classList.add("inside");
 const navProjets = () => (NAV.projets || []).filter(p => !p.masque);
 const projectOf = id => (NAV.projets || []).find(p => p.id === id), projectsWith = k => (NAV.projets || []).find(p => (p.sections || []).includes(k));
 const PROJECT_PAGES = ["calendrier", "contenus", "publications", "scripts", "styles", "comptes"];
@@ -1901,11 +1903,11 @@ applyTheme(themePref());
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (!themePref()) applyTheme(null) });
  if (IN_HUB) {
   addEventListener("message", e => {
-    if (e.origin !== BOARD.frameOrigin || !e.data || e.data.hub !== "theme") return;
+    if (e.origin !== (INSIDE ? location.origin : BOARD.frameOrigin) || !e.data || e.data.hub !== "theme") return;
     applyTheme(["light", "dark"].includes(e.data.theme) ? e.data.theme : null);
     if (route().vue === "") display();
   });
-  parent.postMessage({hub: "ready"}, BOARD.frameOrigin || location.origin);
+  parent.postMessage({hub: "ready"}, INSIDE ? location.origin : BOARD.frameOrigin || location.origin);
 }
 $("#theme").onclick = () => { const anc = $("#theme"); if ($("#menu")?._anc === anc) return closeMenu(true); openThemePicker(anc) };
 $("#relire").onclick = async () => { const b = $("#relire"); b.disabled = true; b.setAttribute("aria-busy", "true"); b.title = "Refreshing..."; fresh.v = true; await counters(); const ok = await display(); b.disabled = false; b.removeAttribute("aria-busy"); b.title = LU ? `Refresh (data read at ${new Date(LU).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"})})` : "Refresh"; if (ok) toast("Data refreshed."); else toast("Refresh failed: the data could not be read.", {erreur: true}) };

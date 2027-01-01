@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config  # noqa: E402
 import collect as collector  # noqa: E402
 import offline as out_of_service  # noqa: E402
+import series as series_mod  # noqa: E402
 import storage  # noqa: E402
 import former_names  # noqa: E402
 
@@ -52,7 +53,7 @@ def caption_of_text(txt):
     rub, cur = {}, None
     for line in rows_list:
         if HEADER.match(line.strip()):
-            cur = line.strip().split()[0].lower()
+            cur = line.strip().split()[0].lower().rstrip(":")   # "Description :" and "Description:"
             rub.setdefault(cur, [])
         elif cur:
             rub[cur].append(line)
@@ -92,7 +93,7 @@ def post_section(text_value):
     out, within = [], False
     for line in text_value.replace("\r\n", "\n").split("\n"):
         if HEADER.match(line.strip()):
-            within = line.strip().split()[0].lower() in ("publication", "publishing")
+            within = line.strip().split()[0].lower().rstrip(":") in ("publication", "publishing")
         elif within:
             out.append(line)
     return "\n".join(out)
@@ -157,9 +158,26 @@ def video_has_bio_call(folder):
         return False
 
 
+def series_refusal(folder):
+    """Why the series of this content folder keeps it from going out (practice, not approved yet), or None."""
+    parts = os.path.relpath(os.path.join(ROOT, folder), ROOT).split(os.sep)   # an absolute folder stays as it is
+    if len(parts) < 2 or parts[0] == "..":
+        return None
+    project, ident = parts[0], "/".join(parts[1:])
+    try:
+        if not series_mod.read(project):
+            return None
+        pdir = os.path.join(ROOT, project)
+        sheet = storage.keys(collector.read_json(os.path.join(pdir, "projet.json")))
+        made = next((c["date"] for c in collector.content_list(project, pdir, sheet) if c["id"] == ident), None) if isinstance(sheet, dict) else None
+        return series_mod.refusal(project, ident, made)
+    except series_mod.Refused as error:   # an unreadable file is never an approval
+        return str(error)
+
+
 def refusal(account, folder=None, caption=None):
-    """Why nothing may be posted on this account, or None: the account is stopped or down, or the content sends viewers
-    to a bio link the account does not have."""
+    """Why nothing may be posted on this account, or None: the account is stopped or down, the series of the content asks
+    first, or the content sends viewers to a bio link the account does not have."""
     status = (account or {}).get("statut") or ""
     name_value = (account or {}).get("identifiant") or (account or {}).get("id") or "this account"
     if status in out_of_service.STOPPED_SET:
@@ -167,6 +185,9 @@ def refusal(account, folder=None, caption=None):
             return f"{name_value} is down ({account['hors_service']}): nothing is posted until it is back"
         return (f"{name_value} is marked \"{status}\" in comptes/comptes.tsv: nothing is posted on this account "
                 "(to resume it: ledger.py edit-account <account> --status active)")
+    held = series_refusal(folder) if folder else None
+    if held:
+        return held
     if str((account or {}).get("lien_bio") or "").strip():
         return None
     if folder and video_has_bio_call(folder):

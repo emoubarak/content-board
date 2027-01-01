@@ -5,10 +5,15 @@
   comptes/comptes.tsv          one line per account
   comptes/releves.tsv          one line per reading
   docs/*.md                    guides (order and themes: docs/sommaire.json)
-  <project>/projet.json        {"nom", "couleur", "contenus": [{"motif": "ep*/video.json"}], "registres": [{"fichier": "publications.tsv"}]}
+  <project>/projet.json        {"nom", "couleur", "contenus": [{"motif": "ep*/video.json"}], "registres": [{"fichier": "publications.tsv"}],
+                               "description": "what it is", "voice": "how it speaks", "sources": ["README.md"]}
   <project>/publications.tsv   one line per publication or reading of a post
   <project>/contenus.tsv       status, title or note set by hand
   <project>/importes.tsv       published content without a folder
+  <project>/series.json        what makes its pieces, trust, rules, orders (series.md)
+  <project>/series-log.jsonl   approvals, orders, changes of trust, deliveries
+  plugs/*.json                 your makers and scouts (series.md)
+  posts/                       written posts: accounts, weeks, settings (posts.md)
   <project>/formats.tsv, da.tsv, essais-da.tsv, idees-retenues.tsv, rattrapage.tsv + catchup.json
 ```
 

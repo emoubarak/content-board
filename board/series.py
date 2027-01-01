@@ -1,0 +1,454 @@
+"""Series: what gets made again and again for a project, and how much it is trusted to do alone.
+
+<project>/series.json holds them (docs/series.md). A series names the scheduled task that makes its pieces, the content
+it owns, where a piece goes, its formats, the rules learned from corrections and a trust level:
+
+    practice   pieces are made, nothing is ever published
+    asks       a person approves each piece in Today, then it is published
+    own        pieces go out without a question
+
+The publishers refuse a piece its series may not publish (posting.refusal), so the level holds whoever runs them. Trust goes
+down to "asks" by itself after two failed runs in a row; it goes back up after `goal` approvals in a row without a
+correction, alone when `auto_up` is set, else when the person accepts it in Today.
+
+    content-board series list [--json]
+    content-board series brief <series>        what the next run must know: may it publish, orders, rules
+    content-board series gate <series>         exit 0 publish, 10 ask first, 20 practice
+    content-board series trust <series> practice|asks|own --why "..."
+    content-board series rule <series> "..."   keep a correction
+    content-board series order <series> "..." [--count 3]
+    content-board series done <series>         the order of this run was made
+"""
+import argparse
+import contextlib
+import fcntl
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import sys
+from datetime import datetime
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import config  # noqa: E402
+
+LEVELS = ("practice", "asks", "own")
+SAYS = {"practice": "Practice", "asks": "Asks you", "own": "On its own"}
+GATE = {"own": 0, "asks": 10, "practice": 20}
+GOAL = 5
+KINDS = ("video", "carousel", "post", "article")
+STEPS = ("find", "write", "make", "check", "publish", "learn")
+
+
+class Refused(Exception):
+    pass
+
+
+def path_of(project):
+    return os.path.join(config.ROOT, project, "series.json")
+
+
+def read(project):
+    try:
+        with open(path_of(project), encoding="utf-8") as f:
+            found = json.load(f).get("series", [])
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, AttributeError) as error:
+        raise Refused(f"{project}/series.json cannot be read: {error}") from None
+    out = []
+    for s in found:
+        if isinstance(s, dict) and s.get("id"):
+            s = {"name": s["id"], "kind": "video", "trust": "asks", "accounts": [], "contents": [], "rules": [], "orders": [], **s}
+            s["trust"] = s["trust"] if s["trust"] in LEVELS else "asks"   # a typo never publishes alone
+            out.append({**s, "project": project})
+    return out
+
+
+def projects():
+    """Projects that have a series or a history of approvals."""
+    try:
+        return sorted(n for n in os.listdir(config.ROOT) if os.path.isfile(path_of(n)) or os.path.isfile(log_path(n)))
+    except OSError:
+        return []
+
+
+def every():
+    return [s for p in projects() for s in read(p)]
+
+
+def find(ident):
+    found = next((s for s in every() if s["id"] == ident), None)
+    if not found:
+        raise Refused(f"unknown series: {ident}")
+    return found
+
+
+@contextlib.contextmanager
+def _locked(project):
+    folder = os.path.join(config.STATE, "locks")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, f"series-{project}"), "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
+
+
+def _write(project, series):
+    path = path_of(project)
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"series": [{k: v for k, v in s.items() if k != "project"} for s in series]}, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def change(ident, apply):
+    """Reads, changes and writes one series under a lock. `apply` receives it and may raise Refused."""
+    project = find(ident)["project"]
+    with _locked(project):
+        all_of = read(project)
+        s = next(x for x in all_of if x["id"] == ident)
+        apply(s)
+        _write(project, all_of)
+    return s
+
+
+def add(project, entry):
+    if not os.path.isfile(os.path.join(config.ROOT, project, "projet.json")):
+        raise Refused(f"unknown project: {project}")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,60}", entry.get("id", "")):
+        raise Refused("a series id is made of small letters, digits and dashes")
+    if any(s["id"] == entry["id"] for s in every()):
+        raise Refused(f"a series already has this id: {entry['id']}")
+    with _locked(project):
+        _write(project, [*read(project), entry])
+    log(project, entry["id"], "created")
+    return find(entry["id"])
+
+
+# ---- what happened ------------------------------------------------------------------------------------------------
+
+def log_path(project):
+    return os.path.join(config.ROOT, project, "series-log.jsonl")
+
+
+def log(project, ident, event, **more):
+    line = {"at": datetime.now().isoformat(timespec="seconds"), "series": ident, "event": event, **{k: v for k, v in more.items() if v is not None}}
+    with open(log_path(project), "a", encoding="utf-8") as f:
+        f.write(json.dumps(line, ensure_ascii=False) + "\n")
+    return line
+
+
+def events(project, ident=None):
+    """Oldest first."""
+    try:
+        with open(log_path(project), encoding="utf-8") as f:
+            lines = [json.loads(x) for x in f if x.strip()]
+    except FileNotFoundError:
+        return []
+    except ValueError as error:   # a broken history must not read as "approved"
+        raise Refused(f"{project}/series-log.jsonl cannot be read: {error}") from None
+    return [e for e in lines if ident is None or e.get("series") == ident]
+
+
+# ---- trust --------------------------------------------------------------------------------------------------------
+
+def set_trust(ident, level, why="", by="you"):
+    if level not in LEVELS:
+        raise Refused(f"trust is one of {', '.join(LEVELS)}")
+    before = find(ident)["trust"]
+    s = change(ident, lambda s: s.update(trust=level))
+    if before != level:
+        log(s["project"], ident, "trust", level=level, before=before, why=why or None, by=by)
+    return s
+
+
+def streak(s, history=None):
+    """Approvals in a row without a correction, since the level last changed."""
+    n = 0
+    for e in reversed(history if history is not None else events(s["project"], s["id"])):
+        if e["event"] in ("trust", "rejected", "corrected", "failed"):
+            break
+        n += e["event"] == "approved"
+    return n
+
+
+def goal(s):
+    return int(s.get("goal") or GOAL)
+
+
+def settle(s, runs, failed):
+    """Applies the two automatic rules. `runs` newest first, `failed(run)`. Returns the event written, or None."""
+    history = events(s["project"], s["id"])
+    done = [r for r in runs if r.get("status") != "en_cours"][:2]
+    last = next((e for e in reversed(history) if e["event"] == "trust"), {})
+    since = datetime.fromisoformat(last["at"]).timestamp() if last else 0
+    if s["trust"] == "own" and len(done) == 2 and all(failed(r) and r.get("started", 0) > since for r in done):
+        set_trust(s["id"], "asks", "Two runs in a row did not finish", by="the board")
+        return events(s["project"], s["id"])[-1]
+    if s["trust"] == "asks" and s.get("auto_up") and streak(s, history) >= goal(s):
+        set_trust(s["id"], "own", f"{goal(s)} pieces approved in a row", by="the board")
+        return events(s["project"], s["id"])[-1]
+    return None
+
+
+# ---- pieces -------------------------------------------------------------------------------------------------------
+
+def owner(project, content, series=None):
+    """The series a content item belongs to: the first whose pattern matches."""
+    for s in series if series is not None else read(project):
+        if s["project"] == project and any(fnmatch.fnmatchcase(content, m) for m in s["contents"]):
+            return s
+    return None
+
+
+def _files(folder):
+    """What the person sees before approving: the render and the caption."""
+    out = []
+    for name in ("legende.txt", "caption.txt"):
+        out.append(os.path.join(folder, name))
+    for base, _, names in os.walk(os.path.join(folder, "rendu")):
+        out += [os.path.join(base, n) for n in names if n.lower().endswith((".mp4", ".jpg", ".jpeg", ".png", ".webp"))]
+    return sorted(p for p in out if os.path.isfile(p))
+
+
+_digests = {}
+
+
+def _digest(path):
+    """sha256 of a file, read again as soon as anything about it moved."""
+    s = os.stat(path)
+    key = (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+    if _digests.get(path, (None,))[0] != key:
+        with open(path, "rb") as f:
+            _digests[path] = (key, hashlib.file_digest(f, "sha256").digest())
+    return _digests[path][1]
+
+
+def fingerprint(project, content, render=None):
+    """Identifies exactly what was shown. A new render or caption voids the approval."""
+    folder = os.path.join(config.ROOT, project, content)
+    files = _files(folder)
+    if render:
+        p = os.path.join(config.ROOT, render)
+        files += [p] if os.path.isfile(p) and p not in files else []
+    h = hashlib.sha256()
+    for p in files:
+        h.update(os.path.basename(p).encode() + b"\0" + _digest(p))
+    return h.hexdigest() if files else ""
+
+
+def decision(project, content, history=None):
+    """The last word on a content item: the "approved" or "rejected" event, or None."""
+    for e in reversed(history if history is not None else events(project)):
+        if e.get("content") == content and e["event"] in ("approved", "rejected"):
+            return e
+    return None
+
+
+def approve(project, content, render=None, by="you", when=None, targets=None, shown=None):
+    """A person approves a piece. `shown` is the fingerprint the page displayed; `targets` the accounts chosen by hand."""
+    s = owner(project, content)
+    if not s and not targets:
+        raise Refused(f"{content} belongs to no series: choose where it goes")
+    mark = fingerprint(project, content, render)
+    if not mark:
+        raise Refused(f"{content} has nothing to approve yet")
+    if shown is not None and shown != mark:
+        raise Refused("it changed since it was shown: look at it again")
+    return log(project, s["id"] if s else "", "approved", content=content, hash=mark, render=render, by=by, when=when, targets=targets)
+
+
+def reject(project, content, why="", by="you"):
+    s = owner(project, content)
+    return log(project, s["id"] if s else "", "rejected", content=content, why=why or None, by=by)
+
+
+def refusal(project, content, made=None):
+    """Why this content may not be published, or None. Content that no series owns, or older than the series, is free."""
+    s = owner(project, content)
+    if not s or s["trust"] == "own" or (made and s.get("since") and made < s["since"]):
+        return None
+    if s["trust"] == "practice":
+        return f"the series \"{s['name']}\" is in practice: nothing it makes is published (raise its trust in Content)"
+    last = decision(project, content)
+    if last and last["event"] == "approved" and last.get("hash") == fingerprint(project, content, last.get("render")):
+        return None
+    if last and last["event"] == "approved":
+        return "it changed since it was approved: approve it again in Today"
+    return f"the series \"{s['name']}\" asks first: approve it in Today, then it is published from there"
+
+
+def brief(s):
+    """What a run must know before it starts, as text for a person or an agent."""
+    level = {"own": "PUBLISH: this series publishes on its own.",
+             "asks": "ASK: make the piece, deliver its render and caption, then STOP. Do not schedule or publish it: it is approved in Today "
+                     "and published from there.",
+             "practice": "PRACTICE: make the piece and deliver it. Nothing is ever published."}[s["trust"]]
+    out = [f"SERIES: {s['id']} ({s['name']})", f"DECISION: {level}"]
+    for o in s["orders"]:
+        out.append(f"ORDER ({o.get('count', 1)} left): {o['text']}")
+    if s["rules"]:
+        out += ["RULES LEARNED (each is checked before delivery):", *(f"- {r['text']}" for r in s["rules"])]
+    return "\n".join(out)
+
+
+def add_rule(ident, text, source=None):
+    text = " ".join(str(text or "").split())[:400]
+    if len(text) < 4:
+        raise Refused("say the rule in a few words")
+
+    def apply(s):
+        if not any(r["text"].lower() == text.lower() for r in s["rules"]):
+            s["rules"].append({"text": text, "since": f"{datetime.now():%Y-%m-%d}", **({"from": source} if source else {})})
+    return change(ident, apply)
+
+
+def remove_rule(ident, text):
+    return change(ident, lambda s: s.update(rules=[r for r in s["rules"] if r["text"] != text]))
+
+
+def order(ident, text, count=1):
+    text = " ".join(str(text or "").split())[:600]
+    if not text:
+        raise Refused("say what to make")
+    s = change(ident, lambda s: s["orders"].append({"text": text, "count": max(1, min(20, int(count))), "at": f"{datetime.now():%Y-%m-%d %H:%M}"}))
+    log(s["project"], ident, "ordered", text=text, count=count)
+    return s
+
+
+def order_done(ident):
+    def apply(s):
+        if not s["orders"]:
+            raise Refused("no order is waiting")
+        s["orders"][0]["count"] = s["orders"][0].get("count", 1) - 1
+        if s["orders"][0]["count"] <= 0:
+            s["orders"].pop(0)
+    return change(ident, apply)
+
+
+# ---- formats in the draw ------------------------------------------------------------------------------------------
+
+ON, TO_MAKE, TO_APPROVE, OFF = "actif", "a_produire", "a_valider", "ecarte"
+
+
+def draw_path(s):
+    """The file the draw of this series reads ({"formats": {id: {"statut": ..., "poids": ..., "relance": n}}}), if it has one."""
+    if not s.get("draw"):
+        return None
+    base = os.path.realpath(os.path.join(config.ROOT, s["project"]))
+    p = os.path.realpath(os.path.join(base, s["draw"]))
+    return p if p.startswith(base + os.sep) and os.path.isfile(p) else None
+
+
+def draw(s):
+    p = draw_path(s)
+    if not p:
+        return {}
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f).get("formats", {})
+    except (OSError, ValueError):
+        return {}
+
+
+def shares(s):
+    """Chance of each format at the next draw, in percent. Formats may be grouped in weighted categories."""
+    p = draw_path(s)
+    if not p:
+        return {}
+    with open(p, encoding="utf-8") as f:
+        d = json.load(f)
+    alive = {k: v for k, v in d.get("formats", {}).items() if v.get("statut", ON) == ON}
+    groups = {}
+    for k, v in alive.items():
+        groups.setdefault(v.get("categorie", ""), {})[k] = float(v.get("poids", 1))
+    weight = {g: float(d.get("categories", {}).get(g, 1)) for g in groups}
+    total = sum(weight.values()) or 1
+    return {k: round(100 * weight[g] / total * w / (sum(fs.values()) or 1)) for g, fs in groups.items() for k, w in fs.items()}
+
+
+def set_draw(ident, fmt, **values):
+    """Changes one format of the draw: statut (actif, ecarte...), relance (made first, n times)."""
+    s = find(ident)
+    p = draw_path(s)
+    if not p:
+        raise Refused(f"the series \"{s['name']}\" draws no formats")
+    with _locked(s["project"]):
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        if fmt not in d.get("formats", {}):
+            raise Refused(f"{fmt} is not in the draw of \"{s['name']}\"")
+        if values.get("statut") == OFF and sum(v.get("statut", ON) == ON for v in d["formats"].values()) <= 1:
+            raise Refused("it is the only format left in the draw: add another one first")
+        d["formats"][fmt].update(values)
+        if values.get("statut") == ON and d.get("publication_auto") is False:
+            d["publication_auto"] = True   # the first format a person approved opens the draw
+        tmp = f"{p}.{os.getpid()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=1)
+            f.write("\n")
+        os.replace(tmp, p)
+    log(s["project"], ident, "format", format=fmt, **values)
+    return d["formats"][fmt]
+
+
+# ---- command line -------------------------------------------------------------------------------------------------
+
+def inside_a_run():
+    """Started by the scheduler: an agent may not approve its own work nor raise its own trust."""
+    return any(os.environ.get(k) for k in ("DRAFTS_DIR", "ROUTINES_PASSAGE", "ROUTINES_RUN"))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="content-board series", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="verb", required=True)
+    p = sub.add_parser("list", help="every series and its trust")
+    p.add_argument("--json", action="store_true")
+    for name, text in (("brief", "what the next run must know"), ("gate", "may it publish? exit 0 yes, 10 ask first, 20 practice"),
+                       ("done", "one piece of the waiting order was made"), ("log", "what happened, newest first")):
+        sub.add_parser(name, help=text).add_argument("series")
+    p = sub.add_parser("trust", help="change the trust level")
+    p.add_argument("series")
+    p.add_argument("level", choices=LEVELS)
+    p.add_argument("--why", default="")
+    p = sub.add_parser("rule", help="keep a correction as a rule")
+    p.add_argument("series")
+    p.add_argument("text")
+    p = sub.add_parser("order", help="ask for pieces, made before the usual draw")
+    p.add_argument("series")
+    p.add_argument("text")
+    p.add_argument("--count", type=int, default=1)
+    a = ap.parse_args(argv)
+    try:
+        if a.verb == "list":
+            found = every()
+            print(json.dumps(found, ensure_ascii=False, indent=1) if a.json else
+                  "\n".join(f"{s['id']:<28} {SAYS[s['trust']]:<12} {s['project']:<18} {s['name']}" for s in found) or "no series")
+        elif a.verb in ("brief", "gate"):
+            s = find(a.series)
+            print(brief(s) if a.verb == "brief" else s["trust"])
+            return GATE[s["trust"]] if a.verb == "gate" else 0
+        elif a.verb == "log":
+            s = find(a.series)
+            for e in reversed(events(s["project"], s["id"])[-60:]):
+                print(e["at"], e["event"], json.dumps({k: v for k, v in e.items() if k not in ("at", "event", "series", "hash")}, ensure_ascii=False))
+        elif a.verb == "trust":
+            if inside_a_run() and LEVELS.index(a.level) > LEVELS.index(find(a.series)["trust"]):
+                raise Refused("a run may not raise its own trust")
+            print(SAYS[set_trust(a.series, a.level, a.why, by="a run" if inside_a_run() else "you")["trust"]])
+        elif a.verb == "rule":
+            print(f"{len(add_rule(a.series, a.text)['rules'])} rules")
+        elif a.verb == "order":
+            print(f"{len(order(a.series, a.text, a.count)['orders'])} orders waiting")
+        elif a.verb == "done":
+            print(f"{len(order_done(a.series)['orders'])} orders waiting")
+    except Refused as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

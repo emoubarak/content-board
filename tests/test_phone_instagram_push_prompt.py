@@ -5,6 +5,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "board"))
+import test_board  # noqa: E402,F401  (a temporary instance, never the one of this computer)
 import phone_instagram as phone  # noqa: E402
 
 PUSH_PROMPT = """<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>

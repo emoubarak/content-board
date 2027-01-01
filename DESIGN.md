@@ -75,3 +75,13 @@ canvas, hairline-separated tables and flat lists, and real media and semantic st
 - Zero uppercase + tracked eyebrows, zero weight 800/900, zero em-dash in UI copy, no `A · B · C` chains as design.
 - Zero card-in-card, zero colored left stripe, zero shadow on dark cards, zero gradient or glow.
 - Muted and faint text stay at least 4.5:1 on canvas, surface and recessed; nothing below 12 px.
+
+## The page (`index.html`, `studio.js`, `studio.css`)
+- Same tokens as above, in `:root` blocks of `studio.css`; `ok` is `#137838` in light for 4.5:1 on tinted rows.
+- One primary button per view: Approve in Today, New elsewhere.
+- Trust is shown by a word and three steps, never by color alone.
+- A format's score is a multiple of the account's usual views (`3.2x`), in `Geist Mono`, with the number of tries beside it.
+- Phone: one column, decision card first, actions fixed at the bottom, lists scroll under them.
+- Clicks are shown at once and undone with a message if the server refuses.
+- Hours are 24 h text fields: native time fields follow the browser's language and mislead.
+- `classic.html`, `app.js`, `style.css`: the earlier page, opened in a frame with `?inside`, without its own menu.

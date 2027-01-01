@@ -2,7 +2,7 @@
 
 # content-board
 
-**Git-backed self-hosted board to plan, publish, and track content across all your projects and social accounts, with human-approved replies.**
+**One self-hosted place for everything you publish: series make the videos and posts, you approve in Today, it publishes and learns. Plain files, no database.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-3a9bff)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3a9bff)
@@ -14,15 +14,16 @@
   <a href="#what-it-does">Features</a>
 </p>
 
-<img src="docs/home.png" alt="content-board home page on synthetic demo content" width="95%">
+<img src="docs/home.png" alt="Today, the first page of content-board, on synthetic demo content" width="95%">
 
 </div>
 
 ---
 
-- **Full overview:** calendar, media library, scripts, account analytics, and inactivity alerts across every account.
-- **Plain TSV & JSON in git:** zero database to maintain, diffable and version-controlled.
-- **Clean separation:** the web UI records and reviews; publishing and metric collection run as separate explicit commands.
+- **Series with a trust level:** each one practices, asks you, or runs on its own, and is demoted by itself when it fails.
+- **Today shows decisions only:** approve a video, a week of posts or a reply, from a desk or a phone.
+- **Videos and posts together:** TikTok, YouTube, Instagram, Facebook, LinkedIn, X and Farcaster, by project.
+- **Plain TSV & JSON in git:** no database, readable by your scripts and agents, which use the same commands as the page.
 
 ## Install
 
@@ -57,27 +58,35 @@ BOARD_ROOT=/tmp/board-demo python3 board/server.py     # http://127.0.0.1:8430
 
 ## What it does
 
-- Home: views and followers gained over 7 or 28 days, accounts with nothing scheduled, best posts.
-- Calendar (one account per row), library of content, scripts editor that never overwrites a newer version.
+- Today: what waits for your decision, what is being made, what goes out next.
+- Series: who makes what, the formats that work, your corrections kept as rules, orders, trust ([docs/series.md](docs/series.md)).
+- Pieces: calendar and library of every video and post; drop a finished video to send it down the same path.
+- Results: views and followers gained over 7 or 28 days, by account and by format.
+- Connections: accounts, makers, scouts, agents. Scripts editor that never overwrites a newer version.
+- "What do you want?": one sentence becomes an order or a new series, shown to you before anything is created.
+- Written posts: a week of LinkedIn, X or Farcaster posts from your own documents ([docs/posts.md](docs/posts.md)).
 - Accounts: dated readings of followers and views, alerts (stale reading, same content on two accounts, posting pace).
 - Project tabs: ideas, video formats and art directions compared by views, catch-up matrix, music and LoRA files.
 - Guides: your own Markdown files with search.
 - Reply drafts for comments and messages, written by the model you configure, for you to approve.
 - A command line (`board/ledger.py`) that writes the same files, for your scripts and agents.
 
-The page itself reads and records; it never publishes. Publishing and collection are separate command line tools:
-official APIs first, plus [optional modules](docs/modules.md) that drive a browser or a phone and are off until you
+The page records your decisions; `content-board deliver` publishes what you approved, and nothing else. Publishing and
+collection are separate command line tools: official APIs first, plus [optional modules](docs/modules.md) that drive a browser or a phone and are off until you
 configure them.
 
 ## What is automated, what is left to you
 
 | Platform | Automated | Left to you |
 |---|---|---|
-| TikTok | figures (Display API, or TikTok Studio through browsie); comments and messages read; a post or carousel filled in TikTok Studio and read back | **the final Schedule, Publish or Post click** (the module refuses it), the sound, sending replies, logins and captchas |
+| TikTok | figures (Display API, or TikTok Studio through browsie); comments and messages read; a post or carousel filled in TikTok Studio and read back | **the final Schedule, Publish or Post click**, unless you write the button and your own words allowing it in the series; the sound, sending replies, logins and captchas |
 | YouTube | upload and release (`publish_youtube.py`, Data API); comments read | authorizing the channel, writing and approving replies |
 | Facebook | Reels published or scheduled (`publish_meta.py`, Graph API); comments read | app and tokens, writing and approving replies |
 | Instagram | Reels and carousels (`publish_meta.py`); figures and comments read | app and tokens, writing and approving replies, deciding what to queue |
 | Instagram without a Facebook Page | a queued Reel posted by an Android phone, **including the Share tap** at its time | queuing it, anything unexpected on screen |
+
+| LinkedIn | a week of posts drafted, then scheduled through Buffer | the Buffer account, approving |
+| X, Farcaster | posts drafted, then typed in a logged-in browser, or sent by X's API | approving, and the final click unless the account allows it |
 
 Replies can be drafted by the model you choose (`content-board replies`). `send_replies.py` sends the ones you approved on
 YouTube, Facebook and Instagram; TikTok replies need a sender of your own ([modules](docs/modules.md)). An attempted
@@ -100,7 +109,8 @@ python3 board/publish_meta.py --queue-due     # from a timer: publishes the Inst
 ## Scope
 
 - Owns the record of what was published where, the dated figures, the comment and message registries, and the publishing commands above.
-- Does not write your posts, send a reply you have not approved, or schedule its own runs.
+- Does not publish a piece you have not approved, unless you set its series to run on its own. Does not send a reply you have not approved.
+- Does not schedule its own runs: [Routines](https://github.com/mahdidaemon/routines), cron or timers start them.
 - Works with [browsie](https://github.com/mahdidaemon/browsie) if present (TikTok Studio, comments and messages). Without it those modules are off; the TikTok Display API still reads figures. `tiktok_prepare.py` reads the browsie database, read only, to check that the profile is free.
 - Works with `gh` if `BOARD_TICKETS` is on. Without it, no issue is opened, commented or closed.
 - Commits and pushes your registries with `git` only if `BOARD_AUTOCOMMIT` is on.
@@ -139,7 +149,7 @@ BOARD_ROOT=~/content python3 board/ledger.py new-account --platform youtube --ha
 python3 -m unittest discover -s tests
 ```
 
-They run offline on generated content. The carousel checks need Pillow.
+They run offline on generated content. The carousel checks need Pillow, the written posts' pictures need Chrome.
 
 ## Works with
 
@@ -159,12 +169,12 @@ They run offline on generated content. The carousel checks need Pillow.
 
 - File names, stored values, API fields, `ledger.py` command names in French and code identifiers remain French in
   places (the tool was first written for French use). Stored key names are read in both languages.
-- No scheduler is included: run the collection commands from cron or systemd timers.
+- No scheduler is included: run `deliver` and the collection commands from cron, systemd timers or Routines.
 - The TikTok readers accept a French or English interface; the English wording has not been checked on a live page,
   and on an English page a post's visibility is not updated. `tiktok-prepare` needs a French TikTok Studio.
 - The publishers are tested against a fake HTTP layer; this version has not posted to a real account.
 - The Instagram queue only advances while something runs `--queue-due`.
-- The front end is one large JavaScript file.
+- The earlier page stays at `/classic` for scripts, styles, guides and account details; the new page opens it where needed.
 
 ## License
 

@@ -20,11 +20,18 @@ import catchup as catch_up  # noqa: E402,F401  (registers the catch-up view)
 import styles  # noqa: E402
 import media as media_files  # noqa: E402
 import ideas as ideas  # noqa: E402,F401  (registers the ideas view)
+import plan  # noqa: E402
+import scheduler  # noqa: E402
+import studio  # noqa: E402
+import today  # noqa: E402
+import deposit  # noqa: E402
 import former_names  # noqa: E402
 plugins.load()
 
 CACHE = os.path.join(config.CACHE, "thumbnails")
-STATIC = {"/": ("index.html", "text/html; charset=utf-8"), "/apple-ui.css": ("apple-ui.css", "text/css; charset=utf-8"),
+STATIC = {"/": ("index.html", "text/html; charset=utf-8"), "/classic": ("classic.html", "text/html; charset=utf-8"),
+            "/studio.js": ("studio.js", "text/javascript; charset=utf-8"), "/studio.css": ("studio.css", "text/css; charset=utf-8"),
+            "/apple-ui.css": ("apple-ui.css", "text/css; charset=utf-8"),
             "/app.js": ("app.js", "text/javascript; charset=utf-8"), "/ui-core.js": ("ui-core.js", "text/javascript; charset=utf-8"), "/style.css": ("style.css", "text/css; charset=utf-8"),
             "/fonts/Geist.woff2": ("fonts/Geist.woff2", "font/woff2"),
             "/fonts/GeistMono.woff2": ("fonts/GeistMono.woff2", "font/woff2"),
@@ -173,6 +180,20 @@ class Management(BaseHTTPRequestHandler):
                 name_value, t = STATIC[u.path]
                 with open(os.path.join(HERE, name_value), "rb") as f:
                     return self.send(200, f.read(), t, {"Cache-Control": "no-cache"})
+            if u.path == "/api/studio":
+                return self.send(200, json.dumps(studio.view("fresh" in q, "after" in q), ensure_ascii=False).encode(), "application/json; charset=utf-8",
+                                    {"Cache-Control": "no-store"})
+            if u.path.startswith(("/post-media/", "/avatar/", "/thumb/")):   # files of the written posts
+                src = studio.post_file(u.path)
+                return self.flux(src) if src else self.send(404, b"", "text/plain")
+            if u.path == "/draft-media":
+                try:
+                    content, type_ = scheduler.media(*(q.get(k, [""])[0] for k in ("task", "run", "f")))
+                except scheduler.Refused:
+                    return self.send(404, b"", "text/plain")
+                if not type_.startswith(("image/", "video/", "audio/")) or "svg" in type_:
+                    return self.send(404, b"", "text/plain")
+                return self.send(200, content, type_, {"Cache-Control": "max-age=3600"})
             if u.path == "/api/donnees":
                 d = data_set("frais" in q)
                 return self.send(200, json.dumps(d, ensure_ascii=False).encode(), "application/json; charset=utf-8",
@@ -251,11 +272,12 @@ class Management(BaseHTTPRequestHandler):
         rep = lambda code, o: self.send(code, json.dumps(o, ensure_ascii=False).encode(), "application/json; charset=utf-8",  # noqa: E731
                                            {"Cache-Control": "no-store"})
         try:
-            if u.path not in ("/api/ecrire", "/api/script-ecrire"):
+            if u.path not in ("/api/ecrire", "/api/script-ecrire", "/api/studio", "/api/upload"):
                 return rep(404, {"erreur": "not found"})
             # against cross-site writes: custom header plus JSON (needs a preflight that is never granted),
             # and the same origin when one is sent
-            if self.headers.get("X-Tableau") != "1" or "application/json" not in (self.headers.get("Content-Type") or ""):
+            wanted = "video/mp4" if u.path == "/api/upload" else "application/json"
+            if self.headers.get("X-Tableau") != "1" or wanted not in (self.headers.get("Content-Type") or ""):
                 return rep(403, {"erreur": "request refused"})
             # known host name (against DNS rebinding) and identical origin
             host_name = (self.headers.get("Host") or "").lower()
@@ -268,12 +290,28 @@ class Management(BaseHTTPRequestHandler):
                 n = -1
             if n < 0:
                 return rep(400, {"erreur": "invalid length"})
+            if u.path == "/api/upload":                        # a finished video, see deposit.py
+                q = {k: v[0] for k, v in parse_qs(u.query).items()}
+                try:
+                    r = deposit.receive(q.get("project"), q.get("title"), q.get("caption"), self.rfile, n)
+                except today.Refused as error:
+                    self.close_connection = True               # the rest of the file is not read
+                    return rep(400, {"error": str(error)[:1].upper() + str(error)[1:]})
+                studio.forget()
+                _state["t"] = 0
+                print(f"upload 200 : {r['project']}/{r['content']}", file=sys.stderr, flush=True)
+                return rep(200, r)
             if n > (text_list.MAX_SIZE + 20000 if u.path == "/api/script-ecrire" else 50000):
                 return rep(413, {"erreur": "too long"})
             try:
                 body = json.loads(self.rfile.read(n) or b"{}")
             except ValueError:
                 return rep(400, {"erreur": "unreadable JSON"})
+            if u.path == "/api/studio":                        # the buttons of the page, see today.py and plan.py
+                code, r = today.act(body)
+                _state["t"] = 0                                # the other pages read the files again too
+                print(f"studio {code}{' ' + r['error'] if code != 200 else ''} : {json.dumps({k: v for k, v in body.items() if k in ('do', 'series', 'project', 'content', 'format', 'level')} if isinstance(body, dict) else {})}", file=sys.stderr, flush=True)
+                return rep(code, r)
             if u.path == "/api/script-ecrire":                 # a video script, see scripts.py (checksum, commit)
                 code, r = text_list.record(data_set(), body)
                 print(f"script write {code} : {body.get('id') if isinstance(body, dict) else '?'} ({body.get('mode') if isinstance(body, dict) else '?'})", file=sys.stderr, flush=True)
@@ -294,7 +332,7 @@ class Management(BaseHTTPRequestHandler):
 
     def flux(self, src):
         size_of = os.path.getsize(src)
-        type_ = {".mp4": "video/mp4", ".png": "image/png", ".webp": "image/webp", **media_files.EXT_AUDIO}.get(os.path.splitext(src)[1].lower(), "image/jpeg")
+        type_ = {".mp4": "video/mp4", ".png": "image/png", ".webp": "image/webp", ".pdf": "application/pdf", **media_files.EXT_AUDIO}.get(os.path.splitext(src)[1].lower(), "image/jpeg")
         start_at, end_value, code = 0, size_of - 1, 200
         rng = self.headers.get("Range", "")
         if rng.startswith("bytes="):
@@ -335,7 +373,7 @@ class Management(BaseHTTPRequestHandler):
 def watch_code(period=3):
     """Restart in place (same PID) when a .py file of this folder changes and compiles."""
     def state():
-        paths = [os.path.join(HERE, f) for f in os.listdir(HERE) if f.endswith(".py")] + plugins.files(".py")
+        paths = [os.path.join(d, f) for d in (HERE, os.path.join(HERE, "posts")) for f in os.listdir(d) if f.endswith(".py")] + plugins.files(".py")
         return {p: os.stat(p).st_mtime_ns for p in paths}
     def loop_item():
         vu = state()

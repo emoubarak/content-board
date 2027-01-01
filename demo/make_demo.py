@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Write a synthetic content folder (fictional projects, accounts, posts and scripts): python3 demo/make_demo.py <folder>."""
-import json, os, random, sys
+import json, os, random, shutil, subprocess, sys
 from datetime import date, timedelta
 
 
@@ -78,8 +78,36 @@ def main(root, today=None):
         f.write("# Getting started\n\nA guide is any Markdown file under `docs/`.\n")
 
 
+def series(root, today=None):
+    """Two series and one piece of each waiting for a decision, for the first look at the page (not used by the tests)."""
+    today = today or date.today()
+    day = lambda n: f"{today + timedelta(days=n):%Y-%m-%d}"
+    steps = {"find": {"tool": "Old almanacs"}, "write": {"tool": "Your model"}, "make": {"tool": "Still images and one voice"}, "check": {"tool": "Sound, length, words"}}
+    for pid, ident, name, about, trust, accounts in (
+            ("lantern-stories", "lantern-nightly", "Lantern nightly", "One quiet story a night.", "asks", ("tt-lantern", "yt-lantern")),
+            ("orbit-facts", "orbit-weekly", "Orbit weekly", "One fact about the sky, every week.", "own", ("tt-orbit", "yt-orbit"))):
+        js(os.path.join(root, pid, "series.json"), {"series": [{
+            "id": ident, "name": name, "kind": "video", "about": about, "trust": trust, "goal": 5, "since": day(-1), "contents": ["night-*"],
+            "accounts": list(accounts), "publish": [{"account": a, "time": "19:00"} for a in accounts], "steps": steps,
+            "rules": [{"text": "No jump scare", "since": day(-6), "from": "your correction"}], "orders": []}]})
+    base = os.path.join(root, "lantern-stories", "night-of-the-empty-station")
+    js(os.path.join(base, "video.json"), {"titre": "The last train at the empty station"})
+    with open(os.path.join(base, "caption.txt"), "w", encoding="utf-8") as f:
+        f.write("The last train stopped. Nobody got off.\n#stories #night\n")
+    os.makedirs(os.path.join(base, "rendu"), exist_ok=True)
+    video = os.path.join(base, "rendu", "night-of-the-empty-station.mp4")
+    if shutil.which("ffmpeg"):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "gradients=s=540x960:c0=0x1a2340:c1=0xd98e4a:duration=4:speed=0.02", "-pix_fmt", "yuv420p", video], check=False)
+    sheet = os.path.join(root, "lantern-stories", "projet.json")
+    with open(sheet, encoding="utf-8") as f:
+        kept = json.load(f)
+    kept["contenus"].append({"motif": "night-*/video.json", "type": "video", "rendus": ["{dossier}/rendu/*.mp4"]})
+    js(sheet, kept)
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     main(sys.argv[1])
+    series(sys.argv[1])
     print("demo content written to", sys.argv[1])

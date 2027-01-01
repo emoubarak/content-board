@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""content-board: a self-hosted board to follow what you publish (projects, accounts, platforms, plain files).
+"""content-board: one place for everything you publish. Series make pieces, you decide in Today, it publishes and learns.
 
 Config: ~/.config/content-board/config.toml or instance.env; CONTENT_BOARD_HOME (or BOARD_HOME) moves the folder,
 CONTENT_BOARD_CONFIG names the file. Every module below takes its own --help.
@@ -25,6 +25,11 @@ TEMPLATE = """# content-board configuration. Every key is optional; docs/instanc
 # systemd user units: name -> (arguments, [Timer] lines)
 UNITS: dict[str, tuple[str, tuple[str, ...]]] = {"content-board": ("serve", ())}
 MODULES = {
+    "today": ("today.py", "what waits for you, and your decisions: list, approve, reject, later"),
+    "series": ("series.py", "what makes your pieces: trust, rules, orders, the brief of the next run"),
+    "plan": ("plan.py", "one sentence becomes an order or a new series (your model reads it)"),
+    "deliver": ("deliver.py", "publish the approved pieces on the first free day (run it every few minutes)"),
+    "posts": (os.path.join("posts", "cli.py"), "written posts: LinkedIn (Buffer), X and Farcaster"),
     "ledger": ("ledger.py", "record readings, posts and accounts in the registries"),
     "migrate": ("storage.py", "rewrite stored key names in English or French (dry run without --apply)"),
     "tiktok-read": ("tiktok_read.py", "TikTok figures (official API, then browsie if present)"),
@@ -179,10 +184,34 @@ def checks():
         out.append(("ok" if os.path.isdir(c.ROOT) else "warning", "content folder", c.ROOT))
         admin = c.get("BOARD_BROWSER_ADMIN")
         out.append(("ok", "browser modules", admin or "off (BOARD_BROWSER_ADMIN is not set)"))
+        out += content_checks()
     except (SystemExit, ValueError) as error:
         out.append(("failure", "config", str(error)))
     for name, use in (("ffmpeg", "thumbnails"), ("git", "commits of the registries")):
         out.append(("ok" if shutil.which(name) else "warning", name, use))
+    return out
+
+
+def content_checks():
+    """Series, scheduler and written posts of this installation."""
+    import scheduler
+    import series
+    try:
+        found = series.every()
+    except series.Refused as error:
+        return [("failure", "series", str(error))]
+    out = [("ok", "series", f"{len(found)}" if found else "none yet: say what you want with `content-board plan`")]
+    if not scheduler.enabled():
+        out.append(("ok" if not found else "warning", "scheduler", "off (BOARD_SCHEDULER_URL is not set): series are run by hand"))
+    else:
+        known = {t["id"] for t in scheduler.state().get("tasks", [])}
+        missing = [s["id"] for s in found if s.get("task") and s["task"] not in known]
+        out.append(("warning", "scheduler", scheduler.error()) if scheduler.error() else
+                   ("warning", "scheduler", "no such task for " + ", ".join(missing)) if missing else ("ok", "scheduler", scheduler.url()))
+    from posts import common
+    if os.path.isdir(common.ACCOUNTS) and str(common.HOME) != os.path.join(CODE, "posts"):
+        from posts import doctor as written
+        out += [(status, f"posts: {name}", detail) for status, name, detail in written.results()]
     return out
 
 

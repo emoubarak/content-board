@@ -74,7 +74,7 @@ def parse_css(css):
 class OpenCanvas(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.index = read("index.html")
+        cls.index = read("classic.html")
         cls.apple = read("apple-ui.css")
         cls.style = read("style.css")
         cls.css = parse_css(cls.style + "\n" + cls.apple)

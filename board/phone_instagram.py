@@ -489,6 +489,10 @@ def account_of(account_id_value):
 
 def files_list(project, content_item):
     d = os.path.join(ROOT, project, content_item)
+    import posting
+    held = posting.series_refusal(d)
+    if held:
+        sys.exit(f"{project}/{content_item} : {held}")
     v = [os.path.join(d, "rendu", f) for f in sorted(os.listdir(os.path.join(d, "rendu"))) if f.endswith(".mp4")] if os.path.isdir(os.path.join(d, "rendu")) else []
     if len(v) != 1:
         sys.exit(f"{project}/{content_item} : un seul MP4 attendu dans rendu/, {len(v)} trouvé(s)")

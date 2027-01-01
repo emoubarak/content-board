@@ -1,29 +1,36 @@
 # Product: content-board
 
 ## Surface & Mode
-- Platform: web (desktop 1440, mobile 390 / touch 448, iframe in the hub)
-- Mode: Operate (a daily board: check what moved, plan posts, read scripts, approve numbers)
+- Platform: web (desktop 1440, mobile 390 / touch 448, iframe in the hub), installable.
+- Mode: Operate. Opened a few minutes a day, often from a phone, to decide and to ask for more.
 
 ## Users & Job
-- Primary user: a solo creator running several projects and social accounts from one folder of plain files.
-- Core job: see what needs attention and what moved, keep the publishing calendar current, find a content item or script, and change a status without leaving the page.
-- Day-1 experience: a calm empty board that explains the first CLI command that writes an account or a content item; nothing looks broken at zero.
+- Primary user: a solo creator whose agents make videos, posts and articles for several projects.
+- Core job: ask once, let the harness produce, take only the decisions that need a person, see what works.
+- Day-1 experience: one box, "What do you want?", and one button to add a project. Nothing looks broken at zero.
 
-## Mental Model (<= 4 objects)
-1. Home: what needs you, the 7 or 28-day pulse, the next 7 days, top posts and accounts.
-2. Calendar and Library: scheduled and published posts across accounts, plus every video, carousel and post.
-3. Accounts: followers, views gained, posting pace and login emails, with alerts per account.
-4. Projects (sidebar): each project with its formats, art directions, scripts, guides, ideas, music and LoRA files.
+## Mental Model (4 objects)
+1. **Project**: who speaks, to whom, on which accounts.
+2. **Series**: what gets made again and again, its formats, its rules, and its trust (practice, asks you, on its own).
+3. **Piece**: one video, carousel, post or article, from idea to figures.
+4. **Connection**: a platform, a maker, a scout or an agent that can be plugged in with one small file.
 
-## Real Volume & Constraints (measured 2026-12-28 on the live instance, read only)
-- 8 projects, 17 accounts (11 visible), 154 content items, 358 posts, 223 scripts, 21 guides, 2 alerts.
-- Views: Home, Calendar (agenda, day/week, 2 weeks), Library (thumbnails / table, content and posts), Accounts and login emails,
-  account page, Projects and project pages (calendar, library, scripts, ideas, styles, catch-up, accounts, music, LoRA),
-  Scripts list and editor, Styles (art directions, formats, mix, cast), Guides and guide reader, Settings, content sheet.
-- Preserved capabilities: every route, action, keyboard path, plugin hook, alias and API endpoint of v1 stays reachable; no build step, stdlib server.
-- Cut or folded from primary view: filters live in one popover; advanced script options and file details fold; rare project tabs fold in a More menu.
+## Pages
+- **Today**: decisions only, then what is being made and what goes out next.
+- **Series**: one card each, and its page: pipeline, formats with their score, rules, orders, accounts, history.
+- **Pieces**: calendar and library, videos and posts together.
+- **Results**: what grew, by account and by format.
+- **Connections**: platforms, makers, scouts, agents, tools.
+- Everything the earlier page did and this one does not repeat (scripts, styles, guides, emails, settings) opens inside it from `/classic`.
+
+## Rules
+- The level of trust is enforced by the publishers, not by the page or by an agent's goodwill.
+- A failure lowers trust by itself. Only a person, or a target set by a person, raises it.
+- An approval covers the exact text and video shown.
+- A correction becomes a rule given to every later run.
+- The command line does all that the page does, so an agent is a user like the other.
 
 ## Surfaces
-- Standalone page and iframe embedded in the hub (`in-hub`: the hub owns the frame and theme; the brand and theme picker hide).
-- Touch: 44 px targets, bottom bar with More sheet; keyboard: `/` focus search is not global, Tab and Escape on menus/dialogs, Ctrl+S in scripts.
+- Standalone page and iframe embedded in the hub (the hub owns the frame and theme).
+- Touch: 44 px targets, bottom bar; keyboard: Ctrl+K finds anything, A approves, S skips, arrows move, Escape closes.
 - Voice: short English sentence case, no em dash, no decorative arrow, no middle-dot chains in visible copy.
