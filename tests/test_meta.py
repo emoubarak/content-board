@@ -153,6 +153,16 @@ class Graph(unittest.TestCase):
         kept = P.read_queue()[0]
         self.assertEqual((code, kept["fait"], kept["attente"], kept.get("essais")), (1, False, "jetons refusés", None))
 
+    def test_a_noted_container_is_never_said_not_posted(self):
+        entry = {"compte": "ig-lantern", "projet": "lantern-stories", "contenu": "ep06-salt-and-lantern-light", "legende": "x",
+                 "fichier": self.video, "quand": time.strftime("%Y-%m-%d %H:%M", time.gmtime(time.time() - 300)), "fait": False}
+        for holder, word, told in ((None, "refusé", 1), ("c-1", "à vérifier", 0)):
+            with self.subTest(holder), mock.patch.object(P.T, "refusal", return_value="it changed"), \
+                    mock.patch.object(P.T.series_mod, "broke_later") as today, mock.patch.object(P, "register_it") as written:
+                P.write_queue([{**entry, **({"conteneur": holder} if holder else {})}])
+                self.assertEqual(self.run_cli("--queue-due")[0], 1)
+                self.assertEqual((P.read_queue()[0]["fait"], today.call_count, written.call_count), (word, told, told))
+
     def test_tiktok_reader_pages_through_public_posts(self):
         os.makedirs(tiktok_api.SECRET_DIR, exist_ok=True)
         with open(tiktok_api.file_path("tt-lantern"), "w") as f:

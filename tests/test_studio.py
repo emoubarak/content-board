@@ -151,6 +151,15 @@ class Queue(Studio):
                     self.act("retry", project=PROJECT, content=PIECE, account="yt-orbit")
                 self.assertEqual(cards(), [("approve", ["yt-orbit"])])
 
+    def test_an_account_that_has_it_already_is_not_promised(self):
+        q = self.piece()
+        with mock.patch.object(series, "registry", return_value=({"yt-orbit"}, set())):
+            code, answer = self.act("approve_piece", project=PROJECT, content=PIECE, shown=q["shown"], targets=[{"account": "yt-orbit"}])
+            self.assertEqual(code, 400)
+            self.assertIn("already on these accounts", answer["error"].lower())
+            self.act("approve_piece", project=PROJECT, content=PIECE, shown=q["shown"], targets=[{"account": "yt-orbit"}, {"account": "tt-orbit"}])
+        self.assertEqual([t["account"] for t in series.decision(PROJECT, PIECE)["targets"]], ["tt-orbit"])
+
     def test_try_again_on_what_was_handed_over_outside_today(self):
         series.broke_later(PROJECT, PIECE, "yt-orbit", "the phone gave up")
         self.assertTrue([q for q in studio.view(True)["queue"] if q["kind"] == "fix" and q.get("account") == "yt-orbit"])

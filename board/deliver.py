@@ -142,8 +142,20 @@ def waiting(d, project, series, history):
     return out[::-1]
 
 
+def remember(d, project, series):
+    """An agreed piece that reached an account by another way counts as delivered there: taken down later, it does not go again."""
+    history = series_mod.events(project)
+    for content, account in sorted({(p["contenu"], p.get("compte_id") or "") for p in d["publications"] if p["projet"] == project and p.get("etat") != "supprimée"}):
+        last = series_mod.decision(project, content, history)
+        if last and last["event"] == "approved" and account not in series_mod.states(history, content) \
+                and account in {t["account"] for t in series_mod.targets_of(last, series)}:
+            series_mod.log(project, last.get("series", ""), "delivered", content=content, account=account, by="registry")
+
+
 def deliver(project, series, d, now, dry_run, say):
     """One project. Returns True when something needs a person."""
+    if not dry_run:
+        remember(d, project, series)
     wrong = False
     platforms = {a["id"]: a["plateforme"] for a in d["comptes"]}
     levels = {s["id"]: s["trust"] for s in series}

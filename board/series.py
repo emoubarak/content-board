@@ -296,7 +296,8 @@ def states(history, content):
         if e.get("content") == content:
             if e["event"] in ("approved", "rejected"):
                 ticked = {t["account"] for t in e.get("targets") or []} if "accounts" not in e else set()
-                out = {account: state for account, state in out.items() if state != "retry" and account not in ticked}
+                again = ticked | set(e.get("accounts", ()))   # one that is out is named by a yes only once it was taken down
+                out = {account: state for account, state in out.items() if account not in {"blocked": ticked, "delivered": again}.get(state, (account,))}
             elif e["event"] in ("delivered", "blocked", "retry"):
                 out[e.get("account")] = e["event"]
     return out
@@ -310,22 +311,30 @@ def agreed(event, series, state):
     return targets + [{**known.get(a, {}), "account": a} for a, x in state.items() if x == "retry" and a not in {t["account"] for t in targets}]
 
 
-def online(project, content):
-    """Accounts where the registry (publications.tsv) has this piece, out or planned. The last line on an account wins."""
+def registry(project, content):
+    """(accounts where this piece is out or planned, accounts it was taken down from), by the last line of publications.tsv on
+    each account."""
     try:
         with open(os.path.join(config.ROOT, project, "publications.tsv"), encoding="utf-8", newline="") as f:
             rows = storage.rows(csv.DictReader(f, delimiter="\t"))
     except FileNotFoundError:
-        return set()
+        return set(), set()
     last = {r["compte"]: r["etat"] for r in rows if r.get("contenu") == content and r.get("compte") and r.get("etat")}
-    return {account for account, state in last.items() if state != "supprimée"}
+    gone = {account for account, state in last.items() if state == "supprimée"}
+    return set(last) - gone, gone
 
 
-def goes_to(s, content, history, there=()):
-    """Where a yes sends a piece, less where it already is: the accounts agreed on before, else those of its series today."""
+def goes_to(s, content, history, there=(), gone=()):
+    """Where a yes sends a piece, less where it already is: the accounts agreed on before, else those of its series today. After
+    a no, the next version may also go back where the former one was taken down."""
     last, state = decision(None, content, history), states(history, content)
-    found = agreed(last, [s] if s else [], state) if last and last["event"] == "approved" else targets_for(s or {}, content)
-    return [t for t in found if t["account"] not in there and state.get(t["account"]) != "delivered"]
+    if last and last["event"] == "approved":
+        found, gone = agreed(last, [s] if s else [], state), ()
+    else:
+        found = targets_for(s or {}, content)
+        before = next((e for e in reversed(history) if e.get("content") == content and e["event"] == "approved"), {})
+        found = found + [t for t in before.get("targets") or [] if t["account"] not in {x["account"] for x in found}]
+    return [t for t in found if t["account"] not in there and (state.get(t["account"]) != "delivered" or t["account"] in gone)]
 
 
 def broke_later(project, content, account, why):
@@ -340,9 +349,9 @@ def approve(project, content, render=None, by="you", when=None, targets=None, sh
     s, accounts = owner(project, content), None
     if not targets:
         history = events(project)
-        last, left = decision(project, content, history) or {}, goes_to(s, content, history, online(project, content))
+        last, left = decision(project, content, history) or {}, goes_to(s, content, history, *registry(project, content))
         accounts = [t["account"] for t in left]
-        if last.get("event") == "approved" and (last.get("targets") or set(accounts) - {t["account"] for t in targets_for(s or {}, content)}):
+        if last.get("event") == "approved" and last.get("targets") or set(accounts) - {t["account"] for t in targets_for(s or {}, content)}:
             targets = [{k: t[k] for k in ("account", "time") if k in t} for t in left]
         if not accounts:
             raise Refused(f"{content} has no account left to go to: choose where it goes")
@@ -388,11 +397,12 @@ def finish(ident, content, ask=""):
     if last and last["event"] == "approved" and last.get("by") != TRUST and last.get("hash") == fingerprint(s["project"], content, last.get("render")):
         return "already approved by a person: it goes out as they chose"   # their day and accounts stay
     history = events(s["project"])
-    there = online(s["project"], content)
-    left, state = [t["account"] for t in goes_to(s, content, history, there)], states(history, content)
+    there, gone = registry(s["project"], content)
+    left, state = [t["account"] for t in goes_to(s, content, history, there, gone)], states(history, content)
     stuck = ", ".join(a for a, x in state.items() if x == "blocked")
     if not left and (there or state):
-        return f"already out, but it stopped halfway on {stuck}: \"Try again\" waits in Today" if stuck else "already published: nothing more goes out"
+        return f"already out, but it stopped halfway on {stuck}: \"Try again\" waits in Today" if stuck else \
+               "already published" + (f", then taken down from {', '.join(sorted(gone))}" if gone else "") + ": nothing more goes out"
     if s["trust"] == "asks" or ask:
         return "waits in Today: a person decides, then it is published from there" if left else \
                "waits in Today, but its series has no account for it yet: nothing can go out before one is added"

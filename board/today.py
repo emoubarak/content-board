@@ -104,7 +104,8 @@ def waiting_pieces(view, series):
             continue
         last, state = series_mod.decision(p["project"], p["id"], history[p["project"]]), series_mod.states(history[p["project"]], p["id"])
         there = {x["account"] for x in p["posts"] if x["state"] != "removed"}
-        targets = [t for t in series_mod.goes_to(s, p["id"], history[p["project"]], there) if state.get(t["account"]) != "blocked"]   # a blocked one has its own card
+        gone = {x["account"] for x in p["posts"]} - there
+        targets = [t for t in series_mod.goes_to(s, p["id"], history[p["project"]], there, gone) if state.get(t["account"]) != "blocked"]   # a blocked one has its own card
         if p["posts"]:   # already somewhere: only the rest of a piece that went through here can still need a look
             if not targets or not last:
                 continue
@@ -405,7 +406,10 @@ def approve_piece(body):
         if not isinstance(targets, list) or not targets or not all(isinstance(t, dict) and t.get("account") in known and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t.get("time") or "19:00")
                                                                      for t in targets):
             raise Refused("choose at least one account")
-        targets = [{"account": t["account"], "time": t.get("time") or "19:00"} for t in targets]
+        there = series_mod.registry(project, c["id"])[0]
+        targets = [{"account": t["account"], "time": t.get("time") or "19:00"} for t in targets if t["account"] not in there]
+        if not targets:
+            raise Refused("it is already on these accounts: take it down there first")
     event = series_mod.approve(project, c["id"], c["rendu"], when=day_of(body), targets=targets, shown=shown, edited=edited)
     s = series_mod.owner(project, c["id"])
     fmt = body.get("format")

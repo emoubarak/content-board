@@ -546,7 +546,11 @@ def online(project, content_item, account_id_value):
 
 
 def give_up(x, account, word, reason):
-    """A queued entry that surely did not go out: out of the registry, and a person sees it in Today."""
+    """A queued entry that will not go out: out of the registry, and a person sees it in Today. With a container noted, it may
+    be out already: kept in the registry, never offered again."""
+    if x.get("conteneur"):
+        x["fait"] = "à vérifier"
+        return
     x["fait"] = word
     if account:
         register_it(x["projet"], x["contenu"], account, "instagram", "supprimée", "", None, f"Not posted: {reason[:150]}")
@@ -637,10 +641,7 @@ def _due_queue(trial, now_time=None):
             x["essais"] = x.get("essais", 0) + 1
             print(f"{name_value}: FAILED ({x['essais']}): {type(e).__name__} {e}")
             if x["essais"] >= 3:
-                if x.get("conteneur"):
-                    x["fait"] = "à vérifier"
-                else:
-                    give_up(x, account, "échec", f"failed 3 times: {e}")
+                give_up(x, account, "échec", f"failed 3 times: {e}")
             ok = False
             continue
         x["fait"] = True

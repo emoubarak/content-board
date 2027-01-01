@@ -360,13 +360,44 @@ class Delivery(Base):
 
     def test_what_the_registry_has_is_not_part_of_a_yes(self):
         self.registry(("yt-orbit", "publiée"))
-        self.assertEqual(series.online(PROJECT, PIECE), {"yt-orbit"})
+        self.assertEqual(series.registry(PROJECT, PIECE), ({"yt-orbit"}, set()))
         series.approve(PROJECT, PIECE)
         self.assertEqual(series.decision(PROJECT, PIECE)["accounts"], ["tt-orbit"])
         self.registry(("yt-orbit", "supprimée"))   # taken down by hand later
-        self.assertEqual(series.online(PROJECT, PIECE), set())
+        self.assertEqual(series.registry(PROJECT, PIECE), (set(), {"yt-orbit"}))
         self.run_it()
         self.assertEqual(self.sent(), [("delivered", "tt-orbit")])
+
+    def test_posted_another_way_after_the_yes_then_taken_down(self):
+        series.approve(PROJECT, PIECE, when="2031-03-20")
+        self.answers["publish_youtube.py"] = self.answers["tiktok_prepare.py"] = (75, "offline")
+        self.registry(("yt-orbit", "publiée"))
+        self.run_it()
+        self.registry(("yt-orbit", "supprimée"))
+        self.answers.clear()
+        self.run_it()
+        self.assertEqual([e["account"] for e in series.events(PROJECT) if e["event"] == "delivered" and e.get("by") != "registry"], ["tt-orbit"])
+
+    def test_taken_down_then_rejected_the_next_version_is_offered(self):
+        series.approve(PROJECT, PIECE)
+        self.run_it()
+        self.registry(("yt-orbit", "supprimée"), ("tt-orbit", "publiée"))
+        self.write("rendu/v.mp4", "changed")
+        self.assertIn("taken down from yt-orbit", series.finish("orbit-nightly", PIECE), "no new version was asked for")
+        series.reject(PROJECT, PIECE)
+        self.write("rendu/v.mp4", "made again")
+        self.assertIn("waits in Today", series.finish("orbit-nightly", PIECE))
+        self.assertEqual(self.run_it(), (False, []), "never without a yes")
+        series.approve(PROJECT, PIECE)
+        self.run_it()
+        self.assertEqual([a for e, a in self.sent()], ["tt-orbit", "yt-orbit", "yt-orbit"])
+        self.run_it()
+        self.assertEqual(len(self.sent()), 3)
+
+    def test_an_account_chosen_by_hand_outlives_a_no(self):
+        series.approve(PROJECT, PIECE, targets=[{"account": "fb-orbit", "time": "10:00"}])
+        series.reject(PROJECT, PIECE)
+        self.assertEqual([t["account"] for t in series.goes_to(self.series(), PIECE, series.events(PROJECT))], ["tt-orbit", "yt-orbit", "fb-orbit"])
 
     def test_a_no_forgets_neither_what_is_out_nor_what_is_blocked(self):
         series.approve(PROJECT, PIECE)
