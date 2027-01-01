@@ -165,6 +165,12 @@ class Trust(Base):
         series.set_trust("orbit-nightly", "own")
         self.assertIsNone(ask(other))
 
+    def test_a_day_chosen_by_hand_survives_the_next_finish(self):
+        series.approve(PROJECT, PIECE, when="2031-03-03", targets=[{"account": "yt-orbit"}])
+        series.set_trust("orbit-nightly", "own")
+        self.assertIn("already approved", series.finish("orbit-nightly", PIECE))
+        self.assertEqual(series.decision(PROJECT, PIECE)["when"], "2031-03-03")
+
     def test_changed_after_it_was_finished(self):
         series.set_trust("orbit-nightly", "own")
         series.finish("orbit-nightly", PIECE)

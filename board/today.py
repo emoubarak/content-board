@@ -87,6 +87,15 @@ def caption(project, content):
     return (text, before, after) if text and found and text not in after else (text, None, None)
 
 
+def half_out(piece, s, history):
+    """The accounts an agreed piece has not reached and may still go to. A blocked one has its own card until "Try again"."""
+    last = series_mod.decision(piece["project"], piece["id"], history)
+    if not last or last["event"] != "approved":
+        return []
+    there, state = {x["account"] for x in piece["posts"] if x["state"] != "removed"}, deliver.states(history, piece["id"])
+    return [t for t in deliver.targets_of(last, [s]) if t["account"] not in there and state.get(t["account"], "retry") == "retry"]
+
+
 def waiting_pieces(view, series):
     """One card per piece a series made and may not publish yet."""
     out, free = [], {s["id"]: s for s in series if s["trust"] != "practice"}
@@ -95,7 +104,13 @@ def waiting_pieces(view, series):
     platform = {a["id"]: a["platform"] for a in view["accounts"]}
     for p in view["pieces"]:
         s = free.get(p["series"])
-        if not s or p["kind"] == "post" or p["stage"] != "ready" or p["posts"] or (s.get("since") and (p["made"] or "") < s["since"]):
+        if not s or p["kind"] == "post" or (s.get("since") and (p["made"] or "") < s["since"]):
+            continue
+        before = series_mod.decision(p["project"], p["id"], history[p["project"]])
+        targets = deliver.targets_of(before, [s]) if before and before["event"] == "approved" else deliver.targets_for(s, p["id"])
+        if p["posts"]:   # already somewhere: only what is left of an agreed piece can still need a look
+            targets = half_out(p, s, history[p["project"]])
+        if not targets if p["posts"] else p["stage"] != "ready":
             continue
         end = series_mod.finished(p["project"], p["id"], history[p["project"]])
         as_is = series_mod.fingerprint(p["project"], p["id"])
@@ -109,7 +124,7 @@ def waiting_pieces(view, series):
             continue
         text, before, _ = caption(p["project"], p["id"])
         state = series_mod.draw(s).get(p["format"] or "", {}).get("statut")
-        pilot, targets = state in (series_mod.TO_MAKE, series_mod.TO_APPROVE), deliver.targets_for(s, p["id"])
+        pilot = state in (series_mod.TO_MAKE, series_mod.TO_APPROVE)
         out.append({"id": f"piece:{p['key']}", "kind": "approve", "project": p["project"], "series": s["id"], "title": p["title"], "image": p["image"],
                     "video": p["video"], "content": p["id"], "shown": mark, "caption": text, "editable": before is not None, "piece": p["key"], "format": p["format"],
                     "platforms": [platform.get(t["account"], "") for t in targets], "pilot": pilot,
@@ -390,6 +405,9 @@ def approve_piece(body):
                                                                      for t in targets):
             raise Refused("choose at least one account")
         targets = [{"account": t["account"], "time": t.get("time") or "19:00"} for t in targets]
+    else:   # accounts chosen by hand the first time stay chosen
+        before = series_mod.decision(project, c["id"]) or {}
+        targets = before.get("targets") if before.get("event") == "approved" else None
     event = series_mod.approve(project, c["id"], c["rendu"], when=day_of(body), targets=targets, shown=shown, edited=edited)
     s = series_mod.owner(project, c["id"])
     fmt = body.get("format")
@@ -404,7 +422,7 @@ def reject_piece(body):
     why = text_of(body, "why", 400)
     s = series_mod.owner(project, c["id"])
     series_mod.log(project, s["id"] if s else "", "rejected", content=c["id"], why=why or None, by="you",
-                   shown=series_mod.fingerprint(project, c["id"], c["rendu"]))
+                   shown=series_mod.fingerprint(project, c["id"], c["rendu"]), render=c["rendu"])
     keep(body, s and s["id"], why)
     if s and body.get("redo"):
         series_mod.order(s["id"], f"Redo {c['id']} ({c['titre']}): {why or 'not good enough'}")
@@ -457,6 +475,8 @@ def retry(body):
     project, c = content_of(body)
     s = series_mod.owner(project, c["id"])
     series_mod.log(project, s["id"] if s else "", "retry", content=c["id"], account=text_of(body, "account", 80, True), by="you")
+    if series_mod.refusal(project, c["id"], c.get("date")):
+        return "It changed since it was approved: look at it again in Today"
     deliver_now()
     return "Trying again"
 

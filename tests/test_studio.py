@@ -98,11 +98,39 @@ class Queue(Studio):
         self.assertEqual(self.act("approve_piece", project=PROJECT, content=PIECE, shown=q["shown"])[0], 200)
         self.assertIsNone(self.piece())
 
+    def test_a_piece_half_out_comes_back_when_it_changed(self):
+        for level in ("asks", "own"):
+            with self.subTest(level):
+                self.write("rendu/v.mp4", "first for " + level)
+                series.set_trust("orbit-nightly", level)
+                series.approve(PROJECT, PIECE)
+                series.log(PROJECT, "orbit-nightly", "delivered", content=PIECE, account="tt-orbit")
+                series.log(PROJECT, "orbit-nightly", "blocked", content=PIECE, account="yt-orbit", why="no caption")
+                online = [{"account": "tt-orbit", "platform": "tiktok", "date": "2031-01-01", "time": "19:00", "state": "planned"}]
+                view = studio.view(True)
+                card = lambda: today.waiting_pieces({**view, "pieces": [{**p, "posts": online, "stage": "planned"} if p["id"] == PIECE else {**p, "posts": online} for p in view["pieces"]]}, series.every())  # noqa: E731
+                self.assertEqual(card(), [], "blocked: it has its own card")
+                self.write("rendu/v.mp4", "repaired for " + level)
+                self.assertIn("look at it again", self.act("retry", project=PROJECT, content=PIECE, account="yt-orbit")[1]["said"])
+                self.assertEqual([[t["account"] for t in q["targets"]] for q in card()], [["yt-orbit"]])
+                series.approve(PROJECT, PIECE)
+                self.assertEqual(card(), [])
+
+    def test_accounts_chosen_by_hand_stay_chosen(self):
+        series.approve(PROJECT, PIECE, targets=[{"account": "yt-orbit", "time": "10:00"}])
+        self.write("rendu/v.mp4", "repaired")
+        q = self.piece()
+        self.assertEqual([t["account"] for t in q["targets"]], ["yt-orbit"])
+        self.assertEqual(self.act("approve_piece", project=PROJECT, content=PIECE, shown=q["shown"])[0], 200)
+        self.assertEqual(series.decision(PROJECT, PIECE)["targets"], [{"account": "yt-orbit", "time": "10:00"}])
+
     def test_a_no_holds_for_a_trusted_series(self):
         series.set_trust("orbit-nightly", "own")
         series.finish("orbit-nightly", PIECE)
         self.assertEqual(self.act("reject_piece", project=PROJECT, content=PIECE, why="too dark")[0], 200)
         self.assertIn("rejected", series.refusal(PROJECT, PIECE))
+        with self.assertRaisesRegex(series.Refused, "exactly the version.*too dark"):
+            series.finish("orbit-nightly", PIECE)
         self.write("rendu/v.mp4", "made again")
         self.assertIn("Today", series.finish("orbit-nightly", PIECE))
         self.assertIn("you rejected its last version", self.piece()["why"])

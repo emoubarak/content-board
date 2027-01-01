@@ -133,13 +133,24 @@ def targets_of(event, series):
     return [{**known.get(t["account"], {}), **t} for t in chosen]
 
 
+def states(history, content):
+    """{account: "delivered", "blocked" or "retry"} of a piece since the last decision on it."""
+    out = {}
+    for e in history:
+        if e.get("content") == content:
+            if e["event"] in ("approved", "rejected"):
+                out = {}
+            elif e["event"] in ("delivered", "blocked", "retry"):
+                out[e.get("account")] = e["event"]
+    return out
+
+
 def waiting(d, project, series, history):
     """[(content, approval event, all its targets, targets left)] of one project, oldest first."""
     out, seen, owners = [], set(), {s["id"]: s for s in series}
     online = {(p["contenu"], p.get("compte_id")) for p in d["publications"] if p["projet"] == project and p.get("etat") != "supprimée"}
     made = {c["id"]: c.get("date") for c in d["contenus"] if c["projet"] == project}
-    for i in range(len(history) - 1, -1, -1):
-        e = history[i]
+    for e in reversed(history):
         content = e.get("content")
         if e["event"] not in ("approved", "rejected") or content in seen:
             continue
@@ -150,12 +161,8 @@ def waiting(d, project, series, history):
             continue   # trust went down since
         if series_mod.owner(project, content, series) and series_mod.refusal(project, content, made[content]):
             continue   # it changed since: Today shows it again
-        states = {}
-        for x in history[i:]:
-            if x.get("content") == content and x["event"] in ("delivered", "blocked", "retry"):
-                states[x.get("account")] = x["event"]
-        targets = targets_of(e, series)
-        left = [t for t in targets if (content, t["account"]) not in online and states.get(t["account"], "retry") == "retry"]
+        targets, state = targets_of(e, series), states(history, content)
+        left = [t for t in targets if (content, t["account"]) not in online and state.get(t["account"], "retry") == "retry"]
         if left:
             out.append((content, e, targets, left))
     return out[::-1]

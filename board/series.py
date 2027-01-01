@@ -310,6 +310,8 @@ def finish(ident, content, ask=""):
     if not mark or not any(p.lower().endswith((".mp4", ".jpg", ".jpeg", ".png", ".webp")) for p in _files(s["project"], content)):
         raise Refused(f"{s['project']}/{content}/rendu holds no finished picture or video")
     last = decision(s["project"], content)
+    if last and last["event"] == "rejected" and last.get("shown") == fingerprint(s["project"], content, last.get("render")):
+        raise Refused(f"{content} is exactly the version that was rejected{': ' + last['why'] if last.get('why') else ''}. Make it again first")
     if not ask and last and (last["event"] == "rejected" or last.get("by") != TRUST
                              and last.get("hash") != fingerprint(s["project"], content, last.get("render"))):
         ask = "you rejected its last version" if last["event"] == "rejected" else "it changed after your approval"
@@ -318,6 +320,8 @@ def finish(ident, content, ask=""):
         return "kept as a sample: this series is in practice, nothing is published"
     if s["trust"] == "asks" or ask:
         return "waits in Today: a person decides, then it is published from there"
+    if approved(s, content) and refusal(s["project"], content) is None and last.get("by") != TRUST:
+        return "already approved by a person: it goes out as they chose"   # their day and accounts stay
     log(s["project"], ident, "approved", content=content, hash=mark, by=TRUST)
     return "approved by trust: it goes out at the next delivery"
 
