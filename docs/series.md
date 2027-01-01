@@ -59,6 +59,10 @@ A yes is for the accounts the series has that day: an account added later takes 
 An account where a publication stopped halfway is left out until you press "Try again" for it, or tick it by hand.
 That also covers what breaks after the hand over (a phone that gives up, a queue that runs too late): it comes back to Today.
 What is already out never goes out twice: the registry (`publications.tsv`) and the log of the series are both checked.
+An account of your yes where the piece is taken down afterwards counts as delivered there, even when it was published another
+way and removed before the board looked. A removal made before your yes does not stop an account that this yes names. Saying
+yes again does not name an account where the piece already counts as delivered: tick it by hand, or send the piece back first,
+since after a no the next version may go where the former one was taken down.
 
 A publisher may also stop after the step that posts, without seeing the post (the phone tapped "Share" but the profile shows
 nothing new, or Instagram did not confirm a queued publication). Today then shows "May be out on <account>", with a link to

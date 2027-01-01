@@ -21,6 +21,7 @@ correction, alone when `auto_up` is set, else when the person accepts it in Toda
     content-board series done <series>         the order of this run was made
 """
 import argparse
+import collections
 import contextlib
 import csv
 import fcntl
@@ -328,6 +329,28 @@ def registry(project, content):
     return set(last) - gone, gone
 
 
+def removals(project, content):
+    """{account: how many lines of publications.tsv say this piece was taken down from it}."""
+    return dict(collections.Counter(r["compte"] for r in _publications(project)
+                                    if r.get("contenu") == content and r.get("compte") and r.get("etat") == "supprimée"))
+
+
+def taken_down(project, content, history, series):
+    """Accounts of the last yes where this piece was taken down since, and that the log says nothing of: it has had it there."""
+    last, state = decision(project, content, history), states(history, content)
+    if not last or last["event"] != "approved" or "removals" not in last:
+        return []
+    named = [t["account"] for t in targets_of(last, series) if t["account"] not in state]
+    now = removals(project, content) if named else {}
+    return [a for a in named if now.get(a, 0) > last["removals"].get(a, 0)]
+
+
+def note_taken_down(project, content, history, series):
+    """Writes them down as delivered, before a pass or a new yes decides where the piece goes."""
+    for account in taken_down(project, content, history, series):
+        log(project, decision(project, content, history).get("series", ""), "delivered", content=content, account=account, by="registry")
+
+
 def link(project, content, account):
     """The link of the post of a piece on an account, or "". That of a post taken down since does not count."""
     found = {}
@@ -370,6 +393,7 @@ def approve(project, content, render=None, by="you", when=None, targets=None, sh
     """A person approves a piece. `shown` is the fingerprint the page displayed; `targets` the accounts chosen by hand, those of
     the last yes or of the series otherwise; `edited` when the person had to correct it first."""
     s, accounts = owner(project, content), None
+    note_taken_down(project, content, events(project), read(project))
     if not targets:
         history = events(project)
         last, left = decision(project, content, history) or {}, goes_to(s, content, history, *registry(project, content))
@@ -383,7 +407,8 @@ def approve(project, content, render=None, by="you", when=None, targets=None, sh
         raise Refused(f"{content} has nothing to approve yet")
     if shown is not None and shown != mark:
         raise Refused("it changed since it was shown: look at it again")
-    return log(project, s["id"] if s else "", "approved", content=content, hash=mark, render=render, by=by, when=when, targets=targets, accounts=accounts, edited=edited or None)
+    return log(project, s["id"] if s else "", "approved", content=content, hash=mark, render=render, by=by, when=when, targets=targets, accounts=accounts, edited=edited or None,
+               removals=removals(project, content))
 
 
 def finished(project, content, history=None):
@@ -417,12 +442,14 @@ def finish(ident, content, ask=""):
     log(s["project"], ident, "finished", content=content, hash=mark, ask=" ".join(ask.split())[:200] or None)
     if s["trust"] == "practice":
         return "kept as a sample: this series is in practice, nothing is published"
-    if last and last["event"] == "approved" and last.get("by") != TRUST and last.get("hash") == fingerprint(s["project"], content, last.get("render")):
-        return "already approved by a person: it goes out as they chose"   # their day and accounts stay
+    note_taken_down(s["project"], content, events(s["project"]), read(s["project"]))
     history = events(s["project"])
     there, gone = registry(s["project"], content)
     left, state = [t["account"] for t in goes_to(s, content, history, there, gone)], states(history, content)
     stuck = ", ".join(a for a, x in state.items() if x == "blocked")
+    if last and last["event"] == "approved" and last.get("by") != TRUST and last.get("hash") == fingerprint(s["project"], content, last.get("render")) \
+            and (left or "unsure" in state.values() or not (there or state)):
+        return "already approved by a person: it goes out as they chose"   # their day and accounts stay
     if not left and (there or state):
         return f"already out, but it stopped halfway on {stuck}: \"Try again\" waits in Today" if stuck else \
                "already published" + (f", then taken down from {', '.join(sorted(gone))}" if gone else "") + ": nothing more goes out"
@@ -431,7 +458,7 @@ def finish(ident, content, ask=""):
                "waits in Today, but its series has no account for it yet: nothing can go out before one is added"
     if not left:
         return "this series has no account for it: nothing goes out"
-    log(s["project"], ident, "approved", content=content, hash=mark, by=TRUST, accounts=left)
+    log(s["project"], ident, "approved", content=content, hash=mark, by=TRUST, accounts=left, removals=removals(s["project"], content))
     return f"approved by trust, but it stopped halfway on {stuck}: \"Try again\" waits in Today" if all(state.get(a) == "blocked" for a in left) else \
            "approved by trust: it goes out at the next delivery"
 

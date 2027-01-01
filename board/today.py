@@ -405,7 +405,7 @@ def approve_piece(body):
     if text and text != caption(project, c["id"])[0]:
         write_caption(project, c["id"], text)
         shown, edited = None, True
-    targets = body.get("targets")
+    targets, left_out = body.get("targets"), []
     if targets is not None:
         import accounts as registry
         import collect
@@ -414,6 +414,7 @@ def approve_piece(body):
                                                                      for t in targets):
             raise Refused("choose at least one account")
         there = series_mod.registry(project, c["id"])[0]
+        left_out = [f"{known[t['account']]['identifiant']} ({known[t['account']]['plateforme']})" for t in targets if t["account"] in there]
         targets = [{"account": t["account"], "time": t.get("time") or "19:00"} for t in targets if t["account"] not in there]
         if not targets:
             raise Refused("it is already on these accounts: take it down there first")
@@ -423,7 +424,8 @@ def approve_piece(body):
     if s and fmt and series_mod.draw(s).get(fmt, {}).get("statut") in (series_mod.TO_MAKE, series_mod.TO_APPROVE):
         series_mod.set_draw(s["id"], fmt, statut=series_mod.ON)
     deliver_now()
-    return "Approved. It goes out " + (f"on {event['when']}, or the next free day" if event.get("when") else "at the first free slot")
+    said = "Approved. It goes out " + (f"on {event['when']}, or the next free day" if event.get("when") else "at the first free slot")
+    return said + (f". Left out, it is already there: {', '.join(left_out)}" if left_out else "")
 
 
 def reject_piece(body):

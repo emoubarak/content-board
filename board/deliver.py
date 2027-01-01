@@ -136,7 +136,8 @@ def waiting(d, project, series, history):
             continue   # it changed since: Today shows it again
         state = series_mod.states(history, content)
         targets = series_mod.agreed(e, series, state)
-        left = [t for t in targets if (content, t["account"]) not in online and state.get(t["account"], "retry") == "retry"]
+        had = series_mod.taken_down(project, content, history, series)   # a dry run has not noted them
+        left = [t for t in targets if (content, t["account"]) not in online and t["account"] not in had and state.get(t["account"], "retry") == "retry"]
         if left:
             out.append((content, e, targets, left))
     return out[::-1]
@@ -144,7 +145,8 @@ def waiting(d, project, series, history):
 
 def remember(d, project, series):
     """An agreed piece that reached an account by another way counts as delivered there: taken down later, it does not go again.
-    So does one that may have been out, once a reading found the link of its post."""
+    So does one that may have been out, once a reading found the link of its post, and one published and taken down between two
+    passes: the registry has one more removal than at the yes."""
     history = series_mod.events(project)
     for content, account in sorted({(p["contenu"], p.get("compte_id") or "") for p in d["publications"] if p["projet"] == project and p.get("etat") != "supprimée"}):
         last, state = series_mod.decision(project, content, history), series_mod.states(history, content)
@@ -153,6 +155,9 @@ def remember(d, project, series):
         elif last and last["event"] == "approved" and account not in state \
                 and account in {t["account"] for t in series_mod.targets_of(last, series)}:
             series_mod.log(project, last.get("series", ""), "delivered", content=content, account=account, by="registry")
+    history = series_mod.events(project)
+    for content in sorted({e["content"] for e in history if e["event"] == "approved" and e.get("content")}):
+        series_mod.note_taken_down(project, content, history, series)
 
 
 def deliver(project, series, d, now, dry_run, say):
