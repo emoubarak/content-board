@@ -18,6 +18,8 @@ FREE_SLOTS = int(os.environ.get("SOCIAL_BUFFER_SLOTS") or 10)   # scheduled post
 CACHE = Path(os.environ.get("SOCIAL_CACHE") or common.DATA / "cache")
 LAST = CACHE / "last.json"   # the last reading, kept across restarts so the page never waits
 TTL = 300
+BUFFER_TTL = 1800   # Buffer answers are re-read at most every 30 min: the plan allows 600 requests a day, shared by
+                    # every key, and one reading here costs 1 + one call per channel (the page re-reads every TTL)
 CHANNELS_Q = """query($o: OrganizationId!){ channels(input: {organizationId: $o}){ id name displayName service type avatar isDisconnected isLocked } }"""
 POSTS_Q = """query($i: PostsInput!){ posts(first: 50, input: $i){ edges { node { id status dueAt text error { message } assets { source thumbnail } } } } }"""
 _cache = {"t": 0, "d": None, "error": None}
@@ -182,9 +184,12 @@ def waiting_drafts(latest, tasks, refs):
 _outside = {}   # the last answers of Buffer, the review queue and the browser: a click on this page changes none of them
 
 
-def collect(quick=False):
-    """quick: only the files of this folder are read again, the last answers of the outside services are kept."""
+def collect(quick=False, force_buffer=False):
+    """quick: only the files of this folder are read again, the last answers of the outside services are kept.
+    Buffer's answers are kept BUFFER_TTL whatever happens (force_buffer excepted): they cost quota."""
     outside = _outside if quick and _outside else None
+    buffer_cached = _outside if _outside and not force_buffer and (
+        quick or time.time() - _outside.get("buffer_t", 0) < BUFFER_TTL) else None
     now = dt.datetime.now(dt.timezone.utc)
     errors, url = list(outside["errors"]) if outside else [], links()
     reg = read_json(common.HOME / "projects.json", {}).get("projects", [])
@@ -215,8 +220,8 @@ def collect(quick=False):
     organization = os.environ.get("BUFFER_ORGANIZATION_ID")
     linkedin = {n: c for n, c in accounts_cfg.items() if c.get("platform") != "x"}
     try:
-        if outside:
-            buffer_ok, channels, bps = outside["buffer_ok"], list(outside["channels"]), outside["bps"]
+        if buffer_cached:
+            buffer_ok, channels, bps = buffer_cached["buffer_ok"], list(buffer_cached["channels"]), buffer_cached["bps"]
         elif linkedin:
             r = buffer.call(CHANNELS_Q, {"o": organization or buffer.env("BUFFER_ORGANIZATION_ID")})
             if r.get("errors"):
@@ -229,7 +234,7 @@ def collect(quick=False):
     for ch in channels:
         if re.fullmatch(r"[0-9a-f]{24}", ch["id"]) and ch.get("avatar"):
             cache_file(f"avatar-{ch['id']}.jpg", ch["avatar"], 2_000_000)
-        if not buffer_ok or outside:
+        if not buffer_ok or buffer_cached:
             continue
         try:
             r = buffer.call(POSTS_Q, {"i": {"organizationId": organization, "filter": {"channelIds": [ch["id"]]}}})
@@ -240,8 +245,10 @@ def collect(quick=False):
         except Exception as e:
             buffer_ok, _ = False, errors.append(f"Buffer posts of {ch.get('displayName')} not readable ({e})")
     if not outside:
+        buffer_t = buffer_cached.get("buffer_t", 0) if buffer_cached else time.time()
         _outside.clear()
-        _outside.update(buffer_ok=buffer_ok, channels=list(channels), bps=bps, drafts=dr, pauses=pauses, statuses=statuses, errors=list(errors))
+        _outside.update(buffer_ok=buffer_ok, channels=list(channels), bps=bps, buffer_t=buffer_t,
+                        drafts=dr, pauses=pauses, statuses=statuses, errors=list(errors))
     channels = channels + [{"id": channel_of[n], "name": c.get("handle", n), "displayName": c.get("name", n),
                             "service": "twitter", "type": "",
                             "via": "x-api" if common.publisher(c) == "api" else "browsie"}
@@ -369,10 +376,10 @@ def collect(quick=False):
             "collected_at": now.isoformat(), "links": url}
 
 
-def read_now(quick=False):
+def read_now(quick=False, force_buffer=False):
     """One reading, kept in memory and on disk. Call with _lock held. A quick one does not make the outside answers younger."""
     try:
-        d = collect(quick) if quick else collect()
+        d = collect(quick, force_buffer) if quick else collect(force_buffer=force_buffer)
     except Exception as e:
         _cache["error"] = f"Last read failed ({type(e).__name__}: {e})"
         raise
@@ -398,7 +405,7 @@ def data(fresh=False, quick=False):
     if fresh or quick or not _cache["d"]:
         with _lock:
             if fresh or quick or not _cache["d"]:
-                read_now(quick and bool(_outside))
+                read_now(quick and bool(_outside), force_buffer=fresh)
     refreshing = False
     if time.time() - _cache["t"] > TTL:
         refreshing = True

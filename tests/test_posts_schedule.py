@@ -61,7 +61,7 @@ class RateLimit(unittest.TestCase):
                 mock.patch.object(buffer.time, "sleep", sleeps.append):
             try:
                 result = buffer.call("query", {})
-            except urllib.error.HTTPError:
+            except (urllib.error.HTTPError, common.Refused):
                 result = None
         return result, urlopen, sleeps
 
@@ -75,6 +75,14 @@ class RateLimit(unittest.TestCase):
         _, urlopen, sleeps = self.run_call([limited()] * (buffer.RATE_LIMIT_TRIES + 2))
         self.assertEqual(urlopen.call_count, buffer.RATE_LIMIT_TRIES)
         self.assertEqual(sleeps, [5.0, 10.0, 20.0])
+
+    def test_long_rate_limit_fails_at_once_instead_of_sleeping(self):
+        # Buffer's daily window answers Retry-After in the thousands of seconds: sleeping it out would
+        # only stall the caller (the scheduler runs again within the hour, the page holds a lock).
+        result, urlopen, sleeps = self.run_call([limited("6948")])
+        self.assertIsNone(result)
+        self.assertEqual(urlopen.call_count, 1)
+        self.assertEqual(sleeps, [])
 
     def test_other_http_errors_are_not_retried(self):
         error = urllib.error.HTTPError(buffer.API, 401, "Unauthorized", Message(), None)

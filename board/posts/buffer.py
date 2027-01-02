@@ -19,13 +19,14 @@ def env(name: str) -> str:
 
 
 RATE_LIMIT_TRIES = 4   # a 429 means the request was not accepted, so retrying it cannot send twice
+MAX_WAIT_SECONDS = 120   # beyond this, fail at once: the caller (an hourly timer, the page) comes back later
 
 
-def _retry_delay(error: urllib.error.HTTPError, attempt: int) -> float:
-    """Seconds to wait before the next try: Buffer's Retry-After when it gives one (capped), else 5s, 10s, 20s..."""
+def _retry_after(error: urllib.error.HTTPError, attempt: int) -> float:
+    """Seconds Buffer asks to wait before the next try: its Retry-After header, else 5s, 10s, 20s..."""
     wait = str((error.headers or {}).get("Retry-After", "")).strip()
     if wait.isdigit():
-        return min(float(wait), 120.0)
+        return float(wait)
     try:
         when = email.utils.parsedate_to_datetime(wait) if wait else None
     except (TypeError, ValueError):
@@ -33,7 +34,7 @@ def _retry_delay(error: urllib.error.HTTPError, attempt: int) -> float:
     if when is not None:
         if when.tzinfo is None:
             when = when.replace(tzinfo=dt.timezone.utc)
-        return max(0.0, min((when - dt.datetime.now(dt.timezone.utc)).total_seconds(), 120.0))
+        return max(0.0, (when - dt.datetime.now(dt.timezone.utc)).total_seconds())
     return min(5.0 * 2 ** attempt, 60.0)
 
 
@@ -46,9 +47,12 @@ def call(query: str, variables: dict) -> dict:
             with urllib.request.urlopen(req, timeout=60) as r:
                 return json.load(r)
         except urllib.error.HTTPError as e:
-            if e.code != 429 or attempt + 1 >= RATE_LIMIT_TRIES:
+            if e.code != 429:
                 raise
-            time.sleep(_retry_delay(e, attempt))
+            wait = _retry_after(e, attempt)
+            if attempt + 1 >= RATE_LIMIT_TRIES or wait > MAX_WAIT_SECONDS:
+                raise common.Refused(f"Buffer rate limit exceeded, retry after {wait:.0f}s") from None
+            time.sleep(wait)
 
 
 def channel_posts(channel: str) -> list[dict]:

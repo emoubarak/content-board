@@ -29,6 +29,25 @@ class Collect(Sandbox):
         self.assertEqual(sorted(p["format"] for p in d["posts"]), ["carousel", "text"])
         self.assertTrue(all(p["cover"] for p in d["posts"]))
 
+    def test_buffer_answers_are_cached_for_buffer_ttl(self):
+        self.draft()
+        calls = []
+
+        def fake(query, variables):
+            calls.append(query)
+            return {"data": {"channels": [{"id": "chan", "name": "l", "displayName": "L", "service": "linkedin"}],
+                             "posts": {"edges": []}}}
+
+        server._outside.clear()
+        self.addCleanup(server._outside.clear)
+        with mock.patch.object(server.buffer, "call", fake), \
+                mock.patch.object(common, "HOME", self.tmp):
+            server.collect()
+            server.collect()   # within BUFFER_TTL: Buffer is not asked again (its daily quota is shared)
+            self.assertEqual(calls, [server.CHANNELS_Q, server.POSTS_Q])
+            server.collect(force_buffer=True)
+            self.assertEqual(calls, [server.CHANNELS_Q, server.POSTS_Q] * 2)
+
     def test_scheduled_linkedin_account_needs_no_hub(self):
         self.draft()
         self.approve()
