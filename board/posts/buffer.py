@@ -145,7 +145,9 @@ def _schedule(cfg: dict, dry_run: bool, now: dt.datetime) -> tuple[list[str], li
     done, alerts = [], []
     weeks = [(p, json.loads(p.read_text())) for p in common.weeks(name)]
     existing = {}
-    if not dry_run:
+    # Buffer's daily quota is shared (600 requests): an hourly run with nothing approved must not spend
+    # a call on reading the channel, let alone fail on a 429 when there is nothing to send anyway.
+    if not dry_run and any(p["status"] == "approved" for _, w in weeks for p in w["posts"].values()):
         if not channel:
             raise common.Refused(f"no Buffer channel for {name}")
         try:

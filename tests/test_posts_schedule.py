@@ -161,7 +161,15 @@ class Schedule(Sandbox):
         with self.assertRaises(common.Refused):
             approval.edit(self.ref(), "x")
 
+    def test_nothing_approved_needs_no_buffer_call(self):
+        # The hourly run spends none of Buffer's shared daily quota when there is nothing to send,
+        # so a 429 there cannot fail a run that would only have answered "Nothing to schedule."
+        with mock.patch.object(buffer, "call", side_effect=AssertionError("network")):
+            done, alerts = self.schedule()
+        self.assertEqual((done, alerts), ([], []))
+
     def test_buffer_failure_reported_once(self):
+        self.approve()
         self.buffer.posts = [{"id": "E1", "status": "error", "error": {"message": "media"}}]
         self.assertIn("E1", self.schedule()[1][0])
         self.assertEqual(self.schedule()[1], [])
