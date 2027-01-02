@@ -1,5 +1,5 @@
 """Schedules approved posts in Buffer (GraphQL API). Nothing else in this project talks to Buffer."""
-import datetime as dt, json, os, shlex, shutil, subprocess, time, urllib.request
+import datetime as dt, email.utils, json, os, shlex, shutil, subprocess, time, urllib.error, urllib.request
 
 from posts import approval, common, hub
 
@@ -18,11 +18,37 @@ def env(name: str) -> str:
     return os.environ[name]
 
 
+RATE_LIMIT_TRIES = 4   # a 429 means the request was not accepted, so retrying it cannot send twice
+
+
+def _retry_delay(error: urllib.error.HTTPError, attempt: int) -> float:
+    """Seconds to wait before the next try: Buffer's Retry-After when it gives one (capped), else 5s, 10s, 20s..."""
+    wait = str((error.headers or {}).get("Retry-After", "")).strip()
+    if wait.isdigit():
+        return min(float(wait), 120.0)
+    try:
+        when = email.utils.parsedate_to_datetime(wait) if wait else None
+    except (TypeError, ValueError):
+        when = None
+    if when is not None:
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=dt.timezone.utc)
+        return max(0.0, min((when - dt.datetime.now(dt.timezone.utc)).total_seconds(), 120.0))
+    return min(5.0 * 2 ** attempt, 60.0)
+
+
 def call(query: str, variables: dict) -> dict:
-    req = urllib.request.Request(API, json.dumps({"query": query, "variables": variables}).encode(),
-                                 {"Authorization": f"Bearer {env('BUFFER_API_KEY')}", "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.load(r)
+    body = json.dumps({"query": query, "variables": variables}).encode()
+    for attempt in range(RATE_LIMIT_TRIES):
+        req = urllib.request.Request(API, body,
+                                     {"Authorization": f"Bearer {env('BUFFER_API_KEY')}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or attempt + 1 >= RATE_LIMIT_TRIES:
+                raise
+            time.sleep(_retry_delay(e, attempt))
 
 
 def channel_posts(channel: str) -> list[dict]:

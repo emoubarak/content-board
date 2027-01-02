@@ -1,4 +1,5 @@
-import datetime as dt, unittest
+import datetime as dt, io, json, os, unittest, urllib.error
+from email.message import Message
 from unittest import mock
 
 from posts_helpers import NOW, Sandbox, approval, buffer, common
@@ -42,6 +43,44 @@ class MediaOnline(unittest.TestCase):
         with mock.patch.object(buffer, "_served", lambda url, size: False):
             with self.assertRaises(common.Refused):
                 buffer.wait_online({"https://media.example.com/a.jpg": 10}, timeout=0, interval=0)
+
+
+def limited(retry_after=None):
+    headers = Message()
+    if retry_after is not None:
+        headers["Retry-After"] = retry_after
+    return urllib.error.HTTPError(buffer.API, 429, "Too Many Requests", headers, None)
+
+
+class RateLimit(unittest.TestCase):
+    def run_call(self, side_effects):
+        sleeps = []
+        answer = io.BytesIO(json.dumps({"data": {"ok": True}}).encode())
+        with mock.patch.dict(os.environ, {"BUFFER_API_KEY": "test"}), \
+                mock.patch.object(buffer.urllib.request, "urlopen", side_effect=side_effects + [answer]) as urlopen, \
+                mock.patch.object(buffer.time, "sleep", sleeps.append):
+            try:
+                result = buffer.call("query", {})
+            except urllib.error.HTTPError:
+                result = None
+        return result, urlopen, sleeps
+
+    def test_429_is_retried_until_buffer_answers(self):
+        result, urlopen, sleeps = self.run_call([limited("7"), limited()])
+        self.assertEqual(result, {"data": {"ok": True}})
+        self.assertEqual(urlopen.call_count, 3)
+        self.assertEqual(sleeps, [7.0, 10.0])   # Retry-After first, then the 5s, 10s... back-off (second try)
+
+    def test_429_gives_up_after_the_tries(self):
+        _, urlopen, sleeps = self.run_call([limited()] * (buffer.RATE_LIMIT_TRIES + 2))
+        self.assertEqual(urlopen.call_count, buffer.RATE_LIMIT_TRIES)
+        self.assertEqual(sleeps, [5.0, 10.0, 20.0])
+
+    def test_other_http_errors_are_not_retried(self):
+        error = urllib.error.HTTPError(buffer.API, 401, "Unauthorized", Message(), None)
+        _, urlopen, sleeps = self.run_call([error])
+        self.assertEqual(urlopen.call_count, 1)
+        self.assertEqual(sleeps, [])
 
 
 class Schedule(Sandbox):
